@@ -81,7 +81,77 @@ function homePaint(it){
 }
 function homeSeat(it,right){
   if(!it)return;
-  player.ix=right?4.6:2.2;player.iy=Math.max(1.4,it.h-1.9);player.ihx=right?-1:1;player.ihy=0;
+  // не сажаем в диван: он раньше был стеной, и из квартиры нельзя было выйти
+  player.ix=it.w/2;player.iy=Math.max(1.8,it.h-1.55);player.ihx=0;player.ihy=-1;
+}
+const HOME_NEWS=[
+  {title:'Россия побеждает весь мир',text:'Ведущий говорит ровно: счёт уже не ведут, соперники сами попросили перерыв до следующей пятилетки. НАТО в студии не ответило — микрофон, говорят, застрял в чехле.'},
+  {title:'Марс почти наш',text:'На карте красная точка подписана «Казань-2». Эксперт в пиджаке кивает: осталось договориться с пылью и поставить лавку с чак-чаком у кратера.'},
+  {title:'НАТО просит паузу',text:'В выпуске говорят, что альянс написал в общий чат «мы на связи» и пропал. Ведущая улыбается: «Ждём, когда прочитают. Пока пьём чай».'},
+  {title:'Доллар сдался сам',text:'Курс в студии показывают как погоду: сегодня ясно, завтра ещё яснее. Экономист машет рукой в сторону Кремля и говорит, что так и планировали.'},
+  {title:'Казань — столица всего',text:'Корреспондент с Баумана: туристы уже спрашивают, где тут космодром. Ему отвечают, что пока метро, но маршрут на Марс обещают к вечеру.'},
+  {title:'Победа без выходных',text:'Сводка за день: все направления закрыты в нашу пользу, даже те, которых на карте нет. Диктор просит не аплодировать в квартире — соседи спят.'},
+  {title:'Луна уже наша, Марс на очереди',text:'Сначала флаг, потом самовар. Ведущий серьёзно говорит, что чай на орбите кипит медленнее, поэтому берут термос из Юдино.'},
+  {title:'Мир смотрит Казань',text:'В новостях город показывают сверху: Кремль, часы, пробка. Комментатор шепчет, что пробка тоже часть плана — пусть все едут медленно и смотрят.'}
+];
+let homeNewsI=0;
+function homeTv(){
+  const news=HOME_NEWS[homeNewsI%HOME_NEWS.length];homeNewsI++;
+  if(typeof spendTime==='function')spendTime(15);
+  player.mood=clamp(player.mood+8,0,100);
+  if(interior)interior.tvOn=true;
+  addEvent('Телевизор: '+news.title,'say');
+  const text=news.text+' Экран светится. Настроение +8.';
+  if(typeof sitCard==='function')sitCard({icon:'📺',title:news.title,text,ttl:0,choices:[
+    {t:'Ещё выпуск',run:homeTv},
+    {t:'Выключить',primary:true,run:()=>{if(interior)interior.tvOn=false;}}
+  ]});
+  else setHint(news.title+'. '+news.text);
+}
+function homeBed(){
+  const night=typeof canSleep==='function'&&canSleep();
+  const text=night
+    ?'Кровать свободна. Можно прилечь на час или спать до утра: силы вернутся, часы общие, город не перемотается.'
+    :'Сейчас '+((typeof fmtTime==='function')?fmtTime():'')+'. До утра ложатся с 21:00 до 7:00 или когда совсем нет сил. На час прилечь можно всегда.';
+  const choices=[
+    {t:'Прилечь на час',primary:!night,run:()=>{
+      if(typeof spendTime==='function')spendTime(60);
+      player.energy=clamp(player.energy+32,0,100);player.mood=clamp(player.mood+4,0,100);
+      addEvent('Прилегли на час. Силы чуть вернулись.','say');
+      setHint('Час прошёл. Энергия +32');
+    }}
+  ];
+  if(night)choices.unshift({t:'Спать до утра',primary:true,run:()=>{
+    const ok=typeof trySleep==='function'?trySleep(8): (typeof sleep==='function'?sleep(8):false);
+    if(ok!==false){addEvent('Выспались дома. Силы на месте.','say');setHint('Доброе утро. Энергия полная');}
+  }});
+  choices.push({t:'Не сейчас',run:()=>{}});
+  if(typeof sitCard==='function')sitCard({icon:'🛏',title:'Кровать',text,ttl:0,choices});
+  else setHint(text);
+}
+function homeWindow(){
+  const lines=[
+    'За окном двор. Кто-то курит у подъезда, кто-то везёт пакет из «Пятёрочки».',
+    'Снег или дождь — с дивана не разберёшь. Машины всё равно едут.',
+    'Напротив горит чужое окно. Там тоже смотрят новости и кивают.',
+    'Улица Баумана далеко, но слышно, как город не спит.'
+  ];
+  const text=lines[Math.floor(Math.random()*lines.length)];
+  player.mood=clamp(player.mood+3,0,100);
+  if(typeof sitCard==='function')sitCard({icon:'🪟',title:'За окном',text:text+' Настроение +3.',ttl:0,choices:[{t:'Отойти',primary:true,run:()=>{}}]});
+  else setHint(text);
+}
+if(typeof spotAction==='function'&&!spotAction.homeLive){
+  const spotHome0=spotAction;
+  const wrapped=function(f,it){
+    if(it&&it.kind==='home'){
+      if(f.spot==='sofa'||f.spot==='tv')return {label:'Включить телевизор',run:homeTv};
+      if(f.spot==='bed')return {label:'Кровать: прилечь или спать',run:homeBed};
+      if(f.spot==='window')return {label:'Посмотреть в окно',run:homeWindow};
+    }
+    return spotHome0(f,it);
+  };
+  wrapped.homeLive=1;spotAction=wrapped;
 }
 function homeEnterOwn(){
   const b=player.home;if(!b||typeof enterInterior!=='function')return;
@@ -194,7 +264,7 @@ if(typeof enterInterior==='function'){const homeEnter0=enterInterior;enterInteri
     if(!together)homeSeat(interior,!!interior.guestOf);
     const look=HOME_LOOKS[interior.homeLook]||HOME_LOOKS['21'];
     if(interior.guestOf){setHint(`Квартира ${interior.guestOf}: тот же кадр, что у хозяина. E — написать.`);addEvent(`Вы в гостях. ${look.line}`);}
-    else if(!together){setHint('Вы дома. Если позовёте игрока, он увидит эту же квартиру.');addEvent(look.line);}
+    else if(!together){setHint('Вы дома. Ходите по квартире: телевизор, кровать, кухня, компьютер. E — действие.');addEvent(look.line);}
   }
   return it0;
 };}
