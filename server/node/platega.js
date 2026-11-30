@@ -18,8 +18,8 @@ function Platega(o){
   const now=o.now||Date.now,fs=o.fs,file=o.file,fetchFn=o.fetch||fetch;
   const merchant=String(o.merchantId||''),secret=String(o.secret||'');
   const shop=Array.isArray(o.shop)?o.shop:[];
-  let db={orders:[],bal:{}};
-  function load(){if(!file||!fs)return;try{const j=JSON.parse(fs.readFileSync(file,'utf8'));if(j&&Array.isArray(j.orders))db={orders:j.orders,bal:j.bal&&typeof j.bal==='object'?j.bal:{}};}catch(e){}}
+  let db={orders:[],bal:{},mail:{}};
+  function load(){if(!file||!fs)return;try{const j=JSON.parse(fs.readFileSync(file,'utf8'));if(j&&Array.isArray(j.orders))db={orders:j.orders,bal:j.bal&&typeof j.bal==='object'?j.bal:{},mail:j.mail&&typeof j.mail==='object'?j.mail:{}};}catch(e){}}
   function flush(){if(!file||!fs)return;fs.writeFileSync(file+'.tmp',JSON.stringify(db));fs.renameSync(file+'.tmp',file);}
   load();
   function item(id){
@@ -50,18 +50,21 @@ function Platega(o){
     if(!changed)return state;
     return Object.assign({},state,{prog:Object.assign({},prog,{inv,wear:wear||prog.wear})});
   }
-  async function create(k,itemId,urls,ip){
+  function mailOk(v){return /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(String(v||''))&&String(v).length<=80;}
+  function remember(k,email){email=String(email||'').trim().toLowerCase();if(!mailOk(email))return db.mail[k]||'';db.mail[k]=email;return email;}
+  async function create(k,itemId,urls,ip,email){
     if(!merchant||!secret)return {err:'off'};
     const it=item(itemId);if(!it||!it.top)return {err:'no_top'};
+    const who=remember(k,email);if(!who)return {err:'email'};
     const fresh=db.orders.find(x=>x.k===k&&x.item===it.id&&x.status==='pending'&&x.url&&now()-x.at<12*60*1000);
     if(fresh)return {ok:1,url:fresh.url,id:fresh.id,bal:balance(k)};
     const id=crypto.randomUUID();
     const body={paymentDetails:{amount:it.rub,currency:'RUB'},description:String(it.title).slice(0,64),return:urls.ok,failedUrl:urls.fail,payload:id,
-      metadata:{userId:crypto.createHash('sha256').update(k).digest('hex').slice(0,16),userName:'player',clientIp:ip||'0.0.0.0',user_email:'shop@kazan.lifegorod.com'}};
+      metadata:{userId:crypto.createHash('sha256').update(k).digest('hex').slice(0,16),userName:'player',clientIp:ip||'0.0.0.0',user_email:who}};
     const r=await fetchFn(API+'/v2/transaction/process',{method:'POST',headers:headers(),body:JSON.stringify(body),signal:AbortSignal.timeout(12000)});
     const j=await r.json().catch(()=>null);
     if(!r.ok||!j||!j.url||!j.transactionId)return {err:'platega'};
-    db.orders.push({id,k,item:it.id,rub:it.rub,tx:String(j.transactionId),url:String(j.url),status:'pending',kind:'top',at:now()});
+    db.orders.push({id,k,item:it.id,rub:it.rub,tx:String(j.transactionId),url:String(j.url),status:'pending',kind:'top',at:now(),email:who});
     if(db.orders.length>4000)db.orders=db.orders.slice(-4000);
     flush();
     return {ok:1,url:j.url,id,bal:balance(k)};

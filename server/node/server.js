@@ -177,7 +177,7 @@ function payOrigin(req){const pub=String(ENV.PUBLIC_URL||'https://kazan.lifegoro
 async function payFor(req,body){const a=accByToken(body.token);if(!a)return {err:'auth'};
   if(body.check){let fresh=[];try{fresh=await platega.pull(a.k);}catch(e){fresh=[];}const got=takeTops(a.k,fresh);return {ok:1,bal:platega.balance(a.k),items:platega.owned(a.k),tops:platega.tops(),rate:PlategaLib.RATE,card:wallet.info(a.k).bal,got};}
   if(!allow('pay:'+a.k,8,600))return {err:'rate_limited'};
-  if(body.top){const origin=payOrigin(req);try{return await platega.create(a.k,'top-'+String(body.top),{ok:origin+'/?pay=back',fail:origin+'/?pay=fail'},ipOf(req));}catch(e){log('platega: счёт не создался');return {err:'platega'};}}
+  if(body.top){const origin=payOrigin(req);const email=String(body.email||'').trim().toLowerCase();try{return await platega.create(a.k,'top-'+String(body.top),{ok:origin+'/?pay=back',fail:origin+'/?pay=fail'},ipOf(req),email);}catch(e){log('platega: счёт не создался');return {err:'platega'};}}
   const r=platega.spend(a.k,String(body.item||'').slice(0,40));if(r&&r.ok)grantPaid(a.k);return r;}
 function playMoney(k,rub,id,why,sign){const op=PlategaLib.opId(sign<0?'cb':'pay',id);if(!op)return {err:'id'};
   if(wallet.info(k).bal==null)wallet.commit(k,{});
@@ -300,7 +300,7 @@ async function tgPayCallback(cq,req){const data=String(cq.data||'');
   if(!k)return [200,{method:'answerCallbackQuery',callback_query_id:cq.id,text:'Сначала нажмите «Играть» и войдите',show_alert:true}];
   if(!platega.on())return [200,{method:'answerCallbackQuery',callback_query_id:cq.id,text:'Пополнение ещё не включено',show_alert:true}];
   if(!allow('pay:'+k,8,600))return [200,{method:'answerCallbackQuery',callback_query_id:cq.id,text:'Слишком часто. Подождите пару минут',show_alert:true}];
-  const origin=payOrigin(req);let r;try{r=await platega.create(k,'top-'+top[1],{ok:origin+'/?pay=back',fail:origin+'/?pay=fail'},'tg');}catch(e){r=null;}
+  const origin=payOrigin(req);const email=id&&/^\d{3,15}$/.test(id)?id+'@telegram.org':'';let r;try{r=await platega.create(k,'top-'+top[1],{ok:origin+'/?pay=back',fail:origin+'/?pay=fail'},'tg',email);}catch(e){r=null;}
   if(!r||!r.url)return [200,{method:'answerCallbackQuery',callback_query_id:cq.id,text:'Не удалось открыть оплату',show_alert:true}];
   return [200,{method:'answerCallbackQuery',callback_query_id:cq.id,url:r.url}];}
 // при запуске: вебхук на этот сервер и кнопка меню бота на эту игру; не вышло — повтор через 10 минут

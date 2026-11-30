@@ -6,7 +6,7 @@
   function ensure(){
     let m=document.getElementById('shopModal');if(m)return m;
     m=document.createElement('div');m.className='modal';m.id='shopModal';m.hidden=true;
-    m.innerHTML='<div class="box"><h2>Пополнить карту</h2><p class="hint" id="shopBal"></p><div class="stack" id="shopTops"></div><div class="row"><button class="btn" id="shopClose" type="button">Закрыть</button></div></div>';
+    m.innerHTML='<div class="box"><h2>Пополнить карту</h2><p class="hint" id="shopBal"></p><div class="field" id="shopMailRow"><label for="shopMail">Почта для оплаты</label><input id="shopMail" type="email" maxlength="80" autocomplete="email" placeholder="name@mail.ru"></div><p class="hint" id="shopMailNote">Почта нужна платёжному сервису: один адрес на аккаунт. На сайт номер карты не попадает.</p><div class="stack" id="shopTops"></div><p class="legal"><a href="prices.html" target="_blank" rel="noopener">Цены</a> · <a href="terms.html" target="_blank" rel="noopener">соглашение</a> · <a href="privacy.html" target="_blank" rel="noopener">конфиденциальность</a> · <a href="mailto:support@lifegorod.com">support@lifegorod.com</a></p><div class="row"><button class="btn" id="shopClose" type="button">Закрыть</button></div></div>';
     document.body.append(m);m.querySelector('#shopClose').addEventListener('click',()=>{m.hidden=true;if(typeof player!=='undefined')player.busy=false;});
     return m;
   }
@@ -16,20 +16,33 @@
     note.textContent=acct
       ?'На карте '+money(have)+' ₽. Карта одна на аккаунт: в Телеграме это ваш Телеграм, на сайте — тот же вход. 1 ₽ = '+RATE+' в игре. Вывести нельзя.'
       :'Пополнить можно только после входа. Карта привязана к аккаунту: в Телеграме это ваш Телеграм, на сайте — тот же аккаунт. Без входа деньги остаются только в этом браузере.';
+    const mailRow=m.querySelector('#shopMailRow'),mailNote=m.querySelector('#shopMailNote');
+    if(mailRow)mailRow.hidden=!acct;
+    if(mailNote)mailNote.hidden=!acct;
     const tops=m.querySelector('#shopTops');tops.innerHTML='';
     if(!acct){const b=document.createElement('button');b.className='btn primary';b.type='button';b.textContent='Войти';b.addEventListener('click',openLogin);tops.append(b);return;}
     if(typeof Net!=='undefined'&&!Net.pay){const p=document.createElement('p');p.className='hint';p.textContent='Вход есть. Оплата на сервере ещё не включена — суммы появятся, когда её включат.';tops.append(p);return;}
+    const mail=m.querySelector('#shopMail');
+    if(mail&&!mail.value){try{const saved=localStorage.getItem('zkMail');if(saved)mail.value=saved;}catch(e){}}
     for(const n of TOPS){const b=document.createElement('button');b.className='btn';b.type='button';b.textContent=money(n)+' ₽ → '+money(n*RATE);b.addEventListener('click',()=>topup(n,b));tops.append(b);}
   }
   function go(url){
     if(window.TG&&TG.W&&typeof TG.W.openLink==='function'){TG.W.openLink(url);setTimeout(claim,4000);return;}
     location.href=url;
   }
+  function mailOf(){
+    const el=document.getElementById('shopMail');
+    const v=String(el&&el.value||'').trim().toLowerCase();
+    return /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(v)?v:'';
+  }
   async function topup(n,btn){
+    const email=mailOf();
+    if(!email){setHint('Укажите почту: она нужна для оплаты');const el=document.getElementById('shopMail');if(el)el.focus();return;}
+    try{localStorage.setItem('zkMail',email);}catch(e){}
     btn.disabled=true;
-    let j;try{j=await acctCall('pay',{token:acct.token,top:n});}catch(e){j={err:'net'};}
+    let j;try{j=await acctCall('pay',{token:acct.token,top:n,email});}catch(e){j={err:'net'};}
     btn.disabled=false;
-    if(!j||!j.url){setHint(j&&j.err==='off'?'Оплата ещё не включена':'Не удалось открыть оплату');return;}
+    if(!j||!j.url){setHint(j&&j.err==='off'?'Оплата ещё не включена':j&&j.err==='email'?'Почта не похожа на адрес':'Не удалось открыть оплату');return;}
     go(j.url);
   }
   function openLogin(){
