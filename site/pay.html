@@ -39,7 +39,7 @@ button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
   <div class="box">
     <p>1 настоящий рубль = 100 игровых. Вывести нельзя. Оплата проходит на странице платёжного сервиса, номер карты на этот сайт не попадает.</p>
     <label for="sum">Сумма, ₽</label>
-    <input id="sum" type="number" inputmode="numeric" min="100" max="15000" step="1" value="500" placeholder="От 100 до 15 000">
+    <input id="sum" type="number" inputmode="numeric" min="100" max="10000" step="1" value="500" placeholder="От 100 до 10 000">
     <div class="row" id="chips"></div>
     <p class="muted" id="get">500 ₽ → 50 000 игровых</p>
     <label for="mail">Почта для оплаты</label>
@@ -52,11 +52,11 @@ button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
   <p class="muted">Способы на странице оплаты: СБП и криптовалюта. Поддержка: <a href="mailto:support@lifegorod.com">support@lifegorod.com</a></p>
 </main>
 <script>
-const RATE=100,MIN=100,MAX=15000,PRE=[100,300,500,1000];
+const RATE=100,MIN=100,MAX=10000,PRE=[100,300,500,1000];
 const sum=document.getElementById('sum'),mail=document.getElementById('mail'),note=document.getElementById('note'),get=document.getElementById('get');
 function money(n){return (n||0).toLocaleString('ru-RU');}
 function amount(){const n=Math.round(+sum.value);return Number.isInteger(n)&&n>=MIN&&n<=MAX?n:0;}
-function paint(){const n=amount();get.textContent=n?money(n)+' ₽ → '+money(n*RATE)+' игровых':'Сумма от '+money(MIN)+' до '+money(MAX)+' ₽';}
+function paint(){let n=Math.round(+sum.value);if(n>MAX){sum.value=MAX;n=MAX;}const ok=Number.isInteger(n)&&n>=MIN&&n<=MAX;get.textContent=ok?money(n)+' ₽ → '+money(n*RATE)+' игровых':'Сумма от '+money(MIN)+' до '+money(MAX)+' ₽';}
 sum.addEventListener('input',paint);
 const chips=document.getElementById('chips');
 for(const n of PRE){const b=document.createElement('button');b.type='button';b.className='chip';b.textContent=money(n)+' ₽';b.addEventListener('click',()=>{sum.value=n;paint();});chips.append(b);}

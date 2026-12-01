@@ -1,12 +1,12 @@
 // Пополнение карты: 1 настоящий рубль = 100 игровых. Platega, с сайта и из Телеги. На карту кладёт только сервер.
 (function(){
-  const RATE=100,MIN=100,MAX=15000;
+  const RATE=100,MIN=100,MAX=10000;
   const TOPS=[100,300,500,1000];
   function money(n){return (n||0).toLocaleString('ru-RU');}
   function ensure(){
     let m=document.getElementById('shopModal');if(m)return m;
     m=document.createElement('div');m.className='modal';m.id='shopModal';m.hidden=true;
-    m.innerHTML='<div class="box"><h2>Пополнить карту</h2><p class="hint" id="shopBal"></p><div class="field" id="shopMailRow"><label for="shopMail">Почта для оплаты</label><input id="shopMail" type="email" maxlength="80" autocomplete="email" placeholder="name@mail.ru"></div><p class="hint" id="shopMailNote">Почта нужна платёжному сервису: один адрес на аккаунт. На сайт номер карты не попадает.</p><div class="field"><label for="shopSum">Сумма, ₽</label><input id="shopSum" type="number" inputmode="numeric" min="100" max="15000" step="1" value="500" placeholder="От 100 до 15 000"></div><p class="hint" id="shopGet">500 ₽ → 50 000 игровых</p><div class="stack" id="shopTops"></div><p class="hint" id="shopAfter" hidden></p><p class="legal"><a href="pay.html" target="_blank" rel="noopener">Раздел оплаты</a> · <a href="prices.html" target="_blank" rel="noopener">цены</a> · <a href="terms.html" target="_blank" rel="noopener">соглашение</a> · <a href="privacy.html" target="_blank" rel="noopener">конфиденциальность</a> · <a href="mailto:support@lifegorod.com">support@lifegorod.com</a></p><div class="row"><button class="btn primary" id="shopGo" type="button">Пополнить</button><button class="btn" id="shopClose" type="button">Закрыть</button></div></div>';
+    m.innerHTML='<div class="box"><h2>Пополнить карту</h2><p class="hint" id="shopBal"></p><div class="field" id="shopMailRow"><label for="shopMail">Почта для оплаты</label><input id="shopMail" type="email" maxlength="80" autocomplete="email" placeholder="name@mail.ru"></div><p class="hint" id="shopMailNote">Почта нужна платёжному сервису: один адрес на аккаунт. На сайт номер карты не попадает.</p><div class="field"><label for="shopSum">Сумма, ₽</label><input id="shopSum" type="number" inputmode="numeric" min="100" max="10000" step="1" value="500" placeholder="От 100 до 10 000"></div><p class="hint" id="shopGet">500 ₽ → 50 000 игровых</p><div class="stack" id="shopTops"></div><p class="hint" id="shopAfter" hidden></p><p class="legal"><a href="pay.html" target="_blank" rel="noopener">Раздел оплаты</a> · <a href="prices.html" target="_blank" rel="noopener">цены</a> · <a href="terms.html" target="_blank" rel="noopener">соглашение</a> · <a href="privacy.html" target="_blank" rel="noopener">конфиденциальность</a> · <a href="mailto:support@lifegorod.com">support@lifegorod.com</a></p><div class="row"><button class="btn primary" id="shopGo" type="button">Пополнить</button><button class="btn" id="shopClose" type="button">Закрыть</button></div></div>';
     m.querySelector('#shopClose').addEventListener('click',()=>{m.hidden=true;if(typeof player!=='undefined')player.busy=false;});
     m.querySelector('#shopSum').addEventListener('input',paintGet);
     m.querySelector('#shopGo').addEventListener('click',()=>topup(amount(),m.querySelector('#shopGo')));
@@ -31,7 +31,7 @@
     paintGet();
   }
   function amount(){const n=Math.round(+((document.getElementById('shopSum')||{}).value));return Number.isInteger(n)&&n>=MIN&&n<=MAX?n:0;}
-  function paintGet(){const el=document.getElementById('shopGet');if(!el)return;const n=amount();el.textContent=n?money(n)+' ₽ → '+money(n*RATE)+' игровых':'Сумма от '+money(MIN)+' до '+money(MAX)+' ₽';}
+  function paintGet(){const el=document.getElementById('shopGet'),box=document.getElementById('shopSum');if(!el)return;let n=Math.round(+(box&&box.value));if(box&&n>MAX){box.value=MAX;n=MAX;}el.textContent=n>=MIN&&n<=MAX?money(n)+' ₽ → '+money(n*RATE)+' игровых':'Сумма от '+money(MIN)+' до '+money(MAX)+' ₽';}
   function go(url){
     if(window.TG&&TG.W&&typeof TG.W.openLink==='function'){TG.W.openLink(url);setTimeout(claim,4000);return;}
     location.href=url;

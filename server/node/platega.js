@@ -3,7 +3,7 @@
 'use strict';
 const crypto=require('crypto');
 const API='https://app.platega.io';
-const MIN=100,MAX=15000;
+const MIN=100,MAX=10000;
 const RATE=100;
 
 function same(a,b){a=String(a||'');b=String(b||'');if(a.length!==b.length||!a.length)return false;return crypto.timingSafeEqual(Buffer.from(a),Buffer.from(b));}
