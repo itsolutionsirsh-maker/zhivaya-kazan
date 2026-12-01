@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Оплата · Живая Казань</title>
+<meta name="description" content="Пополнение игровой карты в «Живой Казани». Своя сумма, от 100 ₽.">
+<style>
+:root{--bg:#10161A;--panel:#18222A;--line:#2A3842;--fg:#E8EEF0;--muted:#8FA3AE;--accent:#2F9E6B}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:560px;margin:0 auto;padding:24px 16px 48px}
+h1{font-size:24px;line-height:1.25;margin:0 0 6px}
+p,li{color:var(--fg)}
+.muted{color:var(--muted);font-size:14px}
+a{color:#7FD1A8}
+nav{display:flex;gap:14px;flex-wrap:wrap;margin:14px 0 6px}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin:16px 0}
+label{display:block;font-size:13px;color:var(--muted);margin:12px 0 4px}
+input{width:100%;background:#10161A;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font:16px system-ui}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+button,.chip{background:#24303A;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:10px 14px;font:15px system-ui;cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.note{margin-top:12px;color:var(--muted)}
+.err{color:#F0B4B4}
+</style>
+</head>
+<body>
+<main>
+  <h1>Оплата</h1>
+  <p class="muted">Пополнение игровой карты «Живой Казани». Проект ЛайфГород.</p>
+  <nav>
+    <a href="prices.html">Цены</a>
+    <a href="terms.html">Соглашение</a>
+    <a href="privacy.html">Конфиденциальность</a>
+    <a href="/">В игру</a>
+  </nav>
+
+  <div class="box">
+    <p>1 настоящий рубль = 100 игровых. Вывести нельзя. Оплата проходит на странице платёжного сервиса, номер карты на этот сайт не попадает.</p>
+    <label for="sum">Сумма, ₽</label>
+    <input id="sum" type="number" inputmode="numeric" min="100" max="15000" step="1" value="500" placeholder="От 100 до 15 000">
+    <div class="row" id="chips"></div>
+    <p class="muted" id="get">500 ₽ → 50 000 игровых</p>
+    <label for="mail">Почта для оплаты</label>
+    <input id="mail" type="email" maxlength="80" autocomplete="email" placeholder="name@mail.ru">
+    <p class="muted">Один адрес на аккаунт. Нужен платёжному сервису.</p>
+    <div class="row"><button class="primary" id="go" type="button">Пополнить</button></div>
+    <p class="note" id="note"></p>
+  </div>
+
+  <p class="muted">Способы на странице оплаты: СБП и криптовалюта. Поддержка: <a href="mailto:support@lifegorod.com">support@lifegorod.com</a></p>
+</main>
+<script>
+const RATE=100,MIN=100,MAX=15000,PRE=[100,300,500,1000];
+const sum=document.getElementById('sum'),mail=document.getElementById('mail'),note=document.getElementById('note'),get=document.getElementById('get');
+function money(n){return (n||0).toLocaleString('ru-RU');}
+function amount(){const n=Math.round(+sum.value);return Number.isInteger(n)&&n>=MIN&&n<=MAX?n:0;}
+function paint(){const n=amount();get.textContent=n?money(n)+' ₽ → '+money(n*RATE)+' игровых':'Сумма от '+money(MIN)+' до '+money(MAX)+' ₽';}
+sum.addEventListener('input',paint);
+const chips=document.getElementById('chips');
+for(const n of PRE){const b=document.createElement('button');b.type='button';b.className='chip';b.textContent=money(n)+' ₽';b.addEventListener('click',()=>{sum.value=n;paint();});chips.append(b);}
+try{const s=localStorage.getItem('zkMail');if(s)mail.value=s;}catch(e){}
+paint();
+function token(){try{const a=JSON.parse(localStorage.getItem('zk.acct')||'null');return a&&a.token||'';}catch(e){return '';}}
+function mailOk(v){return /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(v);}
+document.getElementById('go').addEventListener('click',async()=>{
+  note.className='note';note.textContent='';
+  const n=amount();
+  if(!n){note.className='note err';note.textContent='Введите сумму от '+money(MIN)+' до '+money(MAX)+' ₽';sum.focus();return;}
+  const email=mail.value.trim().toLowerCase();
+  if(!mailOk(email)){note.className='note err';note.textContent='Укажите почту';mail.focus();return;}
+  try{localStorage.setItem('zkMail',email);}catch(e){}
+  const tok=token();
+  if(!tok){note.textContent='Сумма '+money(n)+' ₽ принята. Чтобы оплатить, войдите в игру — карта привязана к аккаунту.';return;}
+  note.textContent='Открываю оплату…';
+  let j;try{j=await fetch('api.php?a=pay',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:tok,top:n,email})}).then(r=>r.json());}catch(e){j={err:'net'};}
+  if(j&&j.url){location.href=j.url;return;}
+  if(j&&j.err==='off'){note.textContent='Сумма '+money(n)+' ₽ принята. Оплата на сервере ещё не включена — ссылка появится на следующем этапе.';return;}
+  if(j&&j.err==='auth'){note.textContent='Сумма принята. Войдите в игру заново: сессия истекла.';return;}
+  note.className='note err';note.textContent='Не удалось открыть оплату. Напишите на support@lifegorod.com';
+});
+</script>
+</body>
+</html>

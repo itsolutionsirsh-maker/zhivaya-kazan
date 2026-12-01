@@ -3,7 +3,7 @@
 'use strict';
 const crypto=require('crypto');
 const API='https://app.platega.io';
-const TOPS=[100,300,500,1000];
+const MIN=100,MAX=15000;
 const RATE=100;
 
 function same(a,b){a=String(a||'');b=String(b||'');if(a.length!==b.length||!a.length)return false;return crypto.timingSafeEqual(Buffer.from(a),Buffer.from(b));}
@@ -24,7 +24,7 @@ function Platega(o){
   load();
   function item(id){
     const m=/^top-(\d+)$/.exec(String(id||''));
-    if(m){const rub=+m[1];return TOPS.includes(rub)?{id:'top-'+rub,title:rub+' ₽ = '+(rub*RATE)+' в игре',rub,top:true,game:rub*RATE}:null;}
+    if(m){const rub=+m[1];return Number.isInteger(rub)&&rub>=MIN&&rub<=MAX?{id:'top-'+rub,title:rub+' ₽ = '+(rub*RATE)+' в игре',rub,top:true,game:rub*RATE}:null;}
     return shop.find(s=>s&&s.id===id&&s.rub>0)||null;
   }
   function order(id){return db.orders.find(x=>x.id===id)||null;}
@@ -113,7 +113,7 @@ function Platega(o){
     if(changed)flush();
     return fresh;
   }
-  return {on:()=>!!(merchant&&secret),item,owned,apply,create,spend,callback,pull,balance,tops:()=>TOPS.slice(),orders:()=>db.orders};
+  return {on:()=>!!(merchant&&secret),item,owned,apply,create,spend,callback,pull,balance,tops:()=>[100,300,500,1000],min:()=>MIN,max:()=>MAX,orders:()=>db.orders};
 }
 function opId(prefix,id){const s=(String(prefix||'')+String(id||'').replace(/[^A-Za-z0-9]/g,'')).slice(0,48);return s.length>=6?s:null;}
-module.exports={Platega,readShop,TOPS,RATE,opId};
+module.exports={Platega,readShop,RATE,MIN,MAX,opId};

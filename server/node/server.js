@@ -290,7 +290,7 @@ function payMenu(from,chat){const id=String(from&&from.id||'');const k=id?store.
   if(!k)return [200,{method:'sendMessage',chat_id:chat,text:'Сначала нажмите «Играть» и войдите. Карта одна на аккаунт: и в Телеге, и на сайте.'}];
   if(!platega.on())return [200,{method:'sendMessage',chat_id:chat,text:'Пополнение ещё не включено.'}];
   const card=wallet.info(k).bal;const have=card==null?'карта откроется после входа в игру':card.toLocaleString('ru-RU')+' игровых ₽';
-  return [200,{method:'sendMessage',chat_id:chat,text:'Пополнение карты. Сейчас: '+have+'.\n1 ₽ = 100 в игре. 100 ₽ → 10 000, 1 000 ₽ → 100 000. Вывести нельзя.',
+  return [200,{method:'sendMessage',chat_id:chat,text:'Пополнение карты. Сейчас: '+have+'.\n1 ₽ = 100 в игре. Свою сумму — на сайте, раздел «Оплата». Вывести нельзя.',
     reply_markup:{inline_keyboard:[[{text:'100 ₽ → 10 000',callback_data:'top:100'},{text:'300 ₽ → 30 000',callback_data:'top:300'}],[{text:'500 ₽ → 50 000',callback_data:'top:500'},{text:'1000 ₽ → 100 000',callback_data:'top:1000'}]]}}];}
 async function tgPayCallback(cq,req){const data=String(cq.data||'');
   if(data==='paymenu')return payMenu(cq.from,cq.message&&cq.message.chat&&cq.message.chat.id);
@@ -650,7 +650,7 @@ async function handleReq(req,res){
     return send(res,404,{err:'unknown_action'});}
   if(u.pathname==='/setup'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Robots-Tag':'noindex'});return res.end(TG_TOKEN?SETUP_HTML.replace('<script>','<script>window.__configured=true;'):SETUP_HTML);}
   if(u.pathname==='/health'){const dt=Math.max(1,now()-stats.since);return send(res,200,{ok:1,online:players.size,accounts:store.count(),store:store.kind,outKBs:Math.round(stats.bytesOut/dt/1024),msgsPerS:Math.round(stats.msgsOut/dt),tickMs:+stats.tickMs.toFixed(2),peakOnline:stats.peak||0,llmToday:llmDay.total,uptime:Math.round(process.uptime()),sys:sysStats(),city:(()=>{const st=realworld.status();return {weather:st.weatherAt,alertSource:st.alertSourceOk,alertErrors:st.alertErrors,alerts:realworld.snapshot().alerts.length,incidents:sev.count()};})(),roles:{baristas:roles.onDuty(),orders:roles.count(),rides:taxi.count()}});}
-  let rel;try{rel=decodeURIComponent(u.pathname);}catch(e){return send(res,400,{err:'bad_path'});}if(rel.endsWith('/'))rel+='index.html';if(rel==='/privacy'||rel==='/rules')rel='/privacy.html';if(rel==='/terms')rel='/terms.html';if(rel==='/prices')rel='/prices.html';
+  let rel;try{rel=decodeURIComponent(u.pathname);}catch(e){return send(res,400,{err:'bad_path'});}if(rel.endsWith('/'))rel+='index.html';if(rel==='/privacy'||rel==='/rules')rel='/privacy.html';if(rel==='/terms')rel='/terms.html';if(rel==='/prices')rel='/prices.html';if(rel==='/pay')rel='/pay.html';
   // карта всей Казани кусками собирается на сервере (tools/citymap.sh) в MAP_DIR и отдаётся по /map/…
   let root=ROOT;if(rel.startsWith('/map/')&&mapDir()){root=MAP_DIR;rel=rel.slice(4);}
   const file=path.join(root,path.normalize(rel).replace(/^([/\\])+/,''));
