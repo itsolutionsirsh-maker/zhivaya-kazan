@@ -93,6 +93,8 @@ function svcEnsure() {
     while (have.length < n) {
       const spot = svcSpot();
       if (!spot) break;
+      const n = world.carAdj ? nearestNode(spot.x, spot.y, world.carAdj, 90) : -1;
+      const p = n >= 0 ? world.nodes[n] : [spot.x, spot.y];
       const t = {
         id: def.id,
         title: def.title,
@@ -100,12 +102,15 @@ function svcEnsure() {
         photo: def.photo,
         clip: def.clip,
         blurb: def.blurb,
-        x: spot.x,
-        y: spot.y,
+        x: p[0],
+        y: p[1],
+        node: n,
+        path: null,
+        seg: 0,
+        t: 0,
+        routing: false,
         hx: 1,
         hy: 0,
-        tx: spot.x,
-        ty: spot.y,
         on: true,
       };
       svcTrucks.push(t);
@@ -122,7 +127,7 @@ function svcEnsure() {
 }
 
 function svcStep(dt) {
-  if (!world || !world.stops) return;
+  if (!world || !world.stops || !world.carAdj) return;
   const w = svcWeather();
   const pool = world.stops.filter((s) => dist(s.x, s.y, player.x, player.y) < 1100);
   const use = pool.length > 3 ? pool : world.stops;
@@ -130,29 +135,44 @@ function svcStep(dt) {
     if (!t.on) continue;
     if (dist(t.x, t.y, player.x, player.y) > 1400 && use.length) {
       const s = use[Math.floor(Math.random() * use.length)];
-      t.x = s.x;
-      t.y = s.y;
-      t.tx = s.x;
-      t.ty = s.y;
+      const n = nearestNode(s.x, s.y, world.carAdj, 90);
+      if (n >= 0) {
+        const p = world.nodes[n];
+        t.x = p[0]; t.y = p[1]; t.node = n; t.path = null; t.seg = 0; t.t = 0; t.routing = false;
+      }
     }
-    let dx = t.tx - t.x;
-    let dy = t.ty - t.y;
-    let L = Math.hypot(dx, dy);
-    if (L < 8 && use.length) {
+    if (t.routing) continue;
+    if (!t.path || t.seg >= t.path.length - 1) {
+      if (!use.length) continue;
       const s = use[Math.floor(Math.random() * use.length)];
-      t.tx = s.x + (Math.random() - 0.5) * 8;
-      t.ty = s.y + (Math.random() - 0.5) * 6;
-      dx = t.tx - t.x;
-      dy = t.ty - t.y;
-      L = Math.hypot(dx, dy) || 1;
+      const start = t.node >= 0 ? t.node : nearestNode(t.x, t.y, world.carAdj, 160);
+      const goal = nearestNode(s.x, s.y, world.carAdj, 140);
+      if (start < 0 || goal < 0 || start === goal) continue;
+      t.node = start;
+      t.routing = true;
+      requestPath(t, world.carAdj, start, goal, carCost, (path) => {
+        t.routing = false;
+        if (!path || path.length < 2) { t.path = null; return; }
+        t.path = path; t.seg = 0; t.t = 0;
+      });
+      continue;
     }
-    if (L < 0.5) continue;
-    t.hx = dx / L;
-    t.hy = dy / L;
+    const a = t.path[t.seg], b = t.path[t.seg + 1];
+    const pa = world.nodes[a], pb = world.nodes[b];
+    if (!pa || !pb) { t.path = null; continue; }
+    const L = dist(pa[0], pa[1], pb[0], pb[1]) || 1;
+    const dx = (pb[0] - pa[0]) / L, dy = (pb[1] - pa[1]) / L;
+    t.hx = dx; t.hy = dy;
     const speed = t.id === "snow" && w.snow ? 7 : t.id === "water" ? 5 : 8;
-    const step = Math.min(L, speed * dt);
-    t.x += (dx / L) * step;
-    t.y += (dy / L) * step;
+    t.t = (t.t || 0) + Math.min(L - (t.t || 0), speed * dt);
+    if (t.t >= L - 0.05) {
+      t.t = 0; t.seg++; t.node = b; t.x = pb[0]; t.y = pb[1];
+      if (t.seg >= t.path.length - 1) t.path = null;
+    } else {
+      const nx = pa[0] + dx * t.t, ny = pa[1] + dy * t.t;
+      if (typeof inBuilding === "function" && inBuilding(nx, ny)) { t.path = null; t.seg = 0; continue; }
+      t.x = nx; t.y = ny;
+    }
   }
 }
 

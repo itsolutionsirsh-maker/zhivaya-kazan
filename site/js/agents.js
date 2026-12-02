@@ -59,6 +59,7 @@ class Walker{
     const a=this.path[this.seg],b=this.path[this.seg+1];const pa=world.nodes[a],pb=world.nodes[b];if(!pa||!pb){this.path=null;this.state='idle';this.ttl=1;return;}const L=dist(pa[0],pa[1],pb[0],pb[1])||1;const dx=(pb[0]-pa[0])/L,dy=(pb[1]-pa[1])/L;
     const r=edgeRoad(world.pedAdj,a,b);this.road=r;const want=r&&r.c<=8?r.hw+1.3:0;const off=want?Math.min(safeSideOff(a,b,want+0.6),want+this.off):this.off;
     let x=pa[0]+dx*this.t-dy*off,y=pa[1]+dy*this.t+dx*off;
+    if(inBuilding(x,y)){let fixed=false;for(const f of [0.55,0.25,0]){const o=off*f,px=pa[0]+dx*this.t-dy*o,py=pa[1]+dy*this.t+dx*o;if(!inBuilding(px,py)){x=px;y=py;fixed=true;break;}}if(!fixed){this.path=null;this.state='idle';this.ttl=0.5;return;}}
     // свой человек не срезает угол дома и не заходит в воду: сдвиг к оси дорожки, пока точка не станет сухой
     if(this.folk&&!folkPointOk(x,y)){let fixed=false;for(const f of [0.6,0.3,0]){const o=off*f,px=pa[0]+dx*this.t-dy*o,py=pa[1]+dy*this.t+dx*o;if(folkPointOk(px,py)){x=px;y=py;fixed=true;break;}}if(!fixed){x=this.x;y=this.y;}}
     this.x=x;this.y=y;this.hx=dx;this.hy=dy;
@@ -122,8 +123,10 @@ class Car{
       if(!(L3>0.05)){this.seg++;this.t=0;this.node=b2;if(this.seg>=this.path.length-1){this.path=null;this.onArrive();return;}continue;}
       if(this.t+step>=L3){step-=L3-this.t;this.seg++;this.t=0;this.node=b2;if(this.seg>=this.path.length-1){this.path=null;this.onArrive();return;}}else{this.t+=step;step=0;}}
     if(!this.path)return;
-    const a3=this.path[this.seg],b3=this.path[this.seg+1];const q1=world.nodes[a3],q2=world.nodes[b3];if(!q1||!q2){this.path=null;this.state='idle';this.ttl=0.4;return;}const L4=dist(q1[0],q1[1],q2[0],q2[1])||1;const ex=(q2[0]-q1[0])/L4,ey=(q2[1]-q1[1])/L4;const rr2=edgeRoad(world.carAdj,a3,b3);const off=rr2?Math.max(1.2,rr2.hw*0.5):1.5;
-    this.x=q1[0]+ex*this.t-ey*off;this.y=q1[1]+ey*this.t+ex*off;this.hx=lerp(this.hx,ex,0.4);this.hy=lerp(this.hy,ey,0.4);const hl=Math.hypot(this.hx,this.hy)||1;this.hx/=hl;this.hy/=hl;
+    const a3=this.path[this.seg],b3=this.path[this.seg+1];const q1=world.nodes[a3],q2=world.nodes[b3];if(!q1||!q2){this.path=null;this.state='idle';this.ttl=0.4;return;}const L4=dist(q1[0],q1[1],q2[0],q2[1])||1;const ex=(q2[0]-q1[0])/L4,ey=(q2[1]-q1[1])/L4;const rr2=edgeRoad(world.carAdj,a3,b3);let off=rr2?Math.max(1.2,rr2.hw*0.5):1.5;
+    let cx=q1[0]+ex*this.t-ey*off,cy=q1[1]+ey*this.t+ex*off;
+    if(inBuilding(cx,cy)){let fixed=false;for(const f of [0.6,0.3,0]){const o=off*f,px=q1[0]+ex*this.t-ey*o,py=q1[1]+ey*this.t+ex*o;if(!inBuilding(px,py)){cx=px;cy=py;fixed=true;break;}}if(!fixed){this.path=null;this.state='idle';this.ttl=0.4;this.node=this.pickNode();return;}}
+    this.x=cx;this.y=cy;this.hx=lerp(this.hx,ex,0.4);this.hy=lerp(this.hy,ey,0.4);const hl=Math.hypot(this.hx,this.hy)||1;this.hx/=hl;this.hy/=hl;
     checkPedHits(this);}
   // от последнего перекрёстка спецмашина медленно подъезжает по той же улице к самому месту ДТП
   planCreep(){const sc=this.sceneXY;if(!sc)return;const N=this.node;const a=world.nodes[N];let best=null;
