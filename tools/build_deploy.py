@@ -17,7 +17,7 @@ def _ver(m):
     p = os.path.join(SITE, 'js', m.group(1))
     h = hashlib.md5(open(p, 'rb').read()).hexdigest()[:8] if os.path.exists(p) else '0'
     return 'src="js/%s?v=%s"' % (m.group(1), h)
-body = re.sub(r'src="js/([\w.-]+\.js)"', _ver, body)
+body = re.sub(r'src="js/([\w.-]+\.js)(?:\?v=[^"]+)?"', _ver, body)
 open(os.path.join(OUT, 'index.html'), 'w', encoding='utf-8').write(head + body + '</body></html>')
 shutil.copytree(os.path.join(SITE, 'js'), os.path.join(OUT, 'js'))
 shutil.copy(os.path.join(SITE, 'kazan.json'), OUT)
