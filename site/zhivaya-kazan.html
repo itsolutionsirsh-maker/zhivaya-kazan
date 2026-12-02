@@ -402,6 +402,36 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
 #courtModal button,#courtModal input{min-height:44px}#courtModal .court-controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}#courtModal label{display:flex;align-items:center;gap:8px}#courtCode{width:110px}#courtThrow{width:100%;touch-action:none;user-select:none}
 #courtScene{position:relative;height:140px;background:linear-gradient(#314b46 65%,#436258 65%);border-radius:12px;overflow:hidden}.court-backboard{position:absolute;top:16px;left:calc(50% - 25px);font-size:48px;color:#f5e4bf}.court-hoop{position:absolute;left:calc(50% - 18px);top:62px;width:36px;height:9px;border:3px solid #e69052;border-radius:50%}#courtBall{position:absolute;left:calc(50% - 14px);bottom:6px;font-size:28px}.court-flight{animation:courtThrow .8s ease-out}@keyframes courtThrow{50%{transform:translateY(-100px) scale(.7)}100%{transform:translateY(0)}}
 .court-meter{position:relative;height:18px;background:#584337;border-radius:8px;margin:12px 0;overflow:hidden}.court-meter span{position:absolute;left:40%;width:25%;height:100%;background:#55aa79}.court-meter i{position:absolute;left:0;width:4px;height:100%;background:white;z-index:1}@media(prefers-reduced-motion:reduce){.court-flight{animation:none}}
+#nearbyPlacesModal .box{overflow:hidden}
+#nearbyPlacesModal .ui-sheet-body{display:flex;flex-direction:column;gap:12px;min-height:0;overflow:auto;overscroll-behavior:contain}
+#nearbyPlacesModal .ui-sheet-foot{display:block;flex:none}
+.nearby-place{padding:12px 0;border-top:1px solid rgba(255,255,255,.14)}
+.nearby-place p{margin:4px 0 8px;color:var(--muted);font-size:13px}
+.nearby-place .btn,.nearby-shortcuts .btn,#nearbyPlacesClose,#errandsClose{min-height:44px}
+.nearby-place .btn+.btn{margin-left:6px}
+.nearby-featured{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}.nearby-featured .btn{min-height:44px}
+.nearby-shortcuts{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 12px}
+.nearby-directory summary{display:flex;align-items:center;min-height:44px;cursor:pointer;color:var(--muted)}
+.nearby-directory summary::before{content:'▸';margin-right:8px}
+.nearby-directory[open] summary::before{content:'▾'}
+.night-filters{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.night-filters :is(input,select){min-height:44px;min-width:0;flex:1 1 124px}
+.night-venue{border-left:3px solid var(--night-accent);padding-left:10px;margin-bottom:8px}
+.night-venue b{display:block;color:var(--night-accent)}
+.clock #nearbyPlacesBtn{white-space:nowrap}
+#venuePhotoCredit{padding:4px 8px;align-self:flex-end;background:#14211e;color:#eef3eb;font-size:11px;pointer-events:auto}
+#venuePhotoCredit a{color:inherit;text-decoration:underline}
+@media(max-width:640px),(pointer:coarse) and (max-height:500px),(max-width:1000px) and (max-height:500px){
+  #hud .hud-extra,.clock .btn:not(:is(#routeBtn,#menuBtn,#nearbyPlacesBtn)){display:none}
+  #hud .clock{display:grid;grid-template-columns:52px minmax(0,1fr) 44px 44px;gap:4px}
+  #hud .clock .meta{display:none}
+  #hud .clock .t{grid-column:auto;padding:0}
+  .clock #nearbyPlacesBtn{width:100%;font-size:14px;background:#24453a;border-color:#446756}
+}
+@media(641px <= width <= 1000px) and (max-height:500px){
+  #hud .brand{display:none}
+  #hud .clock{width:min(54%,390px)}
+}
 </style>
 
 <canvas id="map"></canvas>
@@ -419,6 +449,7 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
     <div class="card clock">
       <div class="t" id="clock">08:30</div>
       <div class="meta"><span id="dayLbl">день 1</span><span id="weatherLbl">☀️ ясно</span></div>
+      <button class="btn" id="nearbyPlacesBtn" type="button" aria-controls="nearbyPlacesModal">Куда сходить</button>
       <button class="btn" id="routeBtn" title="Куда поехать">🧭</button><button class="btn" id="questBtn" title="Задания на сегодня">🎯</button><button class="btn" id="errandBtn" title="Поручения">📦</button><button class="btn" id="jobsBtn" title="Работа и жильё">💼</button><button class="btn" id="sayBtn" title="Сказать вслух (Enter)">💬</button><button class="btn" id="logBtn" title="Журнал событий">📰</button><button class="btn" id="menuBtn" title="Меню">☰</button>
     </div>
     <div class="card needs" id="needsPanel">
@@ -430,7 +461,13 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
       <span id="debtLbl" hidden></span><span class="needs-cue">Нажмите ещё раз, чтобы свернуть</span>
     </div>
   </div>
-  <div class="mid"><div id="feed"></div></div>
+  <div class="mid">
+    <div class="card" id="venuePhotoCredit" hidden>
+      <a id="venuePhotoSource" target="_blank" rel="noopener"></a>
+      · <a id="venuePhotoLicense" target="_blank" rel="noopener"></a>
+    </div>
+    <div id="feed"></div>
+  </div>
   <div class="bottom">
     <div id="joy"><i></i></div>
     <div id="action"><div id="sitCard" hidden><div class="sc-head"><span id="scIcon">❗</span><b id="scTitle"></b><button id="scX" aria-label="Скрыть">×</button></div><p id="scText"></p><div id="scBtns"></div><i id="scTimer"></i></div><div id="tripBox" hidden><span id="tripLbl"></span><button class="btn" id="tripResume" hidden>Продолжить</button><button class="btn" id="tripDriver" hidden>Водитель</button><button class="btn" id="tripCancel">Отменить</button></div><div id="compBox" hidden><span id="compLbl"></span><button class="btn" id="compTalk" title="Поговорить">💬</button><button class="btn" id="compFollow" hidden>Идти самому</button><button class="btn" id="compBye">Отпустить</button></div><div id="vehBox" hidden><span id="vehLbl"></span></div><button class="btn" id="sceneLookBtn" hidden>Посмотреть подробнее</button><button class="btn primary" id="actBtn" hidden></button><div id="hint" hidden></div></div>
@@ -478,6 +515,22 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
   </div>
 </div>
 
+<div class="modal" id="nearbyPlacesModal" hidden>
+  <div class="box">
+    <h2 id="nearbyPlacesTitle">Куда сходить</h2>
+    <p class="hint" id="nearbyPlacesHint"></p>
+    <div id="nearbyPlacesList"></div>
+    <div class="row"><button class="btn" id="nearbyPlacesClose" type="button">Закрыть</button></div>
+  </div>
+</div>
+<div class="modal" id="errandsModal" hidden>
+  <div class="box">
+    <h2>Поручения</h2>
+    <p class="hint">Пока заказ в руках, город оплачивает автобус, метро и одну поездку на такси.</p>
+    <div id="errandsRows"></div>
+    <div class="row"><button class="btn" id="errandsClose" type="button">Закрыть</button></div>
+  </div>
+</div>
 <div class="modal" id="howtoModal" hidden>
   <div class="box">
     <h2>Как тут жить</h2>
@@ -723,9 +776,11 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
 <script src="js/world.js"></script><script src="js/chunks.js"></script>
 <script src="js/agents.js?v=6"></script>
 <script src="js/vehicles.js?v=4"></script>
-<script src="js/interior-look.js?v=5"></script>
+<script src="js/nightlife-data.js"></script><script src="js/nightlife-look.js"></script>
+<script src="js/restaurants-data.js"></script><script src="js/restaurants-look.js"></script>
+<script src="js/interior-look.js?v=6"></script>
 <script src="js/venue-room.js?v=4"></script><script src="js/shared-venues.js?v=2"></script>
-<script src="js/interior.js?v=15"></script>
+<script src="js/interior.js?v=16"></script>
 <script src="js/rally.js?v=3"></script>
 <script src="js/modcore.js"></script>
 <script src="js/moderation.js"></script>
@@ -761,7 +816,7 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
 <script src="js/police-ride.js"></script>
 <script src="js/ambulance-ride.js"></script>
 <template id="zkLater"><script src="js/folk3.js"></script></template>
-<script src="js/faces.js?v=9"></script><script src="js/sky-slot.js"></script><script src="js/main.js?v=18"></script><script src="js/errands.js"></script><script src="js/errand-run.js"></script><script src="js/guests.js"></script><script src="js/territories.js"></script><script src="js/yard-story.js"></script><script src="js/objectives.js"></script><script src="js/first-neighbor.js"></script><script src="js/courtyard-data.js"></script><script src="js/courtyard.js"></script><script src="js/realworld.js?v=2"></script><script src="js/shared-events.js"></script><script src="js/shared-layer.js"></script><script src="js/barista.js"></script><script src="js/taxi-players.js"></script><script src="js/court-life.js"></script><script src="js/ui.js?v=2"></script><script src="js/park-life.js"></script><script src="js/city-bits.js"></script><script src="js/guests-play.js?v=3"></script><script src="js/taxi-talk.js?v=4"></script><script src="js/ride-frame.js"></script><script src="js/scene-look.js?v=2"></script><script src="js/street-look.js?v=3"></script><script src="js/hotels.js?v=6"></script><script src="js/counter.js?v=6"></script><script src="js/baths.js?v=2"></script><script src="js/bars.js?v=2"></script><script src="js/eats.js?v=1"></script><script src="js/bites.js?v=1"></script><script src="js/cafes.js?v=1"></script><script src="js/chains.js?v=1"></script><script src="js/dealers.js?v=1"></script>
+<script src="js/faces.js?v=9"></script><script src="js/sky-slot.js"></script><script src="js/main.js?v=18"></script><script src="js/errands.js"></script><script src="js/errand-run.js"></script><script src="js/guests.js"></script><script src="js/territories.js"></script><script src="js/yard-story.js"></script><script src="js/objectives.js"></script><script src="js/first-neighbor.js"></script><script src="js/courtyard-data.js"></script><script src="js/courtyard.js"></script><script src="js/realworld.js?v=2"></script><script src="js/shared-events.js"></script><script src="js/shared-layer.js"></script><script src="js/barista.js"></script><script src="js/taxi-players.js"></script><script src="js/court-life.js"></script><script src="js/ui.js?v=2"></script><script src="js/park-life.js"></script><script src="js/city-bits.js"></script><script src="js/guests-play.js?v=3"></script><script src="js/taxi-talk.js?v=4"></script><script src="js/ride-frame.js"></script><script src="js/scene-look.js?v=2"></script><script src="js/street-look.js?v=3"></script><script src="js/hotels.js?v=6"></script><script src="js/counter.js?v=7"></script><script src="js/baths.js?v=2"></script><script src="js/bars.js?v=2"></script><script src="js/eats.js?v=2"></script><script src="js/bites.js?v=1"></script><script src="js/cafes.js?v=1"></script><script src="js/chains.js?v=1"></script><script src="js/dealers.js?v=1"></script>
 <script src="js/moto.js"></script>
 <script src="js/services.js"></script>
 <script src="js/clubs.js?v=5"></script>
@@ -775,3 +830,4 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
 <script src="js/cortege.js?v=8"></script>
 <script src="js/patrols.js?v=4"></script>
 <script src="js/visits.js?v=5"></script>
+<script src="js/nearby-places.js?v=2"></script>

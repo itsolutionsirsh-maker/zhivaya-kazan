@@ -38,7 +38,63 @@ function venueStyleId(it){
   if(k==='mall')return 'retail';
   return ({shop:'retail',bank:'office',hospital:'pharmacy',university:'office',school:'office',library:'coffee',police:'office',prosecutor:'office',default:'office'})[k]||(VENUE_STYLES[k]?k:'office');
 }
-function venueLook(it){return VENUE_STYLES[venueStyleId(it)];}
+const VENUE_ACCENTS=['#597E70','#994D44','#675A90','#997146','#4E7294','#94677E','#A88A48','#557F8B'];
+const VENUE_PHOTOS=[
+  {kind:'worship',name:/кул[\s-]*шариф|kul[\s-]*sharif/i,file:'kul-sharif.jpg',author:'Mike1979 Russia',license:'3.0',
+    source:'https://commons.wikimedia.org/wiki/File:Kazan_Kul_Sharif_Mosque_Interior_2024-07-13_1364.jpg'},
+  {kind:'library',name:/национальн\S*\s+библиотек|national library/i,file:'national-library.jpg',author:'Engelberthumperdink',license:'4.0',
+    source:'https://commons.wikimedia.org/wiki/File:National_Library_Tatarstan_%E2%80%94_NCC_%C2%ABKazan%C2%BB_(2021-03-22),_interior_34.jpg'}
+];
+function venuePhoto(it){
+  if(it.venueReference!==undefined)return it.venueReference;
+  const photo=VENUE_PHOTOS.find(p=>p.kind===it.kind&&p.name.test(it.name))||null;
+  it.venueReference=photo;
+  if(photo&&!photo.requested){
+    photo.requested=true;
+    const image=new Image();
+    image.onload=()=>{photo.image=image;};
+    image.src='img/venue-photos/'+photo.file;
+  }
+  return photo;
+}
+let displayedVenueCredit=null;
+function showVenuePhotoCredit(photo){
+  if(photo===displayedVenueCredit)return;
+  displayedVenueCredit=photo;
+  const credit=document.getElementById('venuePhotoCredit');
+  credit.hidden=!photo;
+  if(!photo)return;
+  const source=document.getElementById('venuePhotoSource'),license=document.getElementById('venuePhotoLicense');
+  source.href=photo.source;
+  source.textContent='Фото: '+photo.author;
+  source.title='Wikimedia Commons · уменьшенная копия';
+  license.href='https://creativecommons.org/licenses/by-sa/'+photo.license+'/';
+  license.textContent='CC BY-SA '+photo.license;
+}
+function venueBlend(base,accent,weight){
+  const rgb=color=>[1,3,5].map(i=>parseInt(color.slice(i,i+2),16));
+  const [r,g,b]=rgb(accent);
+  return '#'+rgb(base).map((value,i)=>Math.round(value*(1-weight)+[r,g,b][i]*weight).toString(16).padStart(2,'0')).join('');
+}
+function venueLook(it){
+  const style=venueStyleId(it),base=VENUE_STYLES[style];
+  const profile=it.restaurant||(typeof Nightlife==='object'?Nightlife.get(it.kind,it.name):null);
+  if(profile){
+    if(it.venuePalette?.style===style)return it.venuePalette.colors;
+    const theme=(it.restaurant?Restaurants:Nightlife).themes[profile.theme];
+    const colors={...base,wall:theme.wall,trim:theme.trim,top:theme.top,floor:theme.floor,counter:theme.trim,
+      accent:profile.accent,seat:venueBlend(base.seat,profile.accent,.39),wood:venueBlend(base.wood,profile.accent,.22)};
+    it.venuePalette={style,colors};
+    return colors;
+  }
+  if(!it.key||!it.name||!/^(cafe|bar|shop|market|pharmacy|hotel|museum|theatre|library|mall)$/.test(it.kind))return base;
+  if(it.venuePalette?.style===style)return it.venuePalette.colors;
+  const hue=VENUE_ACCENTS[hashStr(it.kind+'|'+it.key+'|'+it.name)%VENUE_ACCENTS.length];
+  const colors={...base,accent:venueBlend(base.accent,hue,.58),seat:venueBlend(base.seat,hue,.46),
+    trim:venueBlend(base.trim,hue,.25),wall:venueBlend(base.wall,hue,.08)};
+  it.venuePalette={style,colors};
+  return colors;
+}
 const VENUE_FURNITURE=new Set(['table','chair','counter','machine','board','shelf','desk','stage','seat','painting','pedestal','sofa','bed','wardrobe','kitchen','fridge','plant','atm','pew','altar','printer','rug','wardCabinet','drip']);
 // Один слой только для текущей комнаты. Картинки не входят в сохранения.
 // Максимум 1536×1536 RGBA (9 MiB), обычный телефон ~700×550.
@@ -85,7 +141,12 @@ function venueSign(it,k,id){
   return ({cafe:id==='tatar'?'ЧАЙ · ВЫПЕЧКА':id==='bakery'?'СВЕЖАЯ ВЫПЕЧКА':'КОФЕ · ДЕСЕРТЫ',bar:id==='barpub'?'КРАНЫ · КУХНЯ':id==='barneon'?'КОКТЕЙЛИ':id==='barlounge'?'ЛАУНЖ':id==='barsport'?'МАТЧ · БАР':id==='barwine'?'ВИНО':'БАР · КУХНЯ',shop:'ПРОДУКТЫ',pharmacy:'АПТЕКА',market:'РЫНОК',bank:'ОБСЛУЖИВАНИЕ',hotel:'РЕГИСТРАЦИЯ',hospital:'РЕГИСТРАТУРА',museum:'ЭКСПОЗИЦИЯ',library:'ЧИТАЛЬНЫЙ ЗАЛ',school:'КЛАСС',university:'АУДИТОРИЯ',police:'ДЕЖУРНАЯ ЧАСТЬ',prosecutor:'ПРИЁМНАЯ',office:'ОФИС',townhall:'ПРИЁМНАЯ',court:'ЗАЛ',station:'ВОКЗАЛ',sports:'ЗАЛ',workshop:'СЕРВИС',fire:'ДЕЖУРКА',mall:'ГАЛЕРЕЯ'})[k];
 }
 function drawVenueArchitecture(c,it,p,night=0){
-  if(venueHospitality(it)){drawHospitalityArchitecture(c,it,p,night);return;}
+  if(venueHospitality(it)){
+    drawHospitalityArchitecture(c,it,p,night);
+    if(it.restaurant)restaurantDecor(c,it,p);
+    if(typeof nightlifeDecor==='function'&&it.kind==='bar')nightlifeDecor(c,it);
+    return;
+  }
   const w=it.w,h=it.h,k=it.kind,id=venueStyleId(it);
   // Приподнятая задняя стена за игровой границей; не закрывает выход.
   const grad=c.createLinearGradient(0,-1.2,0,0);grad.addColorStop(0,p.wall);grad.addColorStop(1,p.top);
@@ -116,6 +177,7 @@ function drawVenueArchitecture(c,it,p,night=0){
   if(k==='shop'||k==='pharmacy'||k==='bank'||k==='hospital'){
     venueBox(c,w*.42,h-1.4,w*.16,.45,p.trim,.04);venueText(c,'ВХОД',w*.5,h-1.17,.2,'#F3F3E5',w*.15);
   }
+  if(k==='club'&&typeof nightlifeDecor==='function')nightlifeDecor(c,it);
 }
 function venueTop(c,f,p,color){
   const x=f.x-f.w/2,y=f.y-f.h/2;
@@ -146,7 +208,7 @@ function venueTeapot(c,x,y){
   c.strokeStyle='#D8C6A1';c.lineWidth=.045;c.beginPath();c.arc(x-.17,y,.095,1.2,5);c.stroke();
 }
 function drawHospitalityArchitecture(c,it,p,night){
-  const w=it.w,h=it.h,id=venueStyleId(it),bar=id==='bar',bakery=id==='bakery',tatar=id==='tatar';
+  const w=it.w,h=it.h,id=venueStyleId(it),bar=it.kind==='bar',bakery=id==='bakery',tatar=id==='tatar';
   // Тихие вариации досок и рабочая плитка. Только плоские материалы под мебелью.
   c.save();c.beginPath();c.rect(.2,.2,w-.4,h-.4);c.clip();
   for(let row=0;row<h/.4;row++)for(let col=0;col<w/2.1;col++){
@@ -166,7 +228,7 @@ function drawHospitalityArchitecture(c,it,p,night){
   for(let y=h-1.06;y<h-.4;y+=.12)venueLine(c,[[dx-.88,y],[dx+.88,y]],'rgba(242,226,193,.23)',.025);
   c.restore();
   // Высокая задняя стена: теперь читаются окно, меню и рабочая зона.
-  const wall=c.createLinearGradient(0,-2.3,0,0);wall.addColorStop(0,bar?'#3D4943':p.wall);wall.addColorStop(1,bar?'#66705C':p.top);
+  const wall=c.createLinearGradient(0,-2.3,0,0);wall.addColorStop(0,p.wall);wall.addColorStop(1,p.top);
   venueBox(c,-.2,-2.25,w+.4,2.3,wall);venueBox(c,-.2,-2.3,w+.4,.1,p.trim);
   c.save();c.beginPath();c.rect(0,-2.18,w,1.62);c.clip();
   if(bar||bakery){
@@ -202,21 +264,23 @@ function drawHospitalityArchitecture(c,it,p,night){
       }venueBox(c,.83,-1.45+r*.65,3.39,.08,'#B89B66');
     }
   }
-  // Меню вывеской, без выдуманных цен, расходящихся с игровыми.
-  const mx=w*.5,mw=4.35;venueBox(c,mx-mw/2-.07,-2.08,mw+.14,1.39,p.accent,.04);venueBox(c,mx-mw/2,-2.01,mw,1.25,bar?'#243C34':'#304A3D',.02);
-  venueText(c,tatar?'АШ БУЛСЫН':bakery?'ИЗ ПЕЧИ':bar?'БАР · КУХНЯ':'КОФЕЙНЯ',mx,-1.69,.35,'#F6E8C5',mw-.3);
-  venueLine(c,[[mx-1.7,-1.43],[mx+1.7,-1.43]],'#A5B095',.025);
-  venueText(c,tatar?'ЧАЙ  ·  ЭЧПОЧМАК':bakery?'ХЛЕБ  ·  ДЕСЕРТЫ':bar?'ЛИМОНАД  ·  ГОРЯЧЕЕ':'КОФЕ  ·  ВЫПЕЧКА',mx,-1.15,.21,'#E1D7B7',mw-.3);
-  // Ниша справа: кофейные пакеты, чайная посуда или хлебные корзины.
-  const sx=w-4.3;venueBox(c,sx,-1.94,3.3,1.18,bar?'#314239':'#D5C19D',.035);
-  for(let row=0;row<2;row++){
-    for(let i=0;i<5;i++){
-      const x=sx+.28+i*.58,y=-1.7+row*.49;
-      if(bakery)venueBread(c,x+.13,y,.23);
-      else if(tatar){venueDot(c,x+.12,y,.17,'#F4E7C7');venueDot(c,x+.12,y,.09,p.trim);}
-      else if(bar)venueGlass(c,x+.12,y,'#BDAD76');
-      else{venueBox(c,x,y-.16,.32,.31,i%2?'#A37249':'#E8D4A6',.02);venueBox(c,x+.04,y-.06,.24,.1,'#F5EDD6');}
-    }venueBox(c,sx,-1.42+row*.49,3.3,.07,p.wood);
+  if(!it.restaurant){
+    // Меню вывеской, без выдуманных цен, расходящихся с игровыми.
+    const mx=w*.5,mw=4.35;venueBox(c,mx-mw/2-.07,-2.08,mw+.14,1.39,p.accent,.04);venueBox(c,mx-mw/2,-2.01,mw,1.25,bar?'#243C34':'#304A3D',.02);
+    venueText(c,tatar?'АШ БУЛСЫН':bakery?'ИЗ ПЕЧИ':bar?venueSign(it,'bar',id):'КОФЕЙНЯ',mx,-1.69,.35,'#F6E8C5',mw-.3);
+    venueLine(c,[[mx-1.7,-1.43],[mx+1.7,-1.43]],'#A5B095',.025);
+    venueText(c,tatar?'ЧАЙ  ·  ЭЧПОЧМАК':bakery?'ХЛЕБ  ·  ДЕСЕРТЫ':bar?'ЛИМОНАД  ·  ГОРЯЧЕЕ':'КОФЕ  ·  ВЫПЕЧКА',mx,-1.15,.21,'#E1D7B7',mw-.3);
+    // Ниша справа: кофейные пакеты, чайная посуда или хлебные корзины.
+    const sx=w-4.3;venueBox(c,sx,-1.94,3.3,1.18,bar?'#314239':'#D5C19D',.035);
+    for(let row=0;row<2;row++){
+      for(let i=0;i<5;i++){
+        const x=sx+.28+i*.58,y=-1.7+row*.49;
+        if(bakery)venueBread(c,x+.13,y,.23);
+        else if(tatar){venueDot(c,x+.12,y,.17,'#F4E7C7');venueDot(c,x+.12,y,.09,p.trim);}
+        else if(bar)venueGlass(c,x+.12,y,'#BDAD76');
+        else{venueBox(c,x,y-.16,.32,.31,i%2?'#A37249':'#E8D4A6',.02);venueBox(c,x+.04,y-.06,.24,.1,'#F5EDD6');}
+      }venueBox(c,sx,-1.42+row*.49,3.3,.07,p.wood);
+  }
   }
   for(const x of [.47,w-.47]){
     venueSoftLight(c,x,-1.25,.62,.5);venueLine(c,[[x,-2.23],[x,-1.52]],p.trim,.04);
@@ -226,12 +290,12 @@ function drawHospitalityArchitecture(c,it,p,night){
   venueBox(c,.2,.2,.11,h-.5,p.trim);venueBox(c,w-.31,.2,.11,h-.5,p.trim);
 }
 function drawHospitalityFurniture(c,f,it,p){
-  const id=venueStyleId(it),bar=id==='bar',tatar=id==='tatar',bakery=id==='bakery',x=f.x-f.w/2,y=f.y-f.h/2;
+  const id=venueStyleId(it),bar=it.kind==='bar',tatar=id==='tatar',bakery=id==='bakery',x=f.x-f.w/2,y=f.y-f.h/2;
   switch(f.t){
     case 'board':return true; // Доска теперь на поднятой задней стене.
     case 'table':{
       const r=f.w/2;venueDot(c,f.x+.08,f.y+.17,r+.03,'rgba(27,24,20,.24)');venueDot(c,f.x,f.y+.09,r,bar?'#322E28':'#6F5237');
-      venueDot(c,f.x,f.y-.025,r,bar?'#BC9C68':p.trim);venueDot(c,f.x,f.y-.04,r-.045,bar?'#665144':bakery?'#F0E4CC':p.wood);
+      venueDot(c,f.x,f.y-.025,r,bar?p.accent:p.trim);venueDot(c,f.x,f.y-.04,r-.045,bakery?'#F0E4CC':p.wood);
       c.save();c.beginPath();c.arc(f.x,f.y-.04,r-.065,0,Math.PI*2);c.clip();
       for(let j=-2;j<=2;j++)venueLine(c,[[x,f.y+j*.19],[x+f.w,f.y+j*.19+.03]],bar?'rgba(234,202,155,.12)':'rgba(106,75,44,.16)',.018);c.restore();
       if(tatar){venueBox(c,f.x-.14,y+.06,.28,f.h-.15,'#F1E6CB',.02);venueTulip(c,f.x,f.y,.44,p.trim);}
@@ -253,13 +317,13 @@ function drawHospitalityFurniture(c,f,it,p){
       c.save();c.translate(f.x,f.y);c.rotate(f.ang||0);
       venueBox(c,-.24,-.21,.57,.55,'rgba(20,24,18,.25)',.1);
       for(const a of [-.19,.19])for(const b of [-.19,.19])venueBox(c,a-.025,b-.025,.05,.05,'#463C2F');
-      venueBox(c,-.24,-.24,.5,.48,p.trim,.12);venueBox(c,-.18,-.2,.4,.38,bar?'#A36952':bakery?'#C9957A':p.seat,.10);
+      venueBox(c,-.24,-.24,.5,.48,p.trim,.12);venueBox(c,-.18,-.2,.4,.38,bakery?'#C9957A':p.seat,.10);
       venueBox(c,-.33,-.27,.13,.54,bar?'#8F5646':p.wood,.065);venueLine(c,[[-.28,-.19],[-.28,.19]],'rgba(255,231,184,.4)',.025);
       venueLine(c,[[-.12,-.15],[.14,-.15]],'rgba(255,245,221,.24)',.025);c.restore();return true;
     }
     case 'counter':{
-      venueTop(c,f,p,bar?'#546357':bakery?'#F0DFC3':'#DDD5BC');
-      const fy=y+f.h-.32;venueBox(c,x+.035,fy,f.w-.07,.3,bar?'#304A3D':p.counter,.025);
+      venueTop(c,f,p,bar?p.top:bakery?'#F0DFC3':'#DDD5BC');
+      const fy=y+f.h-.32;venueBox(c,x+.035,fy,f.w-.07,.3,p.counter,.025);
       for(let a=x+.16;a<x+f.w-.1;a+=.18)venueLine(c,[[a,fy+.045],[a,fy+.26]],'rgba(238,222,183,.2)',.022);
       venueBox(c,x+.05,fy-.045,f.w-.1,.045,'#F2D5A0');venueBox(c,x+.07,y+f.h-.04,f.w-.14,.04,p.trim);
       const cw=Math.min(3.65,f.w*.31),cx=x+.18;
@@ -411,6 +475,8 @@ function drawVenueFurniture(c,f,it,p){
       venueBox(c,x+.09,y+.31,.38,.4,p.accent,.07);venueBox(c,x+f.w-.47,y+.31,.36,.4,'#C8BDA3',.07);break;
     }
     case 'rug':{
+      const profile=k==='club'&&typeof Nightlife==='object'?Nightlife.get(k,it.name):null;
+      if(profile&&f.spot==='dance'&&typeof nightlifeDanceFloor==='function'){nightlifeDanceFloor(c,profile,f.x,f.y);break;}
       venueBox(c,x,y,f.w,f.h,'#AF8666',.12);c.strokeStyle='#E0CBA3';c.lineWidth=.07;c.strokeRect(x+.13,y+.13,f.w-.26,f.h-.26);
       for(const u of [-.25,0,.25]){const a=f.x+f.w*u;venueLine(c,[[a,f.y-.35],[a+.25,f.y],[a,f.y+.35],[a-.25,f.y],[a,f.y-.35]],'#754F3F',.055);}break;
     }

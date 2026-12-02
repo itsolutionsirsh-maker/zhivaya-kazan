@@ -71,7 +71,9 @@ function renderRouteModal(){const list=$('#rtList'),plans=$('#rtPlans');list.inn
     card(journeyIcon(v.kind),'Вы уже в транспорте',[v.kind==='taxi'?'Сначала завершите текущую поездку':`Продолжить на ${v.spec.word}`],v.kind==='taxi'?'Идёт поездка':'Ехать сюда',()=>{if(driveTo(d.x,d.y,true)){v.dest=journeyDest(d);closeRouteModal();updateTripBox();}},v.kind==='taxi',0);flush();return;}
   if(player.bus){card('🚌','Вы уже в автобусе',['Сначала выйдите на остановке'],'Идёт поездка',()=>{},true);flush();return;}
   if(scene!=='city'){card('🚪','Сначала выйдите на улицу',['Выбрать поездку можно снаружи'],'В помещении',()=>{},true);flush();return;}
-  const walkL=pathLen(world.pedAdj,player.x,player.y,d.x,d.y,pedCost),canWalk=Number.isFinite(walkL),walkSec=walkL/WALK_SPEED;
+  const direct=dist(player.x,player.y,d.x,d.y);
+  const path=d.door&&direct<450&&clearLine(player.x,player.y,d.x,d.y)?direct:pathLen(world.pedAdj,player.x,player.y,d.x,d.y,pedCost);
+  const walkL=d.door?Math.max(path,direct):path,canWalk=Number.isFinite(walkL),walkSec=walkL/WALK_SPEED;
   card('🚶','Пешком',canWalk?[`${fmtDist(walkL)} · ≈ ${fmtMin(walkSec)}`,'Бесплатно. Ожидание на переходах может увеличить время']:['Маршрут пока не найден'],'Идти',()=>{closeRouteModal();startWalkNav(d);},!canWalk,walkSec);
   const bp=planBus(d);
   if(bp){const busBroke=player.money<BUS_FARE&&!(typeof errandCityRide==='function'&&errandCityRide('bus'));
@@ -167,13 +169,14 @@ function updateTransport(dt){const p=player.busPlan;
 let tripTimer=0;
 // ---------- пешком на автопилоте: идёт сам; джойстик или WASD — пауза, идёте сами; «Продолжить» — снова ведёт ----------
 function startWalkNav(d){if(!journeyAvailable())return false;cancelTrip(true);let target=journeyDest(d);if(!target)return false;
+  if(d.door)target.door=true;
   if(inBuilding(target.x,target.y)){const q=toSidewalk(target.x,target.y);target.x=q[0];target.y=q[1];}
   player.navDest=target;player.navPaused=false;followPlayer();const ok=walkTo(target.x,target.y,true);if(!ok)player.navPaused=true;
   addEvent(`Идём пешком: ${d.n}. Джойстик — пойти самому`);updateTripBox();return ok;}
 function navPause(){if(player.navDest&&!player.navPaused){player.navPaused=true;updateTripBox();}}
 function navResume(){const d=player.navDest;if(!d)return;player.navPaused=false;followPlayer();walkTo(d.x,d.y,true);updateTripBox();}
 function navTick(){const d=player.navDest;if(!d||player.navPaused)return;if(player.bus||player.vehicle||player.inside){player.navDest=null;updateTripBox();return;}
-  if(dist(player.x,player.y,d.x,d.y)<28){player.navDest=null;player.waypoints=null;if(typeof guestEnter==='function'&&typeof companion!=='undefined'&&companion&&companion.dest&&companion.dest.guest){guestEnter();if(player.inside){updateTripBox();return;}}if(typeof maybeEnterHomeTogether==='function'&&maybeEnterHomeTogether()){updateTripBox();return;}if(typeof maybeEnterHotelTogether==='function'&&maybeEnterHotelTogether()){updateTripBox();return;}addEvent(`Пришли: ${d.n}`);setHint(`Вы на месте: ${d.n}`);updateTripBox();return;}
+  if(dist(player.x,player.y,d.x,d.y)<(d.door?3:28)){player.navDest=null;player.waypoints=null;if(typeof guestEnter==='function'&&typeof companion!=='undefined'&&companion&&companion.dest&&companion.dest.guest){guestEnter();if(player.inside){updateTripBox();return;}}if(typeof maybeEnterHomeTogether==='function'&&maybeEnterHomeTogether()){updateTripBox();return;}if(typeof maybeEnterHotelTogether==='function'&&maybeEnterHotelTogether()){updateTripBox();return;}addEvent(`Пришли: ${d.n}`);setHint(d.door?`Вы у входа: ${d.n}. Нажмите на место на карте, чтобы зайти.`:`Вы на месте: ${d.n}`);updateTripBox();return;}
   if(!player.waypoints&&!player.crossWait){player.navPaused=true;updateTripBox();}}
 function taxiRideWhere(dest){const n=dest&&dest.n?String(dest.n):'';if(/^домой/i.test(n))return 'домой';return n?`к «${n}»`:'по выбранному адресу';}
 function taxiEta(m){const sec=Math.max(0,m)/8;if(sec<45)return 'меньше минуты';const min=Math.max(1,Math.round(sec/60));return `≈ ${min} мин`;}

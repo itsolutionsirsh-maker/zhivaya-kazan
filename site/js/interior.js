@@ -33,6 +33,7 @@ function makeInterior(kind,name,key,room){
   const sizes={cafe:[16,11],bar:[14,10],shop:[15,10],bank:[14,9],office:[18,12],theatre:[20,14],museum:[18,12],hotel:[14,10],hotelroom:[12,8],pharmacy:[11,8],hospital:[14,10],university:[16,11],library:[16,11],worship:[16,12],police:[12,9],prosecutor:[13,9],metro:[22,10],market:[18,12],school:[16,11],home:[11,8],guest:[11,8],bath:[16,11],default:[12,9]};
   const [w,h]=sizes[kind]||sizes.default;
   const it={kind,name,key,w,h,furn:[],npcs:[],door:{x:w/2,y:h},floor:'wood'};
+  it.restaurant=typeof Restaurants==='object'?Restaurants.get(kind,name):undefined;
   const F=(t,x,y,fw,fh,extra)=>{const f=Object.assign({t,x,y,w:fw,h:fh},extra||{});it.furn.push(f);return f;};
   const NPC=(x,y,o)=>{const p=makePersona((o&&o.role)||'resident');if(o&&o.job)p.job=o.job;dressForRoom(p,kind,o||{});const n=Object.assign({p,x,y,hx:0,hy:1,seated:false,phase:rng()*6,role:'resident',isInterior:true,state:'idle',memory:p.memory},o||{});it.npcs.push(n);return n;};
   const plant=(x,y)=>F('plant',x,y,0.8,0.8);
@@ -48,9 +49,19 @@ function makeInterior(kind,name,key,room){
   }
   const chairsAround=(x,y)=>{[[x,y-1.05],[x,y+1.05],[x-1.05,y],[x+1.05,y]].forEach(s=>F('chair',s[0],s[1],0.5,0.5,{ang:Math.atan2(y-s[1],x-s[0])}));};
   switch(kind){
-    case 'cafe':case 'bar':{it.floor=kind==='bar'?'dark':'wood';F('counter',w/2,1.1,w-2,1.3,{spot:'counter'});F('board',w/2,0.25,4,0.4);F('machine',w/2+3,0.9,0.9,0.6);const low=String(name||'').toLowerCase();const job=kind==='bar'?'бармен':/шаурм|донер|döner|doner|кебаб|kebab|ханума|исфара/.test(low)?'продавец':/столовая/.test(low)?'кассир':/пекар|добропек|жар свежар|блинн|хлебушко|колобок|покровск|к чаю|цар/.test(low)?'пекарь':'бариста';NPC(w/2-1,0.55,{role:'staff',job});
-      const cols=Math.floor((w-2)/3.2),rows=Math.floor((h-4.6)/3);for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){const x=1.6+c*3.2+1.3,y=3.6+r*3+1;const tb=F('table',x,y,1.2,1.2,{spot:'table',round:true,taken:false});chairsAround(x,y);
-        if(rng()<0.5){tb.taken=true;const n1=NPC(x-1.05,y,{seated:true});n1.hx=1;n1.hy=0;if(rng()<0.6){const n2=NPC(x+1.05,y,{seated:true});n2.hx=-1;n2.hy=0;}}}
+    case 'cafe':case 'bar':{it.floor=kind==='bar'?'dark':'wood';F('counter',w/2,1.1,w-2,1.3,{spot:'counter'});F('board',w/2,0.25,4,0.4);if(!it.restaurant)F('machine',w/2+3,0.9,0.9,0.6);const low=String(name||'').toLowerCase();const job=it.restaurant?'официант':kind==='bar'?'бармен':/шаурм|донер|döner|doner|кебаб|kebab|ханума|исфара/.test(low)?'продавец':/столовая/.test(low)?'кассир':/пекар|добропек|жар свежар|блинн|хлебушко|колобок|покровск|к чаю|цар/.test(low)?'пекарь':'бариста';NPC(w/2-1,0.55,{role:'staff',job});
+      const cols=Math.floor((w-2)/3.2),rows=Math.floor((h-4.6)/3);
+      const custom=kind==='bar'&&typeof Nightlife==='object'?Nightlife.barSeating(name):null;
+      const places=it.restaurant?.seating||custom||Array.from({length:cols*rows},(_,i)=>[2.9+(i%cols)*3.2,4.6+Math.floor(i/cols)*3]);
+      for(const [x,y] of places){const tb=F('table',x,y,1.2,1.2,{spot:'table',round:true,taken:false});chairsAround(x,y);
+        if(rng()<0.5&&(!it.restaurant||x!==places[0][0]||y!==places[0][1])){tb.taken=true;const n1=NPC(x-1.05,y,{seated:true});n1.hx=1;n1.hy=0;if(rng()<0.6){const n2=NPC(x+1.05,y,{seated:true});n2.hx=-1;n2.hy=0;}}}
+      const profile=custom?Nightlife.get(kind,name):null;
+      if(profile&&Nightlife.themes[profile.theme].layout==='booths'){
+        for(const x of [.85,w-.85])F('sofa',x,5.55,.8,1.8,{spot:'sofa'});
+      }
+      if(it.restaurant&&Restaurants.themes[it.restaurant.theme].plan==='booths'){
+        for(const x of [1.05,w-1.05])for(const y of [4.4,7.9])F('sofa',x,y,.9,1.65,{spot:'sofa'});
+      }
       plant(0.8,h-0.9);plant(w-0.8,h-0.9);if(kind==='cafe')F('window',3,0.15,3,0.3);break;}
     case 'shop':case 'pharmacy':case 'market':{it.floor='tiles';const n=Math.floor((w-3.5)/2.6);for(let i=0;i<n;i++)F('shelf',2.2+i*2.6,1.4+(h-5)/2,0.9,h-5,{spot:'shelf',goods:i%3});F('counter',w-3.2,h-2.4,3.2,1,{spot:'cash'});NPC(w-3.2,h-3.1,{role:'staff',job:kind==='pharmacy'?'фармацевт':'продавец'});
       for(let i=0;i<2+Math.floor(rng()*2);i++)NPC(1.2+rng()*(w-2.4),2.5+rng()*(h-6),{wander:true});break;}
@@ -108,10 +119,10 @@ function seatHomeTogether(it){if(!companion)return;const npc=it.npcs.find(n=>n.c
     const warm=typeof weather!=='undefined'&&weather&&weather.t!=null?weather.t>=16:true;
     if(it.kind==='home'&&warm&&!npc.p.coatOff)setTimeout(()=>{if(scene!=='interior'||interior!==it)return;const coat=npc.p.female?pick(['Жарко тут. Куртку сниму, ладно? В свитере даже уютнее. Можно сяду ближе?','Ну и тепло у тебя. Повешу куртку. В свитере я вроде ничего, скажи честно.','Сейчас куртку сниму, а то запарюсь. И давай уже говорить нормально, не как в подъезде.']):pick(['Жарко. Куртку сниму и сяду ближе, если не против.','Печка у тебя. Куртку повешу. В свитере как-то живее, да?']);npc.p.coatOff=true;npc.p.memory.push({role:'assistant',content:coat});if(chatNpc===npc&&!$('#chatModal').hidden)appendMsg('npc',coat);else addEvent(`${npc.p.name}: ${coat}`,'say');},3200);
   },700);}
-function interiorPhoto(it){if(it&&it===interior){const g=typeof tableFrameCanvas==='function'?tableFrameCanvas():null;if(g)return g;}if(it&&it.photoImg)return it.photoImg;const k=it&&shotKind(it);return k&&shotImg[k]||null;}
+function interiorPhoto(it){if(it&&it===interior){const g=typeof tableFrameCanvas==='function'?tableFrameCanvas():null;if(g)return g;}const photo=it&&venuePhoto(it);if(photo?.image)return photo.image;if(it&&it.photoImg)return it.photoImg;const k=it&&shotKind(it);return k&&shotImg[k]||null;}
 function privateTogether(){if(scene!=='interior'||!interior||typeof companion==='undefined'||!companion)return false;const k=interior.kind;
   if(k==='home'||k==='guest'||k==='hotelroom')return true;const npc=interior.npcs&&interior.npcs.find(n=>n.companionOf===companion.w);return !!(npc&&npc.seated);}
-function exitInterior(){const it=interior;if(!it)return;const backRoom=it.kind==='hotelroom'&&typeof stayLive==='function'&&stayLive();for(const f of it.furn){f.comp=null;f.ordered=null;}it.npcs=it.npcs.filter(n=>!n.companionOf);if(orderCtx)closeOrder();scene='city';interior=null;player.inside=false;player.x=it.ret.x;player.y=it.ret.y;cam.x=player.x;cam.y=player.y;player.iwp=null;sharedTransition();if(backRoom)setHint('Вы на улице у гостиницы. Номер оплачен до 12:00 — у двери можно вернуться.');}
+function exitInterior(){const it=interior;if(!it)return;const backRoom=it.kind==='hotelroom'&&typeof stayLive==='function'&&stayLive();for(const f of it.furn){f.comp=null;f.ordered=null;}it.npcs=it.npcs.filter(n=>!n.companionOf);if(orderCtx)closeOrder();scene='city';interior=null;showVenuePhotoCredit(null);player.inside=false;player.x=it.ret.x;player.y=it.ret.y;cam.x=player.x;cam.y=player.y;player.iwp=null;sharedTransition();if(backRoom)setHint('Вы на улице у гостиницы. Номер оплачен до 12:00 — у двери можно вернуться.');}
 function blockedInside(x,y,r){const it=interior;
   if(x<0.35+r||x>it.w-0.35-r||y<0.35+r){return true;}
   if(y>it.h-0.35-r){if(Math.abs(x-it.door.x)<0.85)return y>it.h+0.8;return true;}
@@ -165,7 +176,7 @@ function spotAction(f,it){const n=it.name;if(f.spot==='train')return metroTrainA
       if(f.taken){return {label:'Столик занят — подсесть и поболтать',run:()=>{const nb=it.npcs.find(q=>dist(q.x,q.y,f.x,f.y)<1.3);if(nb)openChat(nb);}};}
       if(MENU[it.kind])return {label:'Сесть и заказать — меню',run:()=>openOrder(f,it)};
       return {label:`Сесть и заказать · ${price} ₽`,run:()=>spend(price,()=>{player.food=clamp(player.food+45,0,100);player.mood=clamp(player.mood+8,0,100);spendTime(35);addEvent(`Вы поели в «${n}». Сытость +45, настроение +8`);})};
-    case 'counter':if(it.kind==='bank')return {label:'Окно банка: вклад, кредит, страховка',run:()=>openBank('bank')};if(/cafe|bar/.test(it.kind)){const low=String(it.name||'').toLowerCase();if(/шаурм|донер|döner|doner|кебаб|kebab|ханума|исфара|wаурма|shaurma/.test(low))return {label:'Шаурма с собой · 250 ₽',run:()=>spend(250,()=>{player.food=clamp(player.food+42,0,100);setHint('Шаурма с собой. Сытость +42');})};if(/столовая/.test(low))return {label:'Обед с собой · 220 ₽',run:()=>spend(220,()=>{player.food=clamp(player.food+40,0,100);setHint('Обед с собой. Сытость +40');})};if(/блинн/.test(low))return {label:'Блины с собой · 200 ₽',run:()=>spend(200,()=>{player.food=clamp(player.food+28,0,100);player.mood=clamp(player.mood+4,0,100);setHint('Блины с собой. Сытость +28');})};if(/пекар|добропек|жар свежар|хлебушко|колобок|покровск|к чаю|цар/.test(low))return {label:'Булочка с собой · 120 ₽',run:()=>spend(120,()=>{player.food=clamp(player.food+16,0,100);setHint('Булочка с собой. Сытость +16');})};return {label:'Взять кофе с собой · 180 ₽',run:()=>spend(180,()=>{player.energy=clamp(player.energy+12,0,100);player.mood=clamp(player.mood+3,0,100);setHint('Кофе с собой. Энергия +12');})};}
+    case 'counter':if(it.restaurant)return {label:'Посмотреть меню',run:()=>openOrder(f,it)};if(it.kind==='bank')return {label:'Окно банка: вклад, кредит, страховка',run:()=>openBank('bank')};if(/cafe|bar/.test(it.kind)){const low=String(it.name||'').toLowerCase();if(/шаурм|донер|döner|doner|кебаб|kebab|ханума|исфара|wаурма|shaurma/.test(low))return {label:'Шаурма с собой · 250 ₽',run:()=>spend(250,()=>{player.food=clamp(player.food+42,0,100);setHint('Шаурма с собой. Сытость +42');})};if(/столовая/.test(low))return {label:'Обед с собой · 220 ₽',run:()=>spend(220,()=>{player.food=clamp(player.food+40,0,100);setHint('Обед с собой. Сытость +40');})};if(/блинн/.test(low))return {label:'Блины с собой · 200 ₽',run:()=>spend(200,()=>{player.food=clamp(player.food+28,0,100);player.mood=clamp(player.mood+4,0,100);setHint('Блины с собой. Сытость +28');})};if(/пекар|добропек|жар свежар|хлебушко|колобок|покровск|к чаю|цар/.test(low))return {label:'Булочка с собой · 120 ₽',run:()=>spend(120,()=>{player.food=clamp(player.food+16,0,100);setHint('Булочка с собой. Сытость +16');})};return {label:'Взять кофе с собой · 180 ₽',run:()=>spend(180,()=>{player.energy=clamp(player.energy+12,0,100);player.mood=clamp(player.mood+3,0,100);setHint('Кофе с собой. Энергия +12');})};}
       if(it.kind==='bank')return {label:'Снять наличные',run:()=>setHint('Выдали наличные. Баланс тот же')};return {label:'Спросить у администратора',run:()=>setHint('«Чем могу помочь?» — пока ничем')};
     case 'cash':return {label:'Спросить кассира',run:()=>setHint('«Берите с полок, оплата сразу»')};
     case 'shelf':{const cost=it.kind==='pharmacy'?250:it.kind==='market'?300:220;const lbl=it.kind==='pharmacy'?'Купить витамины':it.kind==='market'?'Купить чак-чак и фрукты':'Взять продукты';
@@ -221,7 +232,8 @@ function interiorFloorPath(it){
   interiorFloorPaths.set(key,p);return p;
 }
 function drawInteriorFloor(it,night){
-  const finish=interiorFinish(it.kind,it.name),fl=finish.floor||FLOORS[it.floor]||FLOORS.wood;
+  const finish=it.restaurant?venueLook(it):interiorFinish(it.kind,it.name);
+  const fl=finish.floor||FLOORS[it.floor]||FLOORS.wood;
   ctx.fillStyle=fl[0];ctx.fillRect(0,0,it.w,it.h);
   ctx.save();ctx.beginPath();ctx.rect(0,0,it.w,it.h);ctx.clip();
   ctx.fillStyle=fl[1];ctx.fill(interiorFloorPath(it));
@@ -252,12 +264,14 @@ function interiorView(it,width,height){
 }
 function renderInterior(){const it=interior;LOD=2;ctx.setTransform(DPR,0,0,DPR,0,0);
   const im=typeof interiorPhoto==='function'?interiorPhoto(it):null;
+  const photo=venuePhoto(it);
+  showVenuePhotoCredit(photo?.image&&im===photo.image?photo:null);
   if(im){const s=Math.max(W/im.width,H/im.height),dw=im.width*s,dh=im.height*s;ctx.drawImage(im,(W-dw)/2,(H-dh)/2,dw,dh);const homePic=it.kind==='home'&&!(im instanceof HTMLCanvasElement);ctx.fillStyle=im instanceof HTMLCanvasElement?'rgba(16,22,26,.28)':homePic?'rgba(10,14,16,.32)':'rgba(16,22,26,.58)';ctx.fillRect(0,0,W,H);}
   else{ctx.fillStyle='#10161A';ctx.fillRect(0,0,W,H);}
   const {iz,ox,oy}=interiorView(it,W,H);it.iz=iz;it.ox=ox;it.oy=oy;
   ctx.setTransform(DPR*iz,0,0,DPR*iz,DPR*ox,DPR*oy);
   // пол
-  const finish=interiorFinish(it.kind,it.name),fl=finish.floor||FLOORS[it.floor]||FLOORS.wood,night=nightAmount();drawInteriorFloor(it,night);
+  const finish=venueLook(it),fl=finish.floor||FLOORS[it.floor]||FLOORS.wood,night=nightAmount();drawInteriorFloor(it,night);
   // мебель
   const t=performance.now()/1000;cityAnimT=t;
   const furnished=drawVenueLayer(it,iz,night);
@@ -277,7 +291,7 @@ function renderInterior(){const it=interior;LOD=2;ctx.setTransform(DPR,0,0,DPR,0
   // подпись
   ctx.setTransform(DPR,0,0,DPR,0,0);ctx.textAlign='left';ctx.textBaseline='middle';ctx.font='700 15px "Unbounded",sans-serif';ctx.fillStyle='#EEF3EE';
   {const left=Math.max(12,ox),space=W-left-12;let title=String(it.name||'');while(title.length>1&&ctx.measureText(title).width>space)title=title.slice(0,-2)+'…';ctx.fillText(title,left,oy+it.h*iz+34);
-    const nw=ctx.measureText(title).width,kr=it.kind==='worship'&&venueStyleId(it)==='mosque'?'мечеть':KIND_RU[it.kind]||KIND_RU.default;ctx.font='500 12px "IBM Plex Sans",system-ui';ctx.fillStyle='#9BB1A4';if(kr.toLowerCase()!==String(it.name).toLowerCase()){const inline=nw+12+ctx.measureText(kr).width<=space;ctx.fillText(kr,inline?left+nw+12:left,oy+it.h*iz+(inline?35:53));}}
+    const nw=ctx.measureText(title).width,kr=it.restaurant?'ресторан':it.kind==='worship'&&venueStyleId(it)==='mosque'?'мечеть':KIND_RU[it.kind]||KIND_RU.default;ctx.font='500 12px "IBM Plex Sans",system-ui';ctx.fillStyle='#9BB1A4';if(kr.toLowerCase()!==String(it.name).toLowerCase()){const inline=nw+12+ctx.measureText(kr).width<=space;ctx.fillText(kr,inline?left+nw+12:left,oy+it.h*iz+(inline?35:53));}}
   const [sx,sy]=[ox+player.ix*iz,oy+player.iy*iz];drawSitInterior(it);labelPlayer(sx,sy-iz*0.55,player.name,true,player.avatarImg,myLook().frame);
   if(player.avatarImg&&privateTogether()){const r=Math.max(36,Math.min(58,iz*1.2));ctx.save();ctx.beginPath();ctx.arc(sx,sy-iz*0.2,r,0,TAU);ctx.clip();ctx.drawImage(player.avatarImg,sx-r,sy-iz*0.2-r,r*2,r*2);ctx.restore();ctx.strokeStyle='#fff';ctx.lineWidth=3;ctx.beginPath();ctx.arc(sx,sy-iz*0.2,r,0,TAU);ctx.stroke();}
   else if(privateTogether()&&!player.avatar&&!flags.askedFace){flags.askedFace=true;setHint('Загрузите своё фото в анкете или в шкафу — дома и наедине будет видно именно вас');}
@@ -332,14 +346,14 @@ const MENU={
   blin:[{e:'🥞',n:'Блины с маслом',p:180,food:22,mood:5,en:3,min:12},{e:'🥩',n:'Блины с мясом',p:280,food:36,mood:5,en:3,min:15},{e:'🍯',n:'Блины с вареньем',p:220,food:24,mood:6,en:3,min:12},{e:'🫖',n:'Чайник чая',p:90,food:2,mood:4,en:3,min:10}]};
 let orderCtx=null;
 function compNpcInside(){return companion&&interior?interior.npcs.find(n=>n.companionOf===companion.w)||null:null;}
-function foodMenu(it){const n=String(it&&it.name||'').toLowerCase();
+function foodMenu(it){if(it?.restaurant)return it.restaurant.menu;const n=String(it&&it.name||'').toLowerCase();
   if(/шаурм|донер|döner|doner|кебаб|kebab|ханума|исфара|wаурма|shaurma|тёрка|хочу шаурму/.test(n))return MENU.shawarma;
   if(/пекар|добропек|жар свежар|хлебушко|колобок|покровск|к чаю|цар/.test(n))return MENU.bakery;
   if(/столовая|столовка/.test(n))return MENU.canteen;
   if(/блинн/.test(n))return MENU.blin;
   if(/кофе|coffee|кофейн|skuratov|скуратов|шоколадниц|cofix|бинхарт/.test(n))return MENU.coffee;
   return MENU[it.kind]||MENU.cafe;}
-function openOrder(f,it){const cn=f.comp||(compNpcInside()&&!it.furn.some(t=>t.comp)?compNpcInside():null);orderCtx={f,it,cn};player.busy=true;
+function openOrder(f,it){const takeaway=!!it.restaurant&&f.spot==='counter';const cn=takeaway?null:f.comp||(compNpcInside()&&!it.furn.some(t=>t.comp)?compNpcInside():null);orderCtx={f,it,cn};player.busy=true;
   $('#orderTitle').textContent=`«${it.name}» — меню`;
   $('#orderSub').textContent=cn?`За столиком вы и ${cn.p.name}. Можно угостить — заказ на двоих, ${cn.p.female?'ей':'ему'} будет приятно. Или каждый платит за себя.`:'Выберите, что заказать.';
   $('#orderTreatRow').hidden=!cn;if(cn){$('#orderTreatLbl').textContent='Я угощаю (заказ на двоих)';$('#orderTreat').checked=true;}
@@ -354,7 +368,7 @@ const TREAT_THX=['Ой, спасибо! В следующий раз я угощ
 const SELF_LINES=['Мне то же самое, я сам(а) заплачу.','Отлично, давно тут не была... то есть не был. Возьму себе тоже.','Хороший выбор. Я себе тоже возьму.'];
 function placeOrder(m,treat){if(!orderCtx)return;const {f,it,cn}=orderCtx;const cost=m.p*(treat?2:1);if(player.money<cost){setHint(`Не хватает денег: нужно ${fmtMoney(cost)}`);return;}
   player.money-=cost;if(m.alc)addDrink(m.alc,m.n);player.food=clamp(player.food+m.food,0,100);player.mood=clamp(player.mood+m.mood+(cn?5:0),0,100);player.energy=clamp(player.energy+m.en,0,100);spendTime(m.min);
-  player.ix=f.x-1.05;player.iy=f.y;player.ihx=1;player.ihy=0;player.iwp=null;
+  if(!it.restaurant||f.spot!=='counter'){player.ix=f.x-1.05;player.iy=f.y;player.ihx=1;player.ihy=0;}player.iwp=null;
   if(cn){f.comp=cn;f.ordered=(f.ordered?f.ordered+', ':'')+m.n;cn.tableF=f;cn.x=f.x+1.05;cn.y=f.y;cn.seated=true;cn.hx=-1;cn.hy=0;
     const w=companion?companion.w:null;const pp=cn.p;pp.mood=treat?'отличное':(pp.mood==='тревожное'||pp.mood==='уставшее'?'хорошее':pp.mood);pp.rel=(pp.rel||0)+(treat?10:4);
     const t=treat?pick(TREAT_THX):pick(SELF_LINES).replace('сам(а)',pp.female?'сама':'сам').replace('давно тут не была... то есть не был',pp.female?'давно тут не была':'давно тут не был');

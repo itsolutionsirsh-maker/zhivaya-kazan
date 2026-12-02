@@ -1,0 +1,85 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const vm=require('node:vm');
+const {nextOpening}=require('../../site/js/errand-run.js');
+const code=fs.readFileSync(path.join(__dirname,'../../site/js/nearby-places.js'),'utf8');
+
+class Element {
+  constructor(){this.children=[];this.hidden=false;}
+  append(...children){this.children.push(...children);}
+  prepend(child){this.children.unshift(child);}
+  replaceChildren(){this.children.length=0;}
+  addEventListener(_name,fn){this.click=fn;}
+  buttons(){return this.children.flatMap(e=>[...(e.click?[e]:[]),...e.buttons()]);}
+}
+
+function setup(){
+  const ids=new Map(['nearbyPlacesModal','nearbyPlacesList','nearbyPlacesHint','nearbyPlacesTitle','nearbyPlacesClose','nearbyPlacesBtn'].map(id=>[id,new Element()]));
+  ids.get('nearbyPlacesModal').hidden=true;
+  const events=[];
+  const places=[];
+  const building={cx:9,cy:0,n:'Галерея',i:4,t:'retail',bb:[4,-4,14,4],p:[4,-4,14,-4,14,4,4,4]};
+  const dist=(x,y,a,b)=>Math.hypot(x-a,y-b);
+  const player={x:0,y:0,state:'ok',busy:false};
+  const c={
+    world:{pedAdj:{},bgrid:{query(){}}},player,scene:'city',cam:{z:3},SIT:{},
+    ENTERABLE:/^(cafe|shop)$/,KIND_RU:{cafe:'кафе',shop:'магазин'},POI_RU:{},
+    document:{getElementById:id=>ids.get(id),createElement:()=>new Element()},
+    dist,poiDist:(p,x,y)=>dist(p.x,p.y,x,y),clamp:(n,a,b)=>Math.min(b,Math.max(a,n)),
+    inBuilding:(x,y)=>x>=4&&x<=14&&Math.abs(y)<4?building:null,
+    polyEdgeDist:()=>4,poiBuilding:p=>p.x>=4&&p.x<=14?building:null,
+    poiAction:p=>({label:p.closed?'Закрыто':'Зайти в '+p.n,run:()=>events.push(p.closed?'closed':p.n)}),
+    poiOpen:p=>!p.closed,closedAction:()=>null,nearby:null,kindFromBuilding:()=> 'shop',
+    venueDoor:(_label,src)=>({label:'Зайти внутрь',run:()=>events.push(src.name)}),
+    poisAround:(x,y,r)=>places.filter(p=>dist(p.x,p.y,x,y)<r),
+    clearLine:()=>true,openRouteModal:d=>events.push(d),
+    norm:s=>s.toLowerCase(),opensText:()=> 'откроется в 8:00',hideLook(){},setHint:t=>events.push(t),
+    eveningsToday:()=>[]
+  };
+  c.window=c;
+  vm.runInNewContext(code,c);
+  return {c,places,events,buttons:()=>ids.get('nearbyPlacesList').buttons(),modal:ids.get('nearbyPlacesModal')};
+}
+
+test('a map tap chooses one of the co-located venues and rechecks its door on click',()=>{
+  const {c,places,events,buttons,modal}=setup();
+  const cafe={x:8,y:0,t:'cafe',n:'Чайная'};
+  places.push(cafe,{x:8.5,y:0,t:'shop',n:'Книжная'});
+  assert.equal(c.cityNearbyPlaces.mapTap(8,0),true);
+  assert.equal(modal.hidden,false);
+  assert.equal(c.player.busy,true);
+  assert.deepEqual(buttons().map(b=>b.textContent),['Зайти в Чайная','Зайти в Книжная']);
+  cafe.closed=true;
+  buttons()[0].click();
+  assert.deepEqual(events,['closed']);
+  assert.equal(c.player.busy,false);
+  assert.equal(modal.hidden,true);
+});
+
+test('farther venue uses the existing route picker and a nearby public building can open directly',()=>{
+  const {c,places,events,buttons}=setup();
+  places.push({x:8,y:1,t:'cafe',n:'Чайная'});
+  c.player.x=-35;
+  assert.equal(c.cityNearbyPlaces.mapTap(8,1),true);
+  assert.equal(buttons()[0].textContent,'Маршрут ко входу');
+  buttons()[0].click();
+  assert.equal(events[0].x,2);
+  assert.equal(events[0].door,true);
+  assert.equal(c.player.x,-35);
+  c.player.x=0;places.length=0;
+  c.cityNearbyPlaces.mapTap(9,0);
+  buttons()[0].click();
+  assert.equal(events[1],'Галерея');
+  c.player.vehicle={};
+  assert.equal(c.cityNearbyPlaces.mapTap(9,0),false);
+});
+
+test('the errand board distinguishes later today, tomorrow and exhausted daily quota',()=>{
+  const jobs=[{id:'early',hours:[9,17]},{id:'late',hours:[17,22]}];
+  assert.deepEqual(nextOpening(jobs,12,j=>j.id==='early',false),{hour:17,tomorrow:false});
+  assert.deepEqual(nextOpening(jobs,22.3,()=>false,false),{hour:9,tomorrow:true});
+  assert.deepEqual(nextOpening(jobs,12,()=>false,true),{hour:9,tomorrow:true});
+  assert.equal(nextOpening([],12,()=>false,false),null);
+});

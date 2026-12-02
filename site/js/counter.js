@@ -45,6 +45,11 @@ function counterDish(n,p,food,mood,en,min,keys,extra){
   return Object.assign({id:counterNorm(n).replace(/ /g,'-'),title:n,short:n,price:p,keys,food:food||0,mood:mood||0,en:en||0,min:min||15,kind:'food'},extra||{});
 }
 function counterOffers(place){
+  const menu=place.it?.restaurant?.menu;
+  if(menu)return menu.map((m,i)=>{
+    const keys=counterNorm(m.n).split(' ').filter(word=>word.length>=4);
+    return counterDish(m.n,m.p,m.food,m.mood,m.en,m.min,keys,{def:i===0});
+  });
   const k=place.kind,h=k==='hotel'?counterHotel(place.name):null;
   if(k==='hotel'){
     const base=h.price,st=h.style||'classic';
