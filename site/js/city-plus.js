@@ -439,7 +439,7 @@ function mountPlusButtons(){
 if(!document.getElementById('plusCss')){const s=document.createElement('style');s.id='plusCss';s.textContent='#penCanvas{width:100%;height:auto;border-radius:12px;background:#102018;display:block;touch-action:manipulation}#penGo{min-height:48px}@media (min-width:641px){#bazaarModal .ui-sheet-grip,#bazaarModal .ui-sheet-close,#arenaModal .ui-sheet-grip,#arenaModal .ui-sheet-close,#cityLook .ui-sheet-grip,#cityLook .ui-sheet-close,#penModal .ui-sheet-grip,#penModal .ui-sheet-close{display:none}#bazaarModal .order-list,#arenaModal .order-list{max-height:46vh;overflow:auto}}';document.head.appendChild(s);}
 (function plusPics(){const L=document.getElementById('loading');if(L&&!L.hidden){setTimeout(plusPics,800);return;}
   setTimeout(()=>{for(const k in PLUS_STILL){const im=new Image();im.src=PLUS_STILL[k];PLUS_IMG[k]=im;}
-    try{if(!localStorage.getItem('zk.plusHint')){localStorage.setItem('zk.plusHint','1');setHint('Рынки — кнопка 🧺, арены — 🏟. На рынке чай и эчпочмак, на Ак Барс Арене можно пробить пенальти.');}}catch(e){}
+    try{if(!localStorage.getItem('zk.plusHint')){localStorage.setItem('zk.plusHint','1');setHint('Рынки, арены и другие места — в «Куда сходить». Можно также нажать на заведение на карте.');}}catch(e){}
   },700);})();
 mountPlusButtons();
 setTimeout(plusMount,2000);

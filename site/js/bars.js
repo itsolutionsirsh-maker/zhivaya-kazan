@@ -65,8 +65,13 @@ const BAR_STILL={pub:'img/bars/pub.jpg',cocktail:'img/bars/cocktail.jpg',lounge:
 const barImg={};
 function barNorm(s){return String(s||'').toLowerCase().replace(/ё/g,'е').replace(/[«»"'’.,!?·]/g,'').replace(/\s+/g,' ').trim();}
 function barByName(name){const n=barNorm(name);if(!n)return null;
-  return BARS.find(b=>barNorm(b.n)===n||(barNorm(b.n).length>=5&&n.includes(barNorm(b.n)))||(b.aka||[]).some(a=>{const x=barNorm(a);return x.length>=4&&n.includes(x);}))||null;}
-function barStyleOf(name){const b=barByName(name);if(b)return b.style;
+  const exact=BARS.find(b=>barNorm(b.n)===n);
+  if(exact)return exact;
+  return BARS.find(b=>(barNorm(b.n).length>=5&&n.includes(barNorm(b.n)))||(b.aka||[]).some(a=>{const x=barNorm(a);return x.length>=4&&n.includes(x);}))||null;}
+function barStyleOf(name){const b=barByName(name);
+  const profile=b&&typeof Nightlife==='object'?Nightlife.get('bar',b.n):null;
+  if(profile)return Nightlife.themes[profile.theme].barStyle;
+  if(b)return b.style;
   const n=barNorm(name);
   if(/спорт|футбол|арен|фан/.test(n))return 'sport';
   if(/вино|wine|штоф|релаб|relab|койот|гудини|культ|тупо|коммунал|вайн/.test(n))return n.includes('лаунж')?'lounge':'cocktail';

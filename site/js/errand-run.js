@@ -1,5 +1,6 @@
 // Доска поручений жителей. Заказы между игроками здесь не проводятся: их деньги считает сервер.
 (function(){
+  if(typeof module==='object'&&module.exports){module.exports={nextOpening};return;}
   const KEY='zk.errand';
   const ST={active:null,done:{},day:0,count:0};
   function rules(){return window.cityErrandRules||{board:6,perDay:8,handMeters:40};}
@@ -107,36 +108,55 @@
     return null;
   }
   function openNow(job){const h=hour(),hr=job.hours||[0,24];return h>=hr[0]&&h<hr[1];}
-  const btn=document.getElementById('errandBtn')||document.createElement('button');
-  if(!btn.id){btn.type='button';btn.id='errandBtn';btn.className='btn';btn.title='Поручения';btn.textContent='📦';const q=document.getElementById('questBtn');if(q)q.after(btn);}
-  const panel=document.createElement('section');
-  panel.hidden=true;
-  panel.style.cssText='position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:30;width:min(360px,calc(100vw - 24px));max-height:70vh;overflow:auto;background:#f6f1e6;color:#1c241f;border-radius:18px;padding:14px;box-shadow:0 16px 40px rgba(0,0,0,.28);font:15px/1.4 "IBM Plex Sans",system-ui';
-  function row(title,text){const d=document.createElement('div');d.style.cssText='padding:8px 0;border-top:1px solid rgba(0,0,0,.08)';const b=document.createElement('b');b.textContent=title;d.append(b);if(text){const s=document.createElement('div');s.textContent=text;s.style.opacity='.8';d.append(s);}return d;}
-  function actBtn(label,fn){const b=document.createElement('button');b.type='button';b.textContent=label;b.style.cssText='min-height:44px;margin:6px 6px 0 0;padding:8px 12px;border-radius:999px;border:0;background:#132019;color:#f6f1e6;font:600 14px inherit;cursor:pointer';b.addEventListener('click',fn);return b;}
-  function draw(){
-    rollDay();panel.textContent='';
-    const h=document.createElement('strong');h.textContent='Поручения';panel.append(h);
-    const note=document.createElement('div');note.style.cssText='opacity:.7;margin:4px 0 8px';note.textContent='Пока заказ в руках, автобус, метро и одно такси платит город.';panel.append(note);
-    const a=ST.active;
-    if(a){const box=row(a.title,(a.phase==='take'?'Сначала забрать: ':'Отвезти: ')+(a.phase==='take'?a.take.label:a.drop.label)+' · '+a.pay+' ₽');if(a.phase==='take')box.append(actBtn('Отказаться',cancel));panel.append(box);}
-    let shown=0;
-    list().forEach(function(job){
-      if(ST.active&&ST.active.id===job.id)return;
-      if(!openNow(job)||ST.done[job.id]===ST.day)return;
-      if(shown>=(rules().board||6))return;
-      shown++;
-      const box=row(job.title,job.ask+' · '+job.pay.min+'–'+job.pay.max+' ₽');
-      box.append(actBtn('Беру',function(){take(job);}));
-      panel.append(box);
-    });
-    if(!shown&&!a){const empty=document.createElement('div');empty.textContent='Сейчас на доске пусто. Загляните в другие часы.';panel.append(empty);}
+  function nextOpening(jobs,now,done,limitReached){
+    const tomorrow=Math.min(...jobs.map(job=>(job.hours||[0,24])[0]));
+    const today=limitReached?Infinity:Math.min(...jobs
+      .filter(job=>!done(job)&&(job.hours||[0,24])[0]>now)
+      .map(job=>(job.hours||[0,24])[0]));
+    if(Number.isFinite(today))return {hour:today,tomorrow:false};
+    return Number.isFinite(tomorrow)?{hour:tomorrow,tomorrow:true}:null;
   }
-  btn.addEventListener('click',function(){panel.hidden=!panel.hidden;if(!panel.hidden)draw();});
+  const btn=document.getElementById('errandBtn');
+  const modal=document.getElementById('errandsModal');
+  const panel=document.getElementById('errandsRows');
+  let previousBusy=false;
+  function close(){if(!modal.hidden){modal.hidden=true;player.busy=previousBusy;}}
+  function row(title,text){const d=document.createElement('section');d.className='nearby-place';const b=document.createElement('b');b.textContent=title;d.append(b);if(text){const s=document.createElement('p');s.textContent=text;d.append(s);}return d;}
+  function actBtn(label,fn){const b=document.createElement('button');b.type='button';b.className='btn';b.textContent=label;b.addEventListener('click',fn);return b;}
+  function draw(){
+    if(modal.hidden)return;
+    rollDay();panel.replaceChildren();
+    const a=ST.active;
+    if(a){
+      const spec=a.phase==='take'?a.take:a.drop;
+      const box=row(a.title,(a.phase==='take'?'Сначала забрать: ':'Отвезти: ')+spec.label+' · '+a.pay+' ₽');
+      box.append(actBtn('Показать путь',()=>{close();guide(spec);}));
+      if(a.phase==='take')box.append(actBtn('Отказаться',cancel));
+      panel.append(box);
+      return;
+    }
+    const used=job=>ST.done[job.id]===ST.day,limitReached=ST.count>=(rules().perDay||8);
+    const available=limitReached?[]:list().filter(job=>openNow(job)&&!used(job)).slice(0,rules().board||6);
+    for(const job of available){
+      const box=row(job.title,job.ask+' · '+job.pay.min+'–'+job.pay.max+' ₽');
+      box.append(actBtn('Взять поручение',()=>{if(!openNow(job)){draw();return;}close();take(job);}));
+      panel.append(box);
+    }
+    if(available.length)return;
+    const next=nextOpening(list(),hour(),used,limitReached);
+    const when=next?'Следующее поручение '+(next.tomorrow?'завтра':'сегодня')+' в '+fmtHour(next.hour)+'.':'Новые поручения пока не запланированы.';
+    panel.append(row(limitReached?'Лимит поручений на сегодня достигнут':'Свободных поручений сейчас нет',when));
+    const suggestion=window.cityNearbyPlaces?.eveningSuggestion();
+    if(suggestion){
+      const box=row('Чем заняться сейчас',suggestion.text);
+      box.append(actBtn(suggestion.label,()=>{close();suggestion.run();}));
+      panel.append(box);
+    }
+  }
+  btn.addEventListener('click',()=>{if(!world||!modal.hidden)return;previousBusy=player.busy;player.busy=true;modal.hidden=false;draw();});
+  document.getElementById('errandsClose').addEventListener('click',close);
   function boot(){
     load();rollDay();
-    if(!document.body)return;
-    document.body.append(panel);
     if(typeof findAction==='function'&&!findAction._errand){
       const prev=findAction;
       findAction=function(){const ea=errandAction();return ea||prev();};

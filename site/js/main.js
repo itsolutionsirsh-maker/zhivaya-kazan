@@ -321,6 +321,7 @@ canvas.addEventListener('pointerup',e=>{ptrs.delete(e.pointerId);if(pinch){if(pt
   let hitW=null,hd=Math.max(2.2,14/cam.z);for(const w of walkers){if(w.bus||w.state==='hurt')continue;const d=dist(w.x,w.y,wx,wy);if(d<hd){hd=d;hitW=w;}}
   if(hitW){player.talkTarget=hitW;hitW.state='idle';hitW.ttl=Math.max(hitW.ttl,dist(hitW.x,hitW.y,player.x,player.y)/2.5+4);hitW.path=null;setHint(`Идём к ${hitW.p.name}`);walkTo(hitW.x,hitW.y,true);return;}
   player.talkTarget=null;
+  if(window.cityNearbyPlaces?.mapTap(wx,wy))return;
   if(ownCar&&ownCar.parked&&!ownCar.towed&&player.hasCar&&!player.vehicle&&dist(player.x,player.y,ownCar.x,ownCar.y)<=35&&dist(player.x,player.y,wx,wy)>18&&typeof startRentalPlan==='function'){
     const nearPlace=typeof placesNear==='function'?placesNear(wx,wy,40,1)[0]:null;
     const d=nearPlace?{x:nearPlace.x,y:nearPlace.y,n:nearPlace.n}:{x:wx,y:wy,n:(typeof nearestRoadName==='function'&&nearestRoadName(wx,wy))||'точка на карте'};
@@ -333,9 +334,35 @@ canvas.addEventListener('pointerup',e=>{ptrs.delete(e.pointerId);if(pinch){if(pt
 const LOOK_KIND={cafe:'кафе',bar:'бар',shop:'магазин',police:'отдел полиции',hospital:'больница',pharmacy:'аптека',bank:'банк',atm:'банкомат',school:'школа',university:'университет',theatre:'театр',museum:'музей',worship:'храм',fuel:'заправка',market:'рынок',hotel:'гостиница',library:'библиотека',office:'офис',sight:'достопримечательность',prosecutor:'прокуратура',mall:'торговый центр',stadium:'стадион',park:'парк',station:'станция',univ:'университет',apartments:'жилой дом',house:'дом',residential:'жилой дом',yes:'здание',commercial:'торговое здание',retail:'магазин',industrial:'производство',warehouse:'склад',garage:'гараж',garages:'гаражи',church:'церковь',cathedral:'собор',mosque:'мечеть',chapel:'часовня',public:'общественное здание',government:'учреждение',civic:'учреждение',train_station:'вокзал',transportation:'транспорт',kiosk:'киоск',supermarket:'супермаркет',dormitory:'общежитие',monument:'памятник',memorial:'мемориал',statue:'памятник',castle_tower:'башня',tower:'башня',ruins:'руины',kindergarten:'детский сад',place_of_worship:'храм',college:'колледж'};
 function lookKind(t){if(!t)return '';const s=String(t).toLowerCase();if(LOOK_KIND[s])return LOOK_KIND[s];for(const k in LOOK_KIND)if(s.includes(k))return LOOK_KIND[k];return '';}
 function lookCap(s){return s?s.charAt(0).toUpperCase()+s.slice(1):'';}
-let poiBuck=null,poiN=-1,lookTimer=0,lookRaf=0,lookXY=null;
-function poiAt(x,y,r){if(!world||!world.pois||!world.pois.length)return null;if(poiN!==world.pois.length){poiN=world.pois.length;poiBuck=new Map();for(const p of world.pois){const k=Math.floor(p.x/80)+':'+Math.floor(p.y/80);let a=poiBuck.get(k);if(!a)poiBuck.set(k,a=[]);a.push(p);}}
-  let best=null,bd=r;for(let cx=Math.floor((x-r)/80);cx<=Math.floor((x+r)/80);cx++)for(let cy=Math.floor((y-r)/80);cy<=Math.floor((y+r)/80);cy++){const a=poiBuck.get(cx+':'+cy);if(!a)continue;for(const p of a){if(!p.n)continue;const d=dist(p.x,p.y,x,y);if(d<bd){bd=d;best=p;}}}return best;}
+let poiBuck=null,poiList=null,poiN=-1,lookTimer=0,lookRaf=0,lookXY=null;
+function poisAround(x,y,r){
+  if(!world||!world.pois?.length)return [];
+  if(poiList!==world.pois||poiN!==world.pois.length){
+    poiList=world.pois;poiN=world.pois.length;poiBuck=new Map();
+    for(const p of world.pois){
+      const key=Math.floor(p.x/80)+':'+Math.floor(p.y/80);
+      if(!poiBuck.has(key))poiBuck.set(key,[]);
+      poiBuck.get(key).push(p);
+    }
+  }
+  const found=[];
+  for(let cx=Math.floor((x-r)/80);cx<=Math.floor((x+r)/80);cx++){
+    for(let cy=Math.floor((y-r)/80);cy<=Math.floor((y+r)/80);cy++){
+      for(const p of poiBuck.get(cx+':'+cy)||[]){
+        if(p.n&&dist(p.x,p.y,x,y)<r)found.push(p);
+      }
+    }
+  }
+  return found;
+}
+function poiAt(x,y,r){
+  let best=null,closest=r;
+  for(const p of poisAround(x,y,r)){
+    const d=dist(p.x,p.y,x,y);
+    if(d<closest){closest=d;best=p;}
+  }
+  return best;
+}
 function landmarkAt(x,y,r){const list=window.cityLandmarks;if(!list||typeof llToXY!=='function')return null;let best=null,bd=r;for(const l of list){if(!l.xy){if(!l.ll)continue;l.xy=llToXY(l.ll);}const d=dist(l.xy[0],l.xy[1],x,y);if(d<bd){bd=d;best=l;}}return best;}
 function busLook(b){const word=busWord(b.route.type),ref=b.route.ref||'';let name=b.route.name||'';if(name&&ref&&name.indexOf(String(ref))===0)name=name.slice(String(ref).length).replace(/^[:\s·—-]+/,'');const nx=b.upcoming&&b.upcoming();return `${word} ${ref}${name?' · '+name:''}${nx?' · едет к «'+nx.n+'»':''}`;}
 function lookText(wx,wy){if(!world||scene!=='city')return '';const z=Math.max(0.2,cam.z),near=Math.max(4,16/z);
