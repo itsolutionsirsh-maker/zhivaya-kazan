@@ -2,11 +2,12 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const root=path.resolve(__dirname,'../..'),read=p=>fs.readFileSync(path.join(root,p),'utf8');
 const VenueRoom=require('../../site/js/venue-room');
+const SocialTables=require('../../server/node/social-tables');
 const room=VenueRoom.key('cafe',{x:100,y:200},'Кафе'),other=VenueRoom.key('cafe',{x:101,y:200},'Кафе');
 const pose=(id=room,x=4,y=5)=>({x:101,y:201,b:1,room:id,ix:x,iy:y,ihx:0,ihy:-1});
 function server(){
   let time=100;const timers=[],sent=[];
-  const s={VenueRoom,Map,Set,Math,JSON,Number,now:()=>time,setInterval:fn=>{timers.push(fn);return {unref(){}};},
+  const s={VenueRoom,SocialTables,Map,Set,Math,JSON,Number,now:()=>time,setInterval:fn=>{timers.push(fn);return {unref(){}};},
     VIEW_R:350,VIEW_K:80,VIEW_K_CROWD:50,NEAR_R:120,CELL:50,Mod:{clean:s=>s,name:s=>s},clean:(s,n)=>String(s).slice(0,n),modBlocked:()=>false,modMuted:()=>false,allow:()=>true,barSend:()=>{},rolePl:p=>p,roles:{moved:()=>[],gone:()=>[],onShift:()=>false},taxiSend:()=>{},taxiPl:p=>p,taxi:{moved:()=>[],gone:()=>[]},
     process:{hrtime:{bigint:()=>0n}},stats:{tickMs:0},wsSend:(p,m)=>sent.push({id:p.id,m:JSON.parse(JSON.stringify(m))})};
   vm.createContext(s);const source=read('server/node/server.js');
