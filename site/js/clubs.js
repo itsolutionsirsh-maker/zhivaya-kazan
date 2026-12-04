@@ -181,7 +181,7 @@ if(typeof enterInterior==='function'){clubIn0=enterInterior;enterInterior=functi
 if(typeof poiAction==='function'){const clubPoi0=poiAction;poiAction=function(poi){
   if(poi&&poi.t==='club'){const closed=typeof closedAction==='function'?closedAction(poi,poiKey(poi)):null;if(closed)return closed;
     const nm=poi.n||'Ночной клуб';const src={kind:'club',name:nm,key:poiKey(poi),x:player.x,y:player.y,venueAt:{x:poi.x,y:poi.y}};
-    return {label:`Зайти в «${nm}» · 18+ и фейс`,run:()=>enterInterior(src)};}
+    return venueDoor(`Зайти в «${nm}» · 18+ и фейс`,src);}
   return clubPoi0(poi);};}
 function clubShow(mode){
   const img=document.getElementById('clubLookImg');

@@ -92,7 +92,7 @@ function makeInterior(kind,name,key,room){
     default:{it.floor='tiles';F('counter',w/2,1.1,5,1.1,{spot:'counter'});NPC(w/2,0.5,{role:'staff',job:'администратор'});for(let i=0;i<4;i++)F('chair',2.2+i*1.2,h-2.2,0.5,0.5,{ang:-Math.PI/2});NPC(3+rng()*(w-6),3+rng()*(h-6),{wander:true});}
   }
   return it;}
-function enterInterior(src){if(window.citySaveShot&&src&&src.kind==='metro')citySaveShot('Метро');const key=src.key,room=sharedVenueKey(src),cacheKey=room||key;let it=interiorCache.get(cacheKey);if(!it){it=makeInterior(src.kind,src.name,key,room);interiorCache.set(cacheKey,it);}it.room=room;refreshCrowd(it);folkInterior(it);homeItemsSync(it);
+function enterInterior(src){if(window.citySaveShot&&src&&src.kind==='metro')citySaveShot('Метро');const key=src.key,room=sharedVenueKey(src),cacheKey=room||key;let it=interiorCache.get(cacheKey);if(!it){it=makeInterior(src.kind,src.name,key,room);interiorCache.set(cacheKey,it);}it.room=room;window.socialEvenings?.prepareRoom(it,room);refreshCrowd(it);folkInterior(it);homeItemsSync(it);
   interior=it;scene='interior';player.inside=true;it.st=src&&src.st||it.st||'';it.place=src&&src.place||it.place||'';companionEnter(it);if(src.together)seatHomeTogether(it);sitOnEnter(it);it.ret={x:player.x,y:player.y,hx:player.hx,hy:player.hy};if(!src.together){player.ix=it.spawn?it.spawn.x:it.w/2;player.iy=it.spawn?it.spawn.y:it.h-1.1;player.ihx=it.spawn?it.spawn.hx:0;player.ihy=it.spawn?it.spawn.hy:-1;}player.iwp=null;player.waypoints=null;player.talkTarget=null;sharedTransition();
   addEvent(`Вы зашли в ${qName(src.name)}`);if(!flags.enteredOnce){flags.enteredOnce=true;setHint('Внутри: подойдите к столику, стойке или человеку и нажмите E. Выход — внизу');}}
 function seatHomeTogether(it){if(!companion)return;const npc=it.npcs.find(n=>n.companionOf===companion.w);if(!npc)return;
@@ -286,7 +286,7 @@ function renderInterior(){const it=interior;LOD=2;ctx.setTransform(DPR,0,0,DPR,0
   // люди
   for(const n of it.npcs)drawPerson(n.x,n.y,n.hx,n.hy,n.p,n.phase,{scale:0.55,seated:n.seated,moving:!n.seated&&n.tx!=null&&Math.hypot(n.tx-n.x,n.ty-n.y)>0.12,time:t});
   drawSharedPeople();
-  drawPerson(player.ix,player.iy,player.ihx,player.ihy,myLook(),player.phase,{scale:0.55,ring:true,moving:!!player.stepping,time:t,seated:it.kind==='home'&&!player.stepping&&!player.iwp&&Math.hypot(player.ix-3.2,player.iy-(it.h-1.9))<1.7,lying:it.key==='story:ward'&&it.spawn&&dist(player.ix,player.iy,it.spawn.x,it.spawn.y)<.55});
+  drawPerson(player.ix,player.iy,player.ihx,player.ihy,myLook(),player.phase,{scale:0.55,ring:true,moving:!!player.stepping,time:t,seated:window.socialEvenings?.seated(myPid(),it)||it.kind==='home'&&!player.stepping&&!player.iwp&&Math.hypot(player.ix-3.2,player.iy-(it.h-1.9))<1.7,lying:it.key==='story:ward'&&it.spawn&&dist(player.ix,player.iy,it.spawn.x,it.spawn.y)<.55});
   if(player.iwp){ctx.strokeStyle='rgba(43,176,98,.9)';ctx.lineWidth=0.06;ctx.beginPath();ctx.arc(player.iwp[0],player.iwp[1],0.35+Math.sin(t*6)*0.06,0,TAU);ctx.stroke();}
   // подпись
   ctx.setTransform(DPR,0,0,DPR,0,0);ctx.textAlign='left';ctx.textBaseline='middle';ctx.font='700 15px "Unbounded",sans-serif';ctx.fillStyle='#EEF3EE';
@@ -353,7 +353,7 @@ function foodMenu(it){if(it?.restaurant)return it.restaurant.menu;const n=String
   if(/блинн/.test(n))return MENU.blin;
   if(/кофе|coffee|кофейн|skuratov|скуратов|шоколадниц|cofix|бинхарт/.test(n))return MENU.coffee;
   return MENU[it.kind]||MENU.cafe;}
-function openOrder(f,it){const takeaway=!!it.restaurant&&f.spot==='counter';const cn=takeaway?null:f.comp||(compNpcInside()&&!it.furn.some(t=>t.comp)?compNpcInside():null);orderCtx={f,it,cn};player.busy=true;
+function openOrder(f,it){const takeaway=!!it.restaurant&&f.spot==='counter';const cn=takeaway||window.socialEvenings?.seated(myPid(),it)?null:f.comp||(compNpcInside()&&!it.furn.some(t=>t.comp)?compNpcInside():null);orderCtx={f,it,cn};player.busy=true;
   $('#orderTitle').textContent=`«${it.name}» — меню`;
   $('#orderSub').textContent=cn?`За столиком вы и ${cn.p.name}. Можно угостить — заказ на двоих, ${cn.p.female?'ей':'ему'} будет приятно. Или каждый платит за себя.`:'Выберите, что заказать.';
   $('#orderTreatRow').hidden=!cn;if(cn){$('#orderTreatLbl').textContent='Я угощаю (заказ на двоих)';$('#orderTreat').checked=true;}
@@ -367,8 +367,8 @@ function closeOrder(){$('#orderModal').hidden=true;player.busy=false;orderCtx=nu
 const TREAT_THX=['Ой, спасибо! В следующий раз я угощаю.','Рәхмәт! Вот это по-нашему.','Спасибо, очень приятно!','Ну ты даёшь, спасибо! За встречу!'];
 const SELF_LINES=['Мне то же самое, я сам(а) заплачу.','Отлично, давно тут не была... то есть не был. Возьму себе тоже.','Хороший выбор. Я себе тоже возьму.'];
 function placeOrder(m,treat){if(!orderCtx)return;const {f,it,cn}=orderCtx;const cost=m.p*(treat?2:1);if(player.money<cost){setHint(`Не хватает денег: нужно ${fmtMoney(cost)}`);return;}
-  player.money-=cost;if(m.alc)addDrink(m.alc,m.n);player.food=clamp(player.food+m.food,0,100);player.mood=clamp(player.mood+m.mood+(cn?5:0),0,100);player.energy=clamp(player.energy+m.en,0,100);spendTime(m.min);
-  if(!it.restaurant||f.spot!=='counter'){player.ix=f.x-1.05;player.iy=f.y;player.ihx=1;player.ihy=0;}player.iwp=null;
+  player.money-=cost;window.socialEvenings?.order(m.n);if(m.alc)addDrink(m.alc,m.n);player.food=clamp(player.food+m.food,0,100);player.mood=clamp(player.mood+m.mood+(cn?5:0),0,100);player.energy=clamp(player.energy+m.en,0,100);spendTime(m.min);
+  if((!it.restaurant||f.spot!=='counter')&&!window.socialEvenings?.seated(myPid(),it)){player.ix=f.x-1.05;player.iy=f.y;player.ihx=1;player.ihy=0;}player.iwp=null;
   if(cn){f.comp=cn;f.ordered=(f.ordered?f.ordered+', ':'')+m.n;cn.tableF=f;cn.x=f.x+1.05;cn.y=f.y;cn.seated=true;cn.hx=-1;cn.hy=0;
     const w=companion?companion.w:null;const pp=cn.p;pp.mood=treat?'отличное':(pp.mood==='тревожное'||pp.mood==='уставшее'?'хорошее':pp.mood);pp.rel=(pp.rel||0)+(treat?10:4);
     const t=treat?pick(TREAT_THX):pick(SELF_LINES).replace('сам(а)',pp.female?'сама':'сам').replace('давно тут не была... то есть не был',pp.female?'давно тут не была':'давно тут не был');

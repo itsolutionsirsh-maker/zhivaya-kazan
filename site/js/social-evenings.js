@@ -1,0 +1,264 @@
+// Общие столы для кафе, баров и клубов. Состав и реплики подтверждает сервер.
+(function(){
+  'use strict';
+  const labels={meet:'Открыты к знакомству',talk:'Посидеть и поболтать',dance:'Вместе на танцпол'};
+  const kinds={cafe:'Кафе · ресторан',bar:'Бар',club:'Клуб'};
+  const gestures={hello:'👋 Приветствует компанию',toast:'🥂 Поднимает тост',dance:'🎵 Зовёт на танцпол',order:'🍽 Сделал заказ'};
+  const errors={account:'Войдите в аккаунт, чтобы сесть за общий стол.',unavailable:'Сейчас вы не можете отправлять сообщения за столом.',
+    device:'Вы уже за столом на другом устройстве.',gone:'Встреча уже закончилась.',near:'Сначала зайдите в заведение.',
+    full:'Все места за столом заняты.',choice:'Выберите формат встречи.',existing:'В зале уже есть встреча. Проверьте приглашение или выберите другое заведение.'};
+  const get=id=>document.getElementById(id);
+  const el=get('socialModal'), body=get('socialList'), form=get('socialForm'), input=get('socialText'), status=get('socialStatus');
+  const insideBtn=get('socialInsideBtn');
+  const q=new URLSearchParams(location.search);
+  const tgInvite=typeof TG==='object'?/^st_([0-9a-f]{16})$/.exec(TG.startParam)?.[1]:null;
+  const code=tgInvite||q.get('table');
+  let invited=/^[0-9a-f]{16}$/.test(code||'')?code:null,notifyInvite=!!invited;
+  let previousBusy=false, tables=[], here=null, table=null, lastRoom=null, signature='', refreshAt=0, motionAt=0;
+  let seatedRoom=null,activeSeat=null,leaving=false;
+  const music=()=>button(window.clubBeat.playing()?'🔇 Выключить музыку':'🎵 Включить музыку',async e=>{
+    e.target.disabled=true;
+    try{await window.clubBeat.toggle();}catch{status.textContent='Не удалось включить звук. Попробуйте ещё раз.';}
+    render(true);
+  });
+
+  const online=()=>Net.socialTables&&Net.mode==='ws'&&wsSock?.readyState===1;
+  const room=()=>sharedRoomId();
+  const hereSupported=()=>!!room()&&Object.hasOwn(kinds,interior.kind);
+  function send(k,data={}){
+    if(!online())return false;
+    wsSock.send(JSON.stringify({t:'social',k,...data}));
+    return true;
+  }
+  function button(label,run,primary=false){
+    const b=document.createElement('button');b.type='button';b.className=primary?'btn primary':'btn';b.textContent=label;b.onclick=run;return b;
+  }
+  function line(tag,label,parent){
+    const n=document.createElement(tag);n.textContent=label;parent.append(n);return n;
+  }
+  function actions(parent){
+    const row=document.createElement('div');row.className='social-actions';parent.append(row);return row;
+  }
+
+  function seatPoint(it){
+    return it.furn.find(f=>f.spot==='table');
+  }
+  function seating(it,slot){
+    const f=seatPoint(it);if(!f)return null;
+    const offsets=[[-1.05,0],[1.05,0],[0,1.05],[0,-1.05]];
+    const [dx,dy]=offsets[slot]||offsets[0];
+    return {f,x:f.x+dx,y:f.y+dy,hx:-Math.sign(dx),hy:-Math.sign(dy)};
+  }
+  function socialSeated(key,it){
+    if(!table||table.room!==it.room)return false;
+    const s=table.people.find(p=>p.id===key);if(!s)return false;
+    const pos=seating(it,s.seat);if(!pos)return false;
+    if(key===myPid())return Math.hypot(player.ix-pos.x,player.iy-pos.y)<.5;
+    const peer=peerRender.get(key);
+    return !!peer&&Math.hypot(peer.ix-pos.x,peer.iy-pos.y)<.55;
+  }
+  function prepareRoom(it,roomId){
+    if(!Net.socialTables||!roomId||!Object.hasOwn(kinds,it.kind))return;
+    const f=seatPoint(it);if(!f)return;
+    f.socialSeat=true;f.taken=false;
+    it.npcs=it.npcs.filter(n=>!n.seated||Math.hypot(n.x-f.x,n.y-f.y)>1.25);
+  }
+  function state(next){
+    const old=table;
+    table=next?.room===room()?next:null;
+    const person=table?.people.find(p=>p.id===myPid());
+    if(!person){
+      if(old){status.textContent='Вы вышли из-за общего стола.';seatedRoom=null;activeSeat=null;}
+      leaving=false;return;
+    }
+    const first=!old||old.id!==table.id;
+    if(first){
+      const p=seating(interior,person.seat);
+      if(p){
+        player.ix=p.x;player.iy=p.y;player.ihx=p.hx;player.ihy=p.hy;player.iwp=null;
+        activeSeat=p;seatedRoom=table.room;pushPresence();
+      }
+      invited=null;notifyInvite=false;
+      status.textContent='Вы за общим столом.';
+    }else if(table.messages.length){
+      const last=table.messages.at(-1),before=old.messages.at(-1);
+      if(last.from!==myPid()&&!modIgnored(last.from)&&(last.at!==before?.at||last.from!==before?.from)&&el.hidden){
+        setHint('За столом · '+modName(last.name)+': '+messageText(last));
+      }
+    }
+  }
+  function messageText(m){
+    if(!m.what)return m.text;
+    return gestures[m.what]+(m.text?' · '+m.text:'');
+  }
+
+  function share(t){
+    const url=new URL(location.pathname,location.origin);url.searchParams.set('table',t.id);
+    const telegram=typeof TG==='object'&&TG.on&&typeof TG_BOT==='string'&&typeof TG_APP==='string';
+    const link=telegram?'https://t.me/'+TG_BOT+'/'+TG_APP+'?startapp=st_'+t.id:url.href;
+    const text='Собираемся в «'+t.name+'» в Живой Казани. Присоединяйся к нашему столу.';
+    if(telegram&&TG.W?.openTelegramLink){
+      TG.W.openTelegramLink('https://t.me/share/url?url='+encodeURIComponent(link)+'&text='+encodeURIComponent(text));
+    }else if(navigator.share){navigator.share({title:'Вечер вместе',text,url:link}).catch(()=>copyLink(link));}
+    else copyLink(link);
+  }
+  function copyLink(link){
+    if(!navigator.clipboard){showLink(link);return;}
+    navigator.clipboard.writeText(link).then(()=>{status.textContent='Ссылка скопирована. Отправьте её компании.';}).catch(()=>showLink(link));
+  }
+  function showLink(link){
+    const wrap=get('socialCopy');wrap.hidden=false;
+    const field=wrap.querySelector('input');field.value=link;field.focus();field.select();
+  }
+
+  function visit(t){
+    const pin=world?.pois.find(p=>p.t===t.kind&&p.n===t.name&&Math.hypot(p.x-t.x,p.y-t.y)<.12);
+    if(!pin){status.textContent='Заведение пока не видно на карте. Подойдите к нему и откройте приглашение снова.';return;}
+    invited=t.id;
+    close();
+    if(scene==='interior')exitInterior();
+    window.cityNearbyPlaces.visit(pin);
+  }
+  function venueCard(t,parent){
+    const c=document.createElement('section');c.className='social-card';parent.append(c);
+    line('strong',t.name,c);
+    const same=t.room===room();
+    const publicType=labels[t.mood]||labels.meet;
+    line('p',publicType+' · '+kinds[t.kind],c);
+    line('p',t.count+' из '+t.cap+' за столом'+(same?' · Вы в заведении':' · '+Math.round(Math.hypot(player.x-t.x,player.y-t.y))+' м'),c);
+    const b=same?button('Присоединиться',()=>{if(!send('join',{id:t.id}))status.textContent='Подключаемся к городу…';},true)
+      :button(scene==='interior'?'Выйти и построить маршрут':'К заведению',()=>visit(t),true);
+    b.disabled=t.count>=t.cap&&same;
+    if(b.disabled)b.textContent='Стол занят';
+    c.append(b);
+  }
+  function drawTable(){
+    const c=document.createElement('section');c.className='social-card';body.append(c);
+    line('strong',table.name,c);
+    const members=table.people.filter(p=>p.id===myPid()||!modIgnored(p.id));
+    line('p',members.map(p=>p.id===myPid()?'Вы':modName(p.name)).join(' · ')+' · '+table.count+' из '+table.cap,c);
+    if(members.length>1){
+      const people=document.createElement('div');people.className='social-people';c.append(people);
+      for(const p of members.filter(person=>person.id!==myPid())){
+        const name=modName(p.name);
+        if(table.mutual.includes(p.id))people.append(button('Написать: '+name,()=>{close();openChatPanel('dm',p.id);},true));
+        else{
+          const active=table.wants.includes(p.id);
+          const b=button((active?'✓ ':'')+'Пообщаться: '+name,()=>send('contact',{to:p.id}));
+          b.setAttribute('aria-pressed',String(active));people.append(b);
+        }
+      }
+      if(members.some(p=>p.id!==myPid()&&!table.mutual.includes(p.id)))line('p','Личный чат откроется, если оба захотят пообщаться.',c);
+    }
+    const row=actions(c);
+    row.append(button('👋 Поздороваться',()=>send('react',{what:'hello'})),button('🥂 Тост',()=>send('react',{what:'toast'})),
+      button('Позвать друга',()=>share(table)));
+    row.append(button('Меню',()=>{
+      const f=seatPoint(interior);
+      if(f){close();openOrder(f,interior);}
+    }));
+    if(table.kind==='club')row.append(button('Позвать танцевать',()=>send('react',{what:'dance'})),music());
+    if(typeof window.citySaveShot==='function')row.append(button('📷 Снимок',()=>{
+      close();requestAnimationFrame(()=>window.citySaveShot('Вечер вместе · '+interior?.name));
+    }));
+    row.append(button('Встать из-за стола',leave));
+    const log=document.createElement('div');log.className='social-log';log.setAttribute('role','log');log.setAttribute('aria-label','Разговор за столом');c.append(log);
+    const messages=table.messages.filter(m=>m.from===myPid()||!modIgnored(m.from));
+    if(!messages.length)line('p','За столом пока тихо. Поздоровайтесь или начните разговор.',log);
+    for(const m of messages)line('p',(m.from===myPid()?'Вы':modName(m.name))+' · '+messageText(m),log);
+    log.scrollTop=log.scrollHeight;
+  }
+  function render(force=false){
+    const currentRoom=room(),inside=hereSupported();
+    form.hidden=!table;
+    const key=JSON.stringify([currentRoom,online(),!!acct,table,here,tables,invited]);
+    if(!force&&signature===key)return;
+    signature=key;body.replaceChildren();
+    if(!online()){line('p','Подключаемся к городу…',body);return;}
+    if(table){drawTable();return;}
+    const source=here&&!tables.some(t=>t.id===here.id)?[here,...tables]:tables;
+    const sorted=source.slice().sort((a,b)=>(b.id===invited)-(a.id===invited)||(b.room===currentRoom)-(a.room===currentRoom));
+    if(inside){
+      if(!acct)line('p','Войдите в аккаунт в меню игры, чтобы присоединиться или открыть стол.',body);
+      else if(!here){
+        const c=document.createElement('section');c.className='social-card';body.append(c);
+        line('strong','Открыть стол в «'+interior.name+'»',c);
+        const row=actions(c);
+        const open=(mood,privateTable=false)=>{status.textContent='';send('open',{name:interior.name,mood,private:privateTable});};
+        row.append(button('Познакомиться',()=>open('meet'),true),button('Поболтать',()=>open('talk')),
+          button('Только по ссылке',()=>open('talk',true)));
+        if(interior.kind==='club')row.append(button('Потанцевать',()=>open('dance')),music());
+        line('p','Открытый стол появится в списке встреч. Можно встать в любой момент.',c);
+      }
+    }
+    if(!sorted.length){
+      line('p',invited?'Компания по этой ссылке уже разошлась. Можно открыть новый стол.':
+        inside?'Пока нет открытых столов. Откройте свой и позовите знакомых или подождите гостей.':
+          'Пока нет открытых столов. Зайдите в кафе, бар или клуб и откройте встречу в зале.',body);
+      if(!inside)body.append(button('Выбрать заведение',()=>{close();get('nearbyPlacesBtn').click();}));
+    }
+    for(const t of sorted)venueCard(t,body);
+  }
+  function request(){
+    if(send('list',invited?{id:invited}:{}))refreshAt=performance.now()+3500;
+  }
+  function open(){
+    if(el.hidden){previousBusy=player.busy;player.busy=true;el.hidden=false;}
+    status.textContent='';get('socialCopy').hidden=true;request();render(true);
+  }
+  function close(){
+    if(el.hidden)return;
+    el.hidden=true;player.busy=previousBusy;
+  }
+  function leave(){
+    if(leaving)return;
+    leaving=send('leave');
+    if(!leaving)state(null);
+  }
+  function receive(d){
+    if(d.k==='list'){tables=d.tables||[];here=d.here||null;}
+    else if(d.k==='table'){state(d.table);request();}
+    else if(d.k==='error'){
+      leaving=false;
+      status.textContent=errors[d.e]||'Попробуйте ещё раз.';
+      if(el.hidden)setHint(status.textContent);
+      request();
+    }
+    if(!el.hidden)render();
+  }
+  function disconnect(){
+    tables=[];here=null;state(null);
+    if(!el.hidden)render(true);
+  }
+  function tick(){
+    const now=performance.now();
+    const current=room();
+    if(now-motionAt>250){
+      motionAt=now;
+      insideBtn.hidden=!online()||!hereSupported();
+      insideBtn.textContent=table?'Общий стол':invited?'Приглашение за стол':'Вечер вместе';
+      if(seatedRoom&&seatedRoom!==current)state(null);
+      if(activeSeat&&Math.hypot(player.ix-activeSeat.x,player.iy-activeSeat.y)>2.1)leave();
+      if(lastRoom!==current){
+        lastRoom=current;here=null;
+        if(!el.hidden)request();
+      }
+      if(notifyInvite&&online()&&world&&!player.busy&&scene==='city'&&!SIT.card&&
+          !document.querySelector('.modal:not([hidden])')){
+        notifyInvite=false;open();
+      }
+    }
+    if(!el.hidden&&now>=refreshAt){request();render();}
+  }
+  get('socialClose').onclick=close;
+  insideBtn.onclick=open;
+  form.onsubmit=e=>{
+    e.preventDefault();
+    const text=modOutgoing(input.value.trim().slice(0,140));
+    if(text&&send('say',{text}))input.value='';
+  };
+  input.addEventListener('keydown',e=>{if(e.key!=='Escape')e.stopPropagation();});
+  defWatch(tick);
+  window.socialEvenings={open,receive,disconnect,prepareRoom,seated:socialSeated,available:online,
+    order(name){if(table&&table.room===room())send('react',{what:'order',text:name});}};
+})();
