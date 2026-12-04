@@ -73,7 +73,7 @@ function refreshCrowd(it){if(!it||it.kind==='home'||it.kind==='guest')return;
   if(!it.patrons){it.patrons=it.npcs.filter(n=>n.role==='resident'&&!n.companionOf);it.extras=[];
     // в час пик за свободные столики подсаживаются ещё люди
     // (примерно каждый третий столик остаётся свободным — игроку всегда есть куда сесть)
-    if(it.kind==='cafe'||it.kind==='bar')for(const f of it.furn){if(f.spot!=='table'||it.patrons.some(n=>n.seated&&dist(n.x,n.y,f.x,f.y)<1.4))continue;if(Math.abs(Math.sin(f.x*12.9898+f.y*78.233))%1<0.34)continue;
+    if(it.kind==='cafe'||it.kind==='bar')for(const f of it.furn){if(f.spot!=='table'||f.socialSeat||it.patrons.some(n=>n.seated&&dist(n.x,n.y,f.x,f.y)<1.4))continue;if(Math.abs(Math.sin(f.x*12.9898+f.y*78.233))%1<0.34)continue;
       it.extras.push(extraPatron(f.x-1.05,f.y,1));if(Math.random()<0.6)it.extras.push(extraPatron(f.x+1.05,f.y,-1));}}
   const staff=it.npcs.filter(n=>!it.patrons.includes(n)&&!n.extra);
   const busy=venueBusy(it.kind);

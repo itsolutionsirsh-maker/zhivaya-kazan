@@ -140,6 +140,7 @@
       list.prepend(directory);
       const featured=document.createElement('div');
       featured.className='nearby-featured';
+      if(window.socialEvenings?.available())featured.append(button('☕ Вечер вместе',()=>{close();window.socialEvenings.open();},true));
       featured.append(button('🍽 Рестораны Казани',openRestaurants,true));
       if(window.Nightlife)featured.append(button('🌙 Ночная Казань',openNightlife,true));
       list.prepend(featured);
@@ -248,5 +249,10 @@
   }
   $('nearbyPlacesClose').addEventListener('click',close);
   $('nearbyPlacesBtn').addEventListener('click',openNearby);
-  window.cityNearbyPlaces={mapTap,eveningSuggestion};
+  function visit(place){
+    if(!onFoot()){setHint('Сначала выйдите на улицу пешком.');return;}
+    const action=doorAction(place);
+    if(action)action.run();else routeTo(place);
+  }
+  window.cityNearbyPlaces={mapTap,eveningSuggestion,visit};
 })();
