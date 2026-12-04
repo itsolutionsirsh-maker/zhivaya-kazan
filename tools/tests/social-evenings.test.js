@@ -11,8 +11,8 @@ const player=(id,changes={})=>({id,account:id,name:id,room,x:venue.x,y:venue.y,.
 const fixed='a'.repeat(16);
 function setup(){
   let time=1000;
-  const seen=new Map(),quiet=new Set();
-  const api=create({now:()=>time,code:()=>fixed,send(id,data){if(!seen.has(id))seen.set(id,[]);seen.get(id).push(data);},
+  const seen=new Map(),quiet=new Set();let serial=0;
+  const api=create({now:()=>time,code:()=>serial++===0?fixed:serial.toString(16).padStart(16,'0'),send(id,data){if(!seen.has(id))seen.set(id,[]);seen.get(id).push(data);},
     clean:(s,n)=>String(s||'').trim().slice(0,n),canTalk:id=>!quiet.has(id)});
   const req=(p,k,d={})=>api.request(p,{k,...d});
   const last=id=>seen.get(id)?.at(-1);
@@ -39,13 +39,30 @@ test('invitation-only tables stay hidden until a player follows their link',()=>
   const {req,last}=setup();
   const a=player('Алия'),b=player('Лена');
   req(a,'open',{name:venue.name,mood:'talk',private:true});
-  req(b,'list');
+  req(b,'list',{venue:room});
   assert.deepEqual(last(b.id).tables,[]);
   assert.equal(last(b.id).here,null);
   req(b,'list',{id:fixed});
   assert.equal(last(b.id).tables[0].id,fixed);
   req(b,'join',{id:fixed});
   assert.equal(last(b.id).table.count,2);
+});
+
+test('a selected venue is included ahead of nearer results with a full list',()=>{
+  const {req,last}=setup();
+  const guest=player('Гость',{x:0,y:0,room:null});
+  const far={kind:'club',name:'Дальний клуб',x:3000,y:0};
+  const farRoom=VenueRoom.key(far.kind,far,far.name);
+  req(player('Хост',{room:farRoom}),'open',{name:far.name,mood:'dance'});
+  for(let n=0;n<21;n++){
+    const cafe={kind:'cafe',name:'Кафе '+n,x:n,y:0};
+    req(player('Хост '+n,{room:VenueRoom.key(cafe.kind,cafe,cafe.name)}),'open',{name:cafe.name,mood:'talk'});
+  }
+  req(guest,'list');
+  assert.equal(last(guest.id).tables.length,20);
+  assert.equal(last(guest.id).tables.some(t=>t.room===farRoom),false);
+  req(guest,'list',{venue:farRoom});
+  assert.equal(last(guest.id).tables[0].room,farRoom);
 });
 
 test('table chat stays at the table, and moderation also applies here',()=>{

@@ -59,7 +59,9 @@ function create({now=Date.now,code=()=>randomBytes(8).toString('hex'),send,clean
     purge();
     if(d.k==='list'){
       const visible=[...tables.values()].filter(t=>t.id===d.id||!t.private);
-      visible.sort((a,b)=>(b.id===d.id)-(a.id===d.id)||Math.hypot(a.place.x-p.x,a.place.y-p.y)-Math.hypot(b.place.x-p.x,b.place.y-p.y));
+      const priority=t=>t.id===d.id?2:t.room===d.venue?1:0;
+      const distance=t=>Math.hypot(t.place.x-p.x,t.place.y-p.y);
+      visible.sort((a,b)=>priority(b)-priority(a)||distance(a)-distance(b));
       const here=byRoom.get(p.room);
       dispatch(p.id,{k:'list',tables:visible.slice(0,20).map(view),here:here&&(!here.private||here.id===d.id)?view(here):null});
       return;

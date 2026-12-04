@@ -3,6 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const vm=require('node:vm');
+const VenueRoom=require('../../site/js/venue-room.js');
 const {nextOpening}=require('../../site/js/errand-run.js');
 const code=fs.readFileSync(path.join(__dirname,'../../site/js/nearby-places.js'),'utf8');
 
@@ -24,7 +25,7 @@ function setup(){
   const dist=(x,y,a,b)=>Math.hypot(x-a,y-b);
   const player={x:0,y:0,state:'ok',busy:false};
   const c={
-    world:{pedAdj:{},bgrid:{query(){}}},player,scene:'city',cam:{z:3},SIT:{},
+    world:{pedAdj:{},bgrid:{query(){}}},VenueRoom,player,scene:'city',cam:{z:3},SIT:{},
     ENTERABLE:/^(cafe|shop)$/,KIND_RU:{cafe:'кафе',shop:'магазин'},POI_RU:{},
     document:{getElementById:id=>ids.get(id),createElement:()=>new Element()},
     dist,poiDist:(p,x,y)=>dist(p.x,p.y,x,y),clamp:(n,a,b)=>Math.min(b,Math.max(a,n)),
@@ -74,6 +75,39 @@ test('farther venue uses the existing route picker and a nearby public building 
   assert.equal(events[1],'Галерея');
   c.player.vehicle={};
   assert.equal(c.cityNearbyPlaces.mapTap(9,0),false);
+});
+
+test('venue cards open meetings for the selected place and restore the HUD state',()=>{
+  const {c,places,events,buttons,modal}=setup();
+  const cafe={x:8,y:0,t:'cafe',n:'Чайная'};
+  places.push(cafe);
+  c.socialEvenings={canMeetAt:p=>p.t==='cafe',openVenue:p=>events.push(p)};
+  assert.equal(c.cityNearbyPlaces.mapTap(8,0),true);
+  buttons().find(b=>b.textContent==='Встречи здесь').click();
+  assert.equal(events[0],cafe);
+  assert.equal(modal.hidden,true);
+  assert.equal(c.player.busy,false);
+});
+
+test('a table invitation resolves a building-only venue and routes to unloaded districts',()=>{
+  const {c,events}=setup();
+  const building=c.inBuilding(9,0);
+  building.t='restaurant';
+  c.kindFromBuilding=()=> 'cafe';
+  c.world.bgrid.query=(_x,_y,_a,_b,accept)=>accept(building);
+  const local={kind:'cafe',name:'Галерея',x:9,y:0};
+  c.cityNearbyPlaces.visitRoom({...local,room:VenueRoom.key(local.kind,local,local.name)});
+  assert.equal(events[0],local.name);
+
+  c.world.bgrid.query=()=>{};
+  const remote={kind:'cafe',name:'Дальнее кафе',x:4000,y:5000};
+  const room=VenueRoom.key(remote.kind,remote,remote.name);
+  c.cityNearbyPlaces.visitRoom({...remote,room});
+  assert.equal(events[1].x,remote.x);
+  assert.equal(events[1].n,remote.name);
+  assert.equal(events[1].door,undefined);
+  c.cityNearbyPlaces.visitRoom({...remote,name:'Другое кафе',room});
+  assert.equal(events[2],'Заведение из приглашения не найдено.');
 });
 
 test('the errand board distinguishes later today, tomorrow and exhausted daily quota',()=>{
