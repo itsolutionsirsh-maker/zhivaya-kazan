@@ -11,6 +11,7 @@
 const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto'),os=require('os');
 const {WebSocketServer}=require('ws');
 const VenueRoom=require('../../site/js/venue-room.js');
+const SocialTables=require('./social-tables.js');
 const WalletLib=require('./wallet.js');
 const TerritoryLib=require('./territories.js');
 const CourtyardLib=require('./courtyard.js');
@@ -347,7 +348,12 @@ function deleteAccount(k){const a=store.get(k);if(!a)return {err:'no_account'};b
 const players=new Map();let nextSid=1;const bySid=new Map();
 // Separate membership prevents street crowds from evicting room guests from the nearby limit.
 const venueMembers=new Map();
-function venueLeave(p){if(!p.room)return;const members=venueMembers.get(p.room);if(members){members.delete(p);if(!members.size)venueMembers.delete(p.room);}p.room=null;}
+const socialTables=SocialTables.create({
+  send(id,data){const p=players.get(id);if(p)wsSend(p,data);},
+  clean(value,limit){return Mod.clean(clean(value,limit));},
+  canTalk(id){const p=players.get(id);return !!p&&!modBlocked(p)&&!modMuted(p);}
+});
+function venueLeave(p){if(!p.room)return;socialTables.moved(p.id,null);const members=venueMembers.get(p.room);if(members){members.delete(p);if(!members.size)venueMembers.delete(p.room);}p.room=null;}
 function venueMove(p,d){const v=VenueRoom.read(d),id=v?v.room:null,was=p.room;
   if(id&&id!==was){const members=venueMembers.get(id),n=members?members.size:0,cap=VenueRoom.capacity(id);
     if(cap&&n>=cap){venueLeave(p);p.room=null;p.ix=p.iy=p.ihx=p.ihy=0;const t=now();if(p.fullRoom!==id||t-(p.fullAt||0)>2){p.fullRoom=id;p.fullAt=t;wsSend(p,{t:'full',room:id,cap});}if(was){barSend(roles.moved(rolePl(p)));taxiSend(taxi.moved(taxiPl(p)));}return;}}
@@ -360,8 +366,8 @@ function venueNear(p){const near=[];if(!p||p.room)return near;
   for(const [id,members] of venueMembers){const m=/^v1:[a-z]+:(-?\d+):(-?\d+):/.exec(id);if(!m)continue;const x=+m[1]/10,y=+m[2]/10,d=Math.hypot(x-p.x,y-p.y);if(d>90)continue;near.push([d,id,members.size]);}
   near.sort((a,b)=>a[0]-b[0]);return near.slice(0,8).map(x=>[x[1],x[2]]);}
 function visibleMeta(p){return Object.assign({},p.meta,{sy:p.meta.sy&&now()-(p.sayAt||0)<6?p.meta.sy:null,rl:roles.onShift(rolePl(p))?'barista':null});}
-function venueStamp(p){return p.room?[p.room,p.ix,p.iy,p.ihx,p.ihy].join('|'):'';}
-function positionPacket(p){return [p.sid,Math.round(p.x*10),Math.round(p.y*10),Math.round(p.hx*100),Math.round(p.hy*100),p.b,p.room||null,Math.round((p.ix||0)*100),Math.round((p.iy||0)*100),Math.round((p.ihx||0)*100),Math.round((p.ihy||0)*100)];}
+function venueStamp(p){return p.room?[p.room,p.ix,p.iy,p.ihx,p.ihy,socialTables.seated(p.id)].join('|'):'';}
+function positionPacket(p){const packet=[p.sid,Math.round(p.x*10),Math.round(p.y*10),Math.round(p.hx*100),Math.round(p.hy*100),p.b,p.room||null,Math.round((p.ix||0)*100),Math.round((p.iy||0)*100),Math.round((p.ihx||0)*100),Math.round((p.ihy||0)*100)];if(socialTables.seated(p.id))packet.push(1);return packet;}
 // две сетки: крупная (50 м) — быстро понять, сколько людей вокруг; мелкая (10 м) — найти ближайших в толпе и посчитать её по клеткам
 const CF=10;const coarse=new Map(),fine=new Map();const gkey=(cx,cy)=>(cx+5000)*20000+(cy+5000);
 function gridMove(p){const ck=gkey(Math.floor(p.x/CELL),Math.floor(p.y/CELL)),fk=gkey(Math.floor(p.x/CF),Math.floor(p.y/CF));if(p.cell===ck&&p.fcell===fk)return;gridDel(p);
@@ -398,7 +404,7 @@ function setPresence(p,d){if(!d||typeof d!=='object')return;
   p.t=now();}
 function addPlayer(id,ws){let p=players.get(id);if(p){if(p.ws&&ws&&p.ws!==ws)try{p.ws.close(4000,'replaced');}catch(e){}p.ws=ws||p.ws;return p;}
   p={sid:nextSid++,id,x:0,y:0,hx:0,hy:1,b:0,room:null,ix:0,iy:0,ihx:0,ihy:0,meta:{n:'Игрок'},metaS:'',metaV:1,ws,t:now(),cell:null,view:new Map(),crowdT:0};players.set(id,p);bySid.set(p.sid,p);return p;}
-function delPlayer(p){players.delete(p.id);bySid.delete(p.sid);venueLeave(p);gridDel(p);barSend(roles.gone(p.id));taxiSend(taxi.gone(p.id));}
+function delPlayer(p){socialTables.leave(p.id,false);players.delete(p.id);bySid.delete(p.sid);venueLeave(p);gridDel(p);barSend(roles.gone(p.id));taxiSend(taxi.gone(p.id));}
 setInterval(()=>{const t=now();for(const p of players.values())if(!p.ws&&t-p.t>15)delPlayer(p);},5000).unref();
 
 // ---------- чат ----------
@@ -621,7 +627,7 @@ async function handleReq(req,res){
   if(u.pathname==='/api.php'||u.pathname==='/api'){
     let body={};if(req.method==='POST'){try{body=await readBody(req,600000);}catch(e){return send(res,413,{err:'too_big'});}}
     const a=u.searchParams.get('a')||body.a||'';
-    if(a==='ping')return send(res,200,{ok:1,llm:!!LLM.key,ws:true,acct:true,wallet:true,territories:true,yardStory:1,yardReunion:1,courtGame:1,roles:1,taxi:1,tg:!!TG_TOKEN,pay:platega.on(),online:players.size,now:Date.now()});
+    if(a==='ping')return send(res,200,{ok:1,llm:!!LLM.key,ws:true,acct:true,wallet:true,territories:true,yardStory:1,yardReunion:1,courtGame:1,roles:1,taxi:1,socialTables:1,tg:!!TG_TOKEN,pay:platega.on(),online:players.size,now:Date.now()});
     if(a==='mapstatus')return send(res,200,mapStatus());
     if(a==='court')return send(res,req.method==='POST'?200:405,req.method==='POST'?apiCourt(body,ip):{err:'method'});
     if(a==='courtyard'){const [status,result]=courtyard.handle(req,body,ip);return send(res,status,result);}
@@ -701,6 +707,12 @@ wss.on('connection',(ws,req)=>{const ip=ipOf(req);let me=null;ws.isAlive=true;ws
     if(!me)return;
     if(d.t==='p'){setPresence(me,d);return;}           // координаты: {t:'p',x,y,hx,hy,b} — часто
     if(d.t==='m'){setPresence(me,d.m);return;}         // имя, одежда, фраза, аватар — только когда изменились
+    if(d.t==='social'){
+      if(!modBlocked(me)&&allow('social:'+me.id,d.k==='list'?30:12,10)){
+        socialTables.request({id:me.id,account:me.acc?.k,room:me.room,name:me.meta.n,x:me.x,y:me.y},d);
+      }
+      return;
+    }
     if(d.t==='msg'){const e=postMsg(me,d.to,d.text);if(e)wsSend(me,{t:'err',e});return;}
     // такси между игроками (server/node/taxi.js): предложить, куда, цена, сесть, высадить, выйти
     if(d.t==='taxi'){if(modBlocked(me)||!allow('taxi:'+me.id,30,10))return;const pl=taxiPl(me),id=typeof d.id==='string'?d.id.slice(0,64):'';
@@ -715,7 +727,7 @@ wss.on('connection',(ws,req)=>{const ip=ipOf(req);let me=null;ws.isAlive=true;ws
     // своё ДТП: сервер проверяет, что игрок у места, и раздаёт всем (с одного адреса — не больше SEV_PER_IP, по умолчанию 6, за 10 минут)
     // вошёл в аккаунт или вышел — теперь сервер знает, чьи это деньги
     if(d.t==='auth'){if(!allow('auth:'+ip,20,60))return;const was=me.acc&&me.acc.k;const ok=typeof d.tok==='string'&&bindAcc(me,d.tok);if(!ok)me.acc=null;
-      if(was&&was!==(me.acc&&me.acc.k)){barSend(roles.gone(me.id));taxiSend(taxi.gone(me.id));me.metaV++;}wsSend(me,{t:'auth',ok});return;}
+      if(was&&was!==(me.acc&&me.acc.k)){barSend(roles.gone(me.id));taxiSend(taxi.gone(me.id));socialTables.leave(me.id);me.metaV++;}wsSend(me,{t:'auth',ok});return;}
     // бариста: встать за стойку, заказ гостя, цена, оплата (server/node/roles.js)
     if(d.t==='bar'){if(modBlocked(me)||!allow('bar:'+me.id,30,10))return;const pl=rolePl(me),int=v=>Number.isInteger(v)?v:-1,id=typeof d.id==='string'?d.id.slice(0,64):'';
       if(d.k==='duty'){const was=roles.onShift(pl);barSend(roles.duty(pl,!!d.on));if(was!==roles.onShift(pl))me.metaV++;}
@@ -742,6 +754,7 @@ setInterval(()=>{const t0=process.hrtime.bigint();tick++;
     if(tick%10===p.sid%10){msg.n=players.size;any=true;if(!p.room){msg.r=venueNear(p);if(!p.room&&total>VIEW_K)msg.c=crowdCells(p,200);}else if(p.hadCrowd){msg.c=[];}p.hadCrowd=!p.room&&total>VIEW_K;}
     if(any)wsSend(p,msg);}
   stats.tickMs=stats.tickMs*0.9+Number(process.hrtime.bigint()-t0)/1e6*0.1;if(players.size>(stats.peak||0))stats.peak=players.size;},200).unref();
+setInterval(socialTables.purge,15000).unref();
 setInterval(()=>{for(const ws of wss.clients){if(!ws.isAlive){ws.terminate();continue;}ws.isAlive=false;try{ws.ping();}catch(e){}}},30000).unref();
 setInterval(()=>{stats.bytesOut=0;stats.msgsOut=0;stats.since=now();},60000).unref();
 
