@@ -115,6 +115,9 @@
         const near=dist(place.x,place.y,player.x,player.y)<200;
         item.append(button(near?'Маршрут ко входу':'Как добраться',()=>{close();routeTo(place);}));
       }
+      if(window.socialEvenings?.canMeetAt(place)){
+        item.append(button('Встречи здесь',()=>{close();window.socialEvenings.openVenue(place);}));
+      }
   }
   function showPlaces(places,fromHud){
     heading(fromHud?'Куда сходить':places.length===1?places[0].n:'Заведения рядом с точкой',
@@ -254,5 +257,21 @@
     const action=doorAction(place);
     if(action)action.run();else routeTo(place);
   }
-  window.cityNearbyPlaces={mapTap,eveningSuggestion,visit};
+  function visitRoom({room,kind,x,y,name}){
+    if(!onFoot()){setHint('Сначала выйдите на улицу пешком.');return;}
+    const target={x,y,t:kind,n:name};
+    if(!room||VenueRoom.key(kind,target,name)!==room){setHint('Заведение из приглашения не найдено.');return;}
+    const matches=p=>p&&p.t===kind&&Math.hypot(p.x-x,p.y-y)<.12&&VenueRoom.key(p.t,p,p.n)===room;
+    const pin=placesAround(x,y,1).find(matches);
+    if(pin){visit(pin);return;}
+    let venue=null;
+    world.bgrid.query(x-1,y-1,x+1,y+1,b=>{
+      const place=fromBuilding(b);
+      if(matches(place))venue=place;
+    });
+    if(venue){visit(venue);return;}
+    // An invite can arrive before the district's map tiles are loaded.
+    openRouteModal({x,y,n:name,kind:kindName(target)});
+  }
+  window.cityNearbyPlaces={mapTap,eveningSuggestion,visit,visitRoom};
 })();

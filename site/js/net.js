@@ -1,6 +1,10 @@
 // откуда пришёл игрок — для цифр на сервере: Телега, ссылка друга, метка в адресе (?from=vk) или сайт-источник
-function netSrc(){try{if(typeof TG!=='undefined'&&TG.on)return /^ref_/.test(TG.startParam)?'ref':(TG.startParam?('tg:'+TG.startParam).slice(0,24):'tg');
+function netSrc(){try{if(typeof TG!=='undefined'&&TG.on){
+    if(/^st_[0-9a-f]{16}$/.test(TG.startParam))return 'tg:evening';
+    return /^ref_/.test(TG.startParam)?'ref':(TG.startParam?('tg:'+TG.startParam).slice(0,24):'tg');
+  }
   const q=new URLSearchParams(location.search),u=q.get('from')||q.get('utm_source');if(u)return ('web:'+u).slice(0,24);
+  if(/^[0-9a-f]{16}$/.test(q.get('table')||''))return 'web:evening';
   const r=document.referrer?new URL(document.referrer).hostname:'';return r&&r!==location.hostname?('web:'+r).slice(0,24):'web';}catch(e){return 'web';}}
 // ===== Сеть: комната claude.ai или свой сервер (api.php) =====
 // Режимы: 'room' — внутри claude.ai; 'http' — на своём сайте; 'off' — одиночная игра.
