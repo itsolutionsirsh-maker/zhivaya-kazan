@@ -1,6 +1,6 @@
 // «Живая Казань» — сервер для VPS.
 // Раздаёт игру (deploy/kazan), держит онлайн по WebSocket (/ws), общий и личный чат,
-// аккаунты «имя + PIN» с сохранением прогресса (SQLite), прокси к ИИ с лимитами (ключ только в /etc/zhivaya-kazan.env).
+// аккаунты «имя + PIN» с сохранением прогресса (SQLite), прокси к ИИ с лимитами и ключами на сервере.
 // Совместим с api.php: тот же /api.php?a=ping|sync|llm — старый клиент работает и здесь.
 //
 // Масштаб: каждому игроку уходят только соседи — сетка 50 м, радиус 350 м, не больше VIEW_K ближайших;
@@ -22,6 +22,7 @@ const RolesLib=require('./roles.js');
 const TaxiLib=require('./taxi.js');
 const PlategaLib=require('./platega.js');
 const BenchesLib=require('./benches.js');
+const OpenAiNpc=require('./openai-npc.js');
 
 const ENV=process.env;
 const PORT=+ENV.PORT||8080;
@@ -77,18 +78,21 @@ setInterval(()=>{try{mapStatus();}catch(e){}},10*60*1000);
 function mapDir(){const t=Date.now();if(t-mapChk>30000){mapChk=t;try{MAP_DIR=fs.statSync(path.join(MAP_D,'base.json')).isFile()?MAP_D:null;}catch(e){MAP_DIR=null;}}return MAP_DIR;}
 // ключи, введённые на странице /setup (не в /etc/zhivaya-kazan.env) — файл только для службы игры
 const SECRETS=path.join(DATA,'secrets.json');
+const OPENAI_ENV_SET=!!ENV.OPENAI_API_KEY;
 {let sec={};try{sec=JSON.parse(fs.readFileSync(SECRETS,'utf8'))||{};}catch(e){}
-  for(const k of ['TG_BOT_TOKEN','ADMIN_TG_ID','LLM_API_KEY','MOD_TOKEN','PLATEGA_MERCHANT_ID','PLATEGA_SECRET'])if(!ENV[k]&&typeof sec[k]==='string'&&sec[k])ENV[k]=sec[k];
+  for(const k of ['TG_BOT_TOKEN','ADMIN_TG_ID','LLM_API_KEY','OPENAI_API_KEY','MOD_TOKEN','PLATEGA_MERCHANT_ID','PLATEGA_SECRET'])if(!ENV[k]&&typeof sec[k]==='string'&&sec[k])ENV[k]=sec[k];
   // ключ модератора не задан в настройках — создаём свой и храним рядом с ключами
   if(!ENV.MOD_TOKEN||ENV.MOD_TOKEN.length<16){ENV.MOD_TOKEN=crypto.randomBytes(24).toString('hex');sec.MOD_TOKEN=ENV.MOD_TOKEN;
     try{fs.mkdirSync(DATA,{recursive:true});fs.writeFileSync(SECRETS+'.tmp',JSON.stringify(sec),{mode:0o600});fs.renameSync(SECRETS+'.tmp',SECRETS);}catch(e){}}}
-// ИИ для реплик жителей — Claude (Anthropic) через официальный пакет @anthropic-ai/sdk; ключ — на /setup (или LLM_API_KEY).
-// Нет пакета (сервер его ещё не поставил) или ключа — жители отвечают готовыми фразами, игра работает как раньше.
+// GPT-4o mini отвечает за реплики при заданном ключе OpenAI. Claude остаётся для городской сводки
+// и для диалогов на серверах, где пока настроен только Claude.
 let AnthropicSDK=null;try{AnthropicSDK=require('@anthropic-ai/sdk');AnthropicSDK=AnthropicSDK.default||AnthropicSDK;}catch(e){}
-const LLM={key:ENV.LLM_API_KEY||'',model:/^claude-/.test(ENV.LLM_MODEL||'')?ENV.LLM_MODEL:'claude-haiku-5-5',
+const LLM={key:ENV.LLM_API_KEY||'',openaiKey:ENV.OPENAI_API_KEY||'',model:/^claude-/.test(ENV.LLM_MODEL||'')?ENV.LLM_MODEL:'claude-haiku-5-5',
   maxTokens:Math.max(600,+ENV.LLM_MAX_TOKENS||1200),   // с запасом на обдумывание; сама реплика — 1–2 фразы (так просит подсказка)
   perPlayerDay:+ENV.LLM_PER_PLAYER_DAY||60,perDay:+ENV.LLM_DAILY_LIMIT||20000};
-let llmCli=null;function llmClient(){if(!llmCli&&AnthropicSDK&&LLM.key)llmCli=new AnthropicSDK({apiKey:LLM.key,timeout:30000,maxRetries:1});return llmCli;}
+let llmCli=null;function claudeClient(){if(!llmCli&&AnthropicSDK&&LLM.key)llmCli=new AnthropicSDK({apiKey:LLM.key,timeout:30000,maxRetries:1});return llmCli;}
+const npcProvider=LLM.openaiKey?'openai':LLM.key&&AnthropicSDK?'anthropic':null;
+const npcModel=npcProvider==='openai'?OpenAiNpc.MODEL:LLM.model;
 const VIEW_R=+ENV.VIEW_RADIUS||350, VIEW_K=+ENV.VIEW_K||80, VIEW_K_CROWD=+ENV.VIEW_K_CROWD||50, NEAR_R=120, CELL=50;
 fs.mkdirSync(DATA,{recursive:true});
 
@@ -481,7 +485,7 @@ function statsOut(days){const from=mskDay(-(days-1));const st=store.stats(from);
   for(let i=0;i<days;i++){const d=mskDay(-i);const nu=st.nu[d]||0;rows.push({d,dau:st.dau[d]||0,nu,r1:st.r1[d]||0,r7:st.r7[d]||0,r1ready:i>=1,r7ready:i>=7});}
   let wsum=null;try{wsum=wallet.summary();}catch(e){}let fun=[];try{fun=store.funnelStats(from);}catch(e){}
   return {ok:1,rows,src:st.src,everyone:st.everyone,online:players.size,peakToday:peak.n,wallet:wsum,funnel:fun,boot:bootStats(),
-    llm:{on:!!llmClient(),model:LLM.model,today:llmUse.d===day()?{n:llmUse.n,tin:llmUse.tin,tout:llmUse.tout}:{n:0,tin:0,tout:0},news:{text:NEWS.text,t:NEWS.t,src:NEWS.src,err:NEWS.err}}};}
+    llm:{on:!!npcProvider,model:npcModel,today:llmUse.d===day()?{n:llmUse.n,tin:llmUse.tin,tout:llmUse.tout}:{n:0,tin:0,tout:0},news:{text:NEWS.text,t:NEWS.t,src:NEWS.src,err:NEWS.err}}};}
 
 // ---------- совместимость с api.php (опрос раз в 0,8 с — для старых клиентов и малого онлайна) ----------
 function apiSync(body,ip){const priv=idstr(body.id);if(priv.length<8)return {err:'bad_id'};const id=pubOf(priv);const p=addPlayer(id,null);p.priv=priv;p.http=true;p.ip=ip;setPresence(p,body.p);visit(priv,body.src,ip);notePeak();
@@ -526,7 +530,7 @@ const NEWS={text:'',t:0,src:[],busy:false,err:null,file:path.join(DATA,'news.jso
 try{const j=JSON.parse(fs.readFileSync(NEWS.file,'utf8'));if(j&&typeof j.text==='string'){NEWS.text=j.text;NEWS.t=+j.t||0;NEWS.src=Array.isArray(j.src)?j.src:[];}}catch(e){}
 const NEWS_BAD=/(президент|губернатор|раис|министр|депутат|выбор|партия|госдум|правительств|чиновник|мэр|санкци|войн|военн|арми|мобилиз|сво\b|фронт|теракт|убий|погиб|жертв|насил|суд\b|приговор|арест|митинг|протест|религи|мечет|церк|наци)/i;
 function newsLines(text){return String(text||'').split('\n').map(l=>l.trim()).filter(l=>/^[-–•]\s*/.test(l)).map(l=>clean(l.replace(/^[-–•]\s*/,''),160)).filter(l=>l.length>8&&!NEWS_BAD.test(l)).map(l=>Mod.clean(l)).slice(0,8);}
-async function newsRefresh(force){const cli=llmClient();if(!cli||NEWS.busy||(!force&&Date.now()-NEWS.t<12*3600e3))return;NEWS.busy=true;
+async function newsRefresh(force){const cli=claudeClient();if(!cli||NEWS.busy||(!force&&Date.now()-NEWS.t<12*3600e3))return;NEWS.busy=true;
   const ask=`Сегодня ${mskDay(0)} по Москве. Найди в интернете 5–7 свежих новостей городской жизни Казани за последние 2–3 дня: погода, транспорт и дороги (ремонт, перекрытия, новые маршруты), праздники и культура (концерты, выставки, ярмарки, ёлки), спорт («Рубин», «Ак Барс», УНИКС и другие), открытия парков, кафе и мест.
 Не бери: политику, выборы, власть и чиновников, войну и армию, преступления и происшествия с пострадавшими, религию, слухи.
 Каждую новость — одной короткой строкой, как сказал бы житель соседу («На Баумана поставили ёлку», «"Рубин" в субботу играет дома»), без имён частных людей и без ссылок в тексте. Только то, что есть на найденных страницах. Ответ — только строки, каждая с новой строки и с «- » в начале; если свежего нет — одна строка «- Новостей нет».`;
@@ -544,25 +548,42 @@ function npcSystem(json){const fresh=NEWS.text&&Date.now()-NEWS.t<3*86400e3;
   return NPC_STYLE+(fresh?`\n\nЧто сейчас пишут о Казани (${new Date(NEWS.t+3*3600e3).toISOString().slice(0,10)}) — можно упомянуть, если к слову, других новостей не придумывай:\n${NEWS.text}`:'')+
     (json?'\n\nОтвет — только JSON-объект, без пояснений и без ```.':'');}
 const llmUse={d:day(),n:0,tin:0,tout:0};
-async function apiLlm(body,ip){const cli=llmClient();if(!cli)return {err:'no_llm'};if(!allow('llm:'+ip,30,60))return {err:'rate_limited'};const who=idstr(body.id)||ip;const q=llmQuota(who,ip);if(q)return {err:q};
+async function completeNpc(messages,json){
+  const system=npcSystem(json);
+  if(npcProvider==='openai')return OpenAiNpc.complete({key:LLM.openaiKey,system,messages,json,maxTokens:LLM.maxTokens});
+  const result=await claudeClient().messages.create({model:LLM.model,max_tokens:LLM.maxTokens,system,messages,output_config:{effort:'low'}});
+  return {
+    text:(result.content||[]).filter(b=>b.type==='text').map(b=>b.text).join('').trim(),
+    refused:result.stop_reason==='refusal',
+    usage:result.usage,
+    code:result.stop_reason
+  };
+}
+async function apiLlm(body,ip){if(!npcProvider)return {err:'no_llm'};if(!allow('llm:'+ip,30,60))return {err:'rate_limited'};const who=idstr(body.id)||ip;const q=llmQuota(who,ip);if(q)return {err:q};
   // только user/assistant, по очереди, первой и последней — реплика игрока (так требует API; продолжать за ИИ нельзя)
   const ms=[];for(const m of (Array.isArray(body.messages)?body.messages:[]).slice(-12)){const c=clean(m&&m.content,4000);if(!c)continue;const role=m.role==='assistant'?'assistant':'user';const last=ms[ms.length-1];if(last&&last.role===role)last.content+='\n\n'+c;else ms.push({role,content:c});}
   while(ms.length&&ms[0].role!=='user')ms.shift();while(ms.length&&ms[ms.length-1].role!=='user')ms.pop();if(!ms.length)return {err:'empty'};
-  try{const r=await cli.messages.create({model:LLM.model,max_tokens:LLM.maxTokens,system:npcSystem(!!body.json),messages:ms,output_config:{effort:'low'}});
-    const d=day();if(llmUse.d!==d){llmUse.d=d;llmUse.n=0;llmUse.tin=0;llmUse.tout=0;}llmUse.n++;if(r.usage){llmUse.tin+=r.usage.input_tokens||0;llmUse.tout+=r.usage.output_tokens||0;}
-    if(r.stop_reason==='refusal')return {err:'refused'};
-    const text=(r.content||[]).filter(b=>b.type==='text').map(b=>b.text).join('').trim();if(!text)return {err:'upstream_error',code:r.stop_reason};
-    return {text};}
-  catch(e){const A=AnthropicSDK;
-    if(e instanceof A.AuthenticationError||e instanceof A.PermissionDeniedError){if(!LLM.badKeyLogged){LLM.badKeyLogged=1;log('ИИ: ключ Claude не подошёл ('+e.status+') — проверьте его на /setup');}return {err:'upstream_error',code:e.status};}
-    if(e instanceof A.RateLimitError)return {err:'rate_limited'};
-    if(e instanceof A.BadRequestError){log('ИИ: запрос отклонён',String(e.message||'').slice(0,200));return {err:'upstream_error',code:400};}
-    if(e instanceof A.APIError)return {err:'upstream_error',code:e.status};
-    return {err:'upstream_error'};}}
+  try{
+    const result=await completeNpc(ms,!!body.json);
+    const d=day();if(llmUse.d!==d){llmUse.d=d;llmUse.n=0;llmUse.tin=0;llmUse.tout=0;}
+    if(result.usage){llmUse.tin+=result.usage.input_tokens||0;llmUse.tout+=result.usage.output_tokens||0;}
+    if(result.refused)return {err:'refused'};
+    if(result.incomplete||!result.text)return {err:'upstream_error',code:result.code};
+    llmUse.n++;
+    return {text:result.text};
+  }catch(e){
+    const code=Number.isInteger(e?.status)?e.status:undefined;
+    if((code===401||code===403)&&!LLM.badKeyLogged){
+      LLM.badKeyLogged=true;
+      log('ИИ: провайдер '+npcProvider+' не принял ключ ('+code+') — проверьте настройки');
+    }
+    if(code===429)return {err:'rate_limited'};
+    return {err:'upstream_error',code};
+  }
+}
 
-// ---------- первая настройка: /setup — токен бота, id админа, ключ ИИ и перенос игроков с PHP-хостинга ----------
-// Открыта, только пока токен бота не задан. Принимает лишь настоящий токен нашего бота (проверка getMe у Телеги),
-// поэтому чужой бот подставить нельзя. После сохранения служба перезапускается с новыми ключами.
+// ---------- /setup — токен бота, id админа и ключи провайдеров ----------
+// После первой настройки сохранение требует ключ модератора. Новый токен бота проверяется через getMe.
 const SETUP_BOT=(ENV.SETUP_BOT||'zhivaya_kazan_bot').toLowerCase().replace(/^@/,'');
 // вставленное из Телеги/заметок: пробелы, переносы, невидимые символы, кавычки, «длинные» тире и двоеточия, похожие кириллические буквы, приставка bot
 const LOOK={'А':'A','В':'B','Е':'E','К':'K','М':'M','Н':'H','О':'O','Р':'P','С':'C','Т':'T','Х':'X','а':'a','е':'e','о':'o','р':'p','с':'c','у':'y','х':'x'};
@@ -570,37 +591,57 @@ function cleanKey(v){return String(v||'').normalize('NFKC').replace(/[\s\u00A0\u
 function modKeyOk(got){const key=String(ENV.MOD_TOKEN||'');got=cleanKey(got);return key.length>=16&&safeEq(got,key);}
 async function setupSave(body,ip){if(!allow('setup:'+ip,10,600))return {err:'rate_limited'};if(TG_TOKEN&&!modKeyOk(body.mod))return {err:'already'};
   let token=cleanKey(body.token).replace(/^(?:https?:\/\/api\.telegram\.org\/)?bot(?=\d)/i,''),admin=cleanKey(body.admin),llm=cleanKey(body.llm);
-  const again=!!TG_TOKEN;if(!token&&again)token=TG_TOKEN;   // уже настроено и токен не меняем — только ключ Claude или id
+  const openai=typeof body.openai==='string'?body.openai.trim():'';
+  if(openai&&OPENAI_ENV_SET)return {err:'openai_env'};
+  if(openai&&!/^sk-(?!ant-)[A-Za-z0-9_-]{20,300}$/.test(openai))return {err:'openai_format'};
+  const again=!!TG_TOKEN,newToken=!!token;
+  if(!newToken&&again)token=TG_TOKEN;
   if(!token)return {err:'token_empty'};if(/^sk-ant/i.test(token))return {err:'token_is_llm'};if(/^[a-f0-9]{40,64}$/i.test(token))return {err:'token_is_mod'};if(!/^\d{5,12}:/.test(token)||token.length>120)return {err:'token_format'};   // точнее проверит сама Телега
   if(admin&&!/^\d{3,15}$/.test(admin))return {err:'admin_format'};if(llm.length>300)return {err:'llm_format'};
-  const [tid,...rest]=token.split(':');
-  let me=null;try{me=await fetch(`https://api.telegram.org/bot${tid}:${encodeURIComponent(rest.join(':'))}/getMe`,{signal:AbortSignal.timeout(10000)}).then(r=>r.json());}catch(e){return {err:'tg_unreachable'};}
-  if(!me||!me.ok)return {err:'token_wrong'};const uname=String(me.result&&me.result.username||'').toLowerCase();if(uname!==SETUP_BOT)return {err:'other_bot',bot:uname};
+  if(newToken){
+    const [tid,...rest]=token.split(':');
+    let me=null;try{me=await fetch(`https://api.telegram.org/bot${tid}:${encodeURIComponent(rest.join(':'))}/getMe`,{signal:AbortSignal.timeout(10000)}).then(r=>r.json());}catch(e){return {err:'tg_unreachable'};}
+    if(!me||!me.ok)return {err:'token_wrong'};
+    const uname=String(me.result&&me.result.username||'').toLowerCase();if(uname!==SETUP_BOT)return {err:'other_bot',bot:uname};
+  }
   const merchant=cleanKey(body.merchant).slice(0,40),psec=cleanKey(body.platega).slice(0,200);
   if((merchant&&!psec)||(!merchant&&psec))return {err:'platega_pair'};
   if(merchant&&!/^[0-9a-f-]{16,40}$/i.test(merchant))return {err:'platega_id'};
   if(psec&&psec.length<8)return {err:'platega_secret'};
+  if(openai){
+    try{
+      const probe=await OpenAiNpc.complete({key:openai,system:'Reply with the single word OK.',messages:[{role:'user',content:'Connection test'}],maxTokens:12});
+      if(!probe.text||probe.refused||probe.incomplete)return {err:'openai_unavailable'};
+    }catch(e){
+      if(e.status===401||e.status===403)return {err:'openai_auth'};
+      if(e.status===429)return {err:'openai_quota'};
+      return {err:'openai_unavailable'};
+    }
+  }
   let sec={};try{sec=JSON.parse(fs.readFileSync(SECRETS,'utf8'))||{};}catch(e){}sec.TG_BOT_TOKEN=token;if(admin)sec.ADMIN_TG_ID=admin;if(llm)sec.LLM_API_KEY=llm;
+  if(openai)sec.OPENAI_API_KEY=openai;
   if(merchant){sec.PLATEGA_MERCHANT_ID=merchant;sec.PLATEGA_SECRET=psec;}
   fs.writeFileSync(SECRETS+'.tmp',JSON.stringify(sec),{mode:0o600});fs.renameSync(SECRETS+'.tmp',SECRETS);
-  log('настройка: токен бота @'+uname+' сохранён'+(admin?', админ задан':'')+(llm?', ключ ИИ задан':'')+(merchant?', Platega задан':''));
+  log('настройка: бот @'+SETUP_BOT+(admin?', админ задан':'')+(llm?', ключ Claude задан':'')+(openai?', GPT-4o mini проверен':'')+(merchant?', Platega задан':''));
   setTimeout(()=>process.exit(0),1500);   // systemd запустит заново уже с ключами
-  return {ok:1,bot:uname,mod:ENV.MOD_TOKEN||''};}
+  return {ok:1,bot:SETUP_BOT,openai:!!openai,mod:again?'':ENV.MOD_TOKEN||''};}
 const SETUP_HTML=`<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Настройка · Живая Казань</title>
 <style>body{margin:0;background:#10161A;color:#E8EEF0;font:16px/1.45 system-ui,sans-serif}main{max-width:560px;margin:0 auto;padding:20px}h1{font-size:22px}label{display:block;margin:16px 0 6px;font-weight:600}small{color:#8FA3AE;display:block;margin-top:4px}input{width:100%;box-sizing:border-box;background:#18222A;color:#E8EEF0;border:1px solid #2A3842;border-radius:10px;padding:12px;font:inherit}button{margin-top:20px;width:100%;padding:14px;border:0;border-radius:10px;background:#2F9E6B;color:#fff;font:600 17px system-ui;cursor:pointer}#st{margin-top:16px;white-space:pre-wrap}.ok{color:#7ee2a8}.bad{color:#ff9aa5}</style></head><body><main>
-<h1>Настройка сервера «Живой Казани»</h1><p>Один раз: вставьте ключи и нажмите «Сохранить». Сервер проверит токен у Телеги и перезапустится.</p>
-<div id="mw" hidden><label for="m">Ключ модератора</label><input id="m" autocomplete="off"><small>Сервер уже настроен. Чтобы сменить ключи (например, после нового токена у @BotFather), нужен ключ модератора — его показали при первой настройке.</small></div>
+<h1>Настройка сервера «Живой Казани»</h1><p>Заполните поля, которые хотите обновить. После проверки сервер перезапустится.</p>
+<div id="mw" hidden><label for="m">Ключ модератора</label><input id="m" type="password" autocomplete="off"><small>Сервер уже настроен. Чтобы сменить ключи (например, после нового токена у @BotFather), нужен ключ модератора — его показали при первой настройке.</small></div>
 <label for="t">Токен бота от @BotFather</label><input id="t" autocomplete="off" placeholder="1234567890:AAH…"><small>@BotFather → /mybots → @zhivaya_kazan_bot → API Token → нажать на строку, чтобы скопировать. Если сервер уже настроен и токен не меняется — можно оставить пустым.</small>
 <label for="a">Ваш id в Телеге (число)</label><input id="a" inputmode="numeric" placeholder="123456789"><small>Напишите боту @userinfobot — он ответит числом. Сюда будут приходить сводка по утрам и тревоги.</small>
-<label for="l">Ключ Claude для жителей (по желанию)</label><input id="l" autocomplete="off" placeholder="sk-ant-…"><small>console.anthropic.com → API Keys. Можно оставить пустым — жители будут говорить заготовленными фразами.</small>
+<label for="o">Ключ OpenAI для GPT-4o mini</label><input id="o" type="password" maxlength="303" autocomplete="off" placeholder="sk-proj-…"><small>Ключ из проекта OpenAI. Сервер сделает один короткий запрос для проверки. Пусто — оставить как есть.</small>
+<label for="l">Ключ Claude (по желанию)</label><input id="l" type="password" autocomplete="off" placeholder="sk-ant-…"><small>Claude собирает городские новости и отвечает за жителей, пока ключ OpenAI не задан.</small>
 <label for="pm">Platega: MerchantId</label><input id="pm" autocomplete="off" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"><small>Из кабинета Platega. Пусто — не менять. В кабинете укажите callback: https://kazan.lifegorod.com/api.php?a=platega</small>
 <label for="ps">Platega: секрет API</label><input id="ps" autocomplete="off" placeholder="секрет"><small>Оба поля сразу. В чат их не присылайте.</small>
 <button id="go">Сохранить</button><div id="st"></div></main><script>
-const E={token_empty:'Вставьте токен бота от @BotFather',token_is_llm:'В поле токена бота вставлен ключ Claude (sk-ant-…). Его — в поле «Ключ Claude для жителей», а токен бота — от @BotFather (или оставьте пустым, если не меняли)',token_is_mod:'В поле токена бота вставлен ключ модератора. Его — в верхнее поле «Ключ модератора»',token_format:'Это не похоже на токен бота: в начале должны быть цифры и двоеточие, вида 1234567890:AAH…',token_wrong:'Телега не приняла этот токен — скопируйте его заново у @BotFather',other_bot:'Это токен другого бота',admin_format:'id — только цифры',tg_unreachable:'Сервер не достучался до Телеги, попробуйте ещё раз через минуту',already:'Уже настроено — нужен верный ключ модератора',rate_limited:'Слишком много попыток, подождите 10 минут',platega_pair:'Для Platega нужны и MerchantId, и секрет',platega_id:'MerchantId должен быть как в кабинете Platega',platega_secret:'Секрет Platega слишком короткий'};
+const E={openai_format:'Вставьте ключ из проекта OpenAI',openai_env:'Ключ OpenAI задан на сервере. Обновите OPENAI_API_KEY в настройках службы.',openai_auth:'OpenAI не принял ключ. Проверьте ключ и разрешения проекта.',openai_quota:'OpenAI отклонил запрос из-за лимита. Проверьте баланс и лимиты проекта.',openai_unavailable:'GPT-4o mini не ответил. Проверьте доступ проекта к модели и повторите.',token_empty:'Вставьте токен бота от @BotFather',token_is_llm:'В поле токена бота вставлен ключ Claude (sk-ant-…). Его — в поле «Ключ Claude для жителей», а токен бота — от @BotFather (или оставьте пустым, если не меняли)',token_is_mod:'В поле токена бота вставлен ключ модератора. Его — в верхнее поле «Ключ модератора»',token_format:'Это не похоже на токен бота: в начале должны быть цифры и двоеточие, вида 1234567890:AAH…',token_wrong:'Телега не приняла этот токен — скопируйте его заново у @BotFather',other_bot:'Это токен другого бота',admin_format:'id — только цифры',tg_unreachable:'Сервер не достучался до Телеги, попробуйте ещё раз через минуту',already:'Уже настроено — нужен верный ключ модератора',rate_limited:'Слишком много попыток, подождите 10 минут',platega_pair:'Для Platega нужны и MerchantId, и секрет',platega_id:'MerchantId должен быть как в кабинете Platega',platega_secret:'Секрет Platega слишком короткий'};
+const openaiField=document.getElementById('o');
 if(location.hash==='#change'||window.__configured)mw.hidden=false;
-go.onclick=async()=>{st.className='';st.textContent='Проверяю…';go.disabled=true;let j;try{j=await fetch('/api.php?a=setup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:t.value,admin:a.value,llm:l.value,mod:m.value,merchant:pm.value,platega:ps.value})}).then(r=>r.json());}catch(e){j={err:'net'};}
- go.disabled=false;if(!j.ok){st.className='bad';st.textContent=(E[j.err]||('Ошибка: '+j.err))+(j.bot?' (@'+j.bot+')':'');return;}t.value='';l.value='';ps.value='';
- st.className='ok';st.textContent='Готово! Бот @'+j.bot+' подключён.\\n\\nСервер перезапускается — через 10 секунд всё заработает.'+(j.mod?'\\n\\nКлюч модератора для страницы /mod.html (сохраните): '+j.mod:'');};
+go.onclick=async()=>{st.className='';st.textContent='Проверяю…';go.disabled=true;let j;try{j=await fetch('/api.php?a=setup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:t.value,admin:a.value,llm:l.value,openai:openaiField.value,mod:m.value,merchant:pm.value,platega:ps.value})}).then(r=>r.json());}catch(e){j={err:'net'};}
+ go.disabled=false;if(!j.ok){st.className='bad';st.textContent=(E[j.err]||('Ошибка: '+j.err))+(j.bot?' (@'+j.bot+')':'');return;}t.value='';l.value='';openaiField.value='';m.value='';ps.value='';
+ st.className='ok';st.textContent='Готово! Бот @'+j.bot+' подключён.'+(j.openai?' GPT-4o mini ответил на проверочный запрос.':'')+'\\n\\nСервер перезапускается. Откройте игру через несколько секунд.'+(j.mod?'\\n\\nКлюч модератора для страницы /mod.html (сохраните): '+j.mod:'');};
 </script></body></html>`;
 
 // ---------- HTTP ----------
@@ -627,7 +668,7 @@ async function handleReq(req,res){
   if(u.pathname==='/api.php'||u.pathname==='/api'){
     let body={};if(req.method==='POST'){try{body=await readBody(req,600000);}catch(e){return send(res,413,{err:'too_big'});}}
     const a=u.searchParams.get('a')||body.a||'';
-    if(a==='ping')return send(res,200,{ok:1,llm:!!LLM.key,ws:true,acct:true,wallet:true,territories:true,yardStory:1,yardReunion:1,courtGame:1,roles:1,taxi:1,socialTables:1,tg:!!TG_TOKEN,pay:platega.on(),online:players.size,now:Date.now()});
+    if(a==='ping')return send(res,200,{ok:1,llm:!!npcProvider,llmProvider:npcProvider,ws:true,acct:true,wallet:true,territories:true,yardStory:1,yardReunion:1,courtGame:1,roles:1,taxi:1,socialTables:1,tg:!!TG_TOKEN,pay:platega.on(),online:players.size,now:Date.now()});
     if(a==='mapstatus')return send(res,200,mapStatus());
     if(a==='court')return send(res,req.method==='POST'?200:405,req.method==='POST'?apiCourt(body,ip):{err:'method'});
     if(a==='courtyard'){const [status,result]=courtyard.handle(req,body,ip);return send(res,status,result);}
@@ -779,7 +820,7 @@ function dailyTick(){const d=mskDay(),h=mskHour();if(h>=4&&daily.backup!==d)doBa
 setInterval(dailyTick,300000).unref();setTimeout(dailyTick,60000).unref();
 
 realworld.start();
-server.listen(PORT,()=>{log(`Живая Казань: http://localhost:${PORT} · игра из ${ROOT} · аккаунты: ${store.kind} · ИИ: ${!LLM.key?'выключен (нет ключа Claude на /setup)':!AnthropicSDK?'выключен (не установлен пакет @anthropic-ai/sdk — npm ci в server/node)':LLM.model+' (лимит '+LLM.perPlayerDay+'/игрок/день, '+LLM.perDay+'/день)'} · Телега: ${TG_TOKEN?'да':'нет'}`);tgSetup();});
+server.listen(PORT,()=>{log(`Живая Казань: http://localhost:${PORT} · игра из ${ROOT} · аккаунты: ${store.kind} · ИИ: ${!npcProvider?'выключен (настройки ИИ на /setup)':npcModel+' (лимит '+LLM.perPlayerDay+'/игрок/день, '+LLM.perDay+'/день)'} · Телега: ${TG_TOKEN?'да':'нет'}`);tgSetup();});
 // остановка: JSON-хранилища (если без SQLite) дописать на диск — подтверждённые игрокам деньги не теряются
 for(const sig of ['SIGINT','SIGTERM'])process.on(sig,()=>{try{wallet.flush();}catch(e){}try{if(store.flush)store.flush();}catch(e){}process.exit(0);});
 // последняя страховка: ошибка, которую не поймали выше, — в журнал, а не падение всего сервера (с ним вылетают все игроки)
