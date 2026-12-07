@@ -30,17 +30,31 @@ function journeyCards(card,d){
     if(!o){const far=kind==='own'&&ownCar&&ownCar.parked?`Стоит в ${fmtDist(dist(player.x,player.y,ownCar.x,ownCar.y))} от вас. Сесть можно только рядом`:(kind==='own'?'Своя машина сейчас недоступна':'Рядом нет свободного транспорта');card(journeyIcon(kind),title,[far],'Недоступно',()=>{},true);continue;}
     const q=journeyRentalQuote(o,d),ok=Number.isFinite(q.sec);
     card(journeyIcon(kind),title,ok?[`${fmtDist(q.walk)} до транспорта · ≈ ${fmtMin(q.sec)} всего`,spec.perMin?`≈ ${fmtMoney(q.cost)} · ${spec.start} ₽ старт + ${spec.perMin} ₽/игр. мин`:'Без аренды · расходы своей машины сохраняются']:
-      ['Подходящий маршрут пока не найден'],ok?'Подойти и поехать':'Нет маршрута',()=>{if(startRentalPlan(o,d))closeRouteModal();},!ok||player.money<q.cost||!journeyAvailable(),ok?q.sec:1e15);
+      ['Подходящий маршрут пока не найден'],ok?'Подойти и поехать':'Нет маршрута',()=>{if(startRentalPlan(o,d))closeRouteModal();else journeyFail();},!ok||player.money<q.cost||!journeyAvailable(),ok?q.sec:1e15);
   }
+}
+function journeyFail(){
+  const hint=document.getElementById('hint');
+  const text=(hint&&!hint.hidden&&hint.textContent)||'Не удалось начать поездку. Подойдите ближе или выберите другой способ.';
+  const plans=document.getElementById('rtPlans');if(!plans){setHint(text);return;}
+  let n=document.getElementById('rtFail');if(!n){n=document.createElement('p');n.id='rtFail';n.className='hint';plans.prepend(n);}
+  n.textContent=text;
 }
 function startRentalPlan(o,d){
   if(!journeyAvailable()||!journeyPresent(o)){setHint('Транспорт уже недоступен. Выберите другой');return false;}
   const q=journeyRentalQuote(o,d);if(!Number.isFinite(q.sec)){setHint('Не нашли путь к месту или транспорту');return false;}
   if(player.money<q.cost){setHint('Не хватает денег на поездку по этому маршруту');return false;}
   if(o.kind==='own'&&dist(player.x,player.y,o.x,o.y)<=5){JOURNEY.rental={object:o,dest:journeyDest(d),stage:'board'};
-    if(enterVehicle(o)!==true){JOURNEY.rental=null;return false;}addEvent('Машина поехала сама');updateTripBox();return true;}
+    if(enterVehicle(o)!==true){JOURNEY.rental=null;setHint('Не удалось сесть в машину');return false;}addEvent('Машина поехала сама');updateTripBox();return true;}
   cancelTrip(true);JOURNEY.rental={object:o,dest:journeyDest(d),stage:'walk'};followPlayer();
-  if(dist(player.x,player.y,o.x,o.y)>4&&!walkTo(o.x,o.y,true)){JOURNEY.rental=null;return false;}
+  const gap=dist(player.x,player.y,o.x,o.y);
+  if(gap>4&&!walkTo(o.x,o.y,true)){
+    const near=typeof toSidewalk==='function'?toSidewalk(o.x,o.y):[o.x,o.y];
+    if(!walkTo(near[0],near[1],true)){
+      if(gap<45){player.waypoints=[[o.x,o.y]];}
+      else{JOURNEY.rental=null;setHint('Не нашли пеший путь к машине. Подойдите ближе');return false;}
+    }
+  }
   addEvent(`${journeyIcon(o.kind)} Идём к транспорту: ${VEH[o.kind].label}`);updateTripBox();return true;
 }
 function journeyAction(){
