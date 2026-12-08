@@ -144,6 +144,7 @@
       const featured=document.createElement('div');
       featured.className='nearby-featured';
       if(window.socialEvenings?.available())featured.append(button('☕ Вечер вместе',()=>{close();window.socialEvenings.open();},true));
+      if(window.eveningMatch)featured.append(button('Совпадём в Казани?',()=>{close();window.eveningMatch.open();}));
       featured.append(button('🍽 Рестораны Казани',openRestaurants,true));
       if(window.Nightlife)featured.append(button('🌙 Ночная Казань',openNightlife,true));
       list.prepend(featured);
@@ -273,5 +274,10 @@
     // An invite can arrive before the district's map tiles are loaded.
     openRouteModal({x,y,n:name,kind:kindName(target)});
   }
-  window.cityNearbyPlaces={mapTap,eveningSuggestion,visit,visitRoom};
+  function showRestaurant(name){
+    const place=RESTS.find(r=>r.n===name)?.pin;
+    if(!place)return false;
+    showPlaces([place],false);return true;
+  }
+  window.cityNearbyPlaces={mapTap,eveningSuggestion,visit,visitRoom,showRestaurant};
 })();
