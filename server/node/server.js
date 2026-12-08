@@ -473,7 +473,7 @@ function notePeak(){const d=mskDay();if(peak.d!==d){peak.d=d;peak.n=0;}if(player
 // ms — сколько прошло от открытия страницы: scripts (скрипты загружены), base (карта улиц пришла), build (построена), chunks (дома вокруг), shown (игра на экране)
 const BOOT=[],BOOT_K=['scripts','base','build','chunks','shown'];
 // шаг истории новичка (story.js): история, шаг и секрет устройства — храним только хэш от секрета
-const STORY_IDS=new Set(['plates','clofelin']);
+const STORY_IDS=new Set(['plates','clofelin','eveningmatch']);
 function storyReport(body,ip){if(!allow('story:'+ip,40,600))return {ok:1};const s=String(body.s||''),st=String(body.st||''),id=idstr(body.id);
   if(!STORY_IDS.has(s)||!/^[a-z]{2,12}$/.test(st)||id.length<8)return {err:'bad'};try{store.funnel(s,st,sha('fun:'+id).slice(0,16),mskDay());}catch(e){}return {ok:1};}
 function bootReport(body,ip){if(!allow('boot:'+ip,6,600))return {ok:1};const ms=body&&body.ms;if(!ms||typeof ms!=='object')return {err:'bad'};

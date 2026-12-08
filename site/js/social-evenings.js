@@ -209,6 +209,7 @@
       line('p',invited?'Компания по этой ссылке уже разошлась. Можно открыть новый стол.':
         inside?'Пока нет открытых столов. Откройте свой и позовите знакомых или подождите гостей.':
           'Пока нет открытых столов. Зайдите в кафе, бар или клуб и откройте встречу в зале.',body);
+      if(window.eveningMatch)body.append(button('Сравнить планы с другом',()=>{close();window.eveningMatch.open();}));
       if(!inside)body.append(button('Выбрать заведение',()=>{close();get('nearbyPlacesBtn').click();}));
     }
     for(const t of sorted)venueCard(t,body);
