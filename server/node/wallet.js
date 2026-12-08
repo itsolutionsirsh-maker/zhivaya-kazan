@@ -91,6 +91,8 @@ function Wallet(be,opt){opt=opt||{};const L=Object.assign({},LIM,opt.limits||{})
     const amt=local(w,id,req,t);res.push(amt===req?{id:cid,amt,req}:{id:cid,amt,req,cut:req-amt});}}
   // сохранение принято: o = {prior: прежнее state на сервере, incoming: пришедшее state, wal: {who, ops}};
   // write() — запись сохранения, в той же транзакции. Ответ — баланс, отпечаток и итог по каждой операции
+  const portraitOp='shop:map-portrait';
+  function ownsMapPortrait(k){return !!be.op(k,portraitOp);}
   function commit(k,o,write){o=o||{};return be.tx(()=>{const t=now();let w=be.get(k);const init=w?null:(w=create(k,o.prior,o.incoming,t)).migrated;
     newDay(w,t);const who=whoOf(k,w.gen);const res=[];let other=0;const wal=o.wal&&typeof o.wal==='object'?o.wal:null;
     const ops=wal&&Array.isArray(wal.ops)?wal.ops:[],hasWho=!!(wal&&typeof wal.who==='string'&&wal.who);
@@ -98,7 +100,17 @@ function Wallet(be,opt){opt=opt||{};const L=Object.assign({},LIM,opt.limits||{})
     else if(ops.length)other=1;   // операции без отпечатка эта версия не шлёт
     // старая версия игры или устройство без отпечатка: деньги разницей с прошлым принятым сохранением, под потолки
     else if(!init){const inc=stateTotal(o.incoming),pri=stateTotal(o.prior);if(inc!=null&&pri!=null&&inc!==pri){const req=inc-pri,amt=local(w,opId('o:'),req,t);res.push(amt===req?{id:'old',amt,req}:{id:'old',amt,req,cut:req-amt});}}
-    if(write)write();be.put(w);return {bal:w.bal,who,res,init,other};});}
+    let portraitOwned=ownsMapPortrait(k),portraitError=null,portraitBought=false;
+    if(wal&&wal.buyMapPortrait===true&&!portraitOwned){
+      if(!hasWho||other)portraitError='sync';
+      else if(w.bal<1000)portraitError='funds';
+      else{
+        w.bal-=1000;w.updated=t;
+        journal(w,{id:portraitOp,amt:-1000,kind:'cosmetic',why:'Фото вместо фигурки на карте'},t);
+        portraitOwned=true;portraitBought=true;
+      }
+    }
+    if(write)write();be.put(w);return {bal:w.bal,who,res,init,other,portraitOwned,portraitBought,portraitError};});}
   // перевод между игроками — только по решению сервера (обе стороны согласились, поездка закончилась и т. п.).
   // Номер — у отправителя (x:), у получателя своя запись (y:…) — встречный перевод с тем же номером заказа не путается
   function transfer(from,to,amt,id,why,kind){amt=int(amt);if(!(amt>0)||amt>L.op)return {err:'amount'};if(!from||!to||from===to)return {err:'self'};if(!ID_RE.test(String(id||'')))return {err:'id'};
@@ -123,6 +135,6 @@ function Wallet(be,opt){opt=opt||{};const L=Object.assign({},LIM,opt.limits||{})
   function prune(){return be.prune(now()-L.keepDays*86400);}
   // удалить аккаунт по просьбе игрока (privacy.html): баланс и весь журнал
   function erase(k){return be.tx(()=>{be.erase(k);return {ok:1};});}
-  return {commit,transfer,grant,reset,erase,info,prune,ensureStart,who:k=>{const w=be.get(k);return w?whoOf(k,w.gen):null;},summary:()=>be.summary(),flush:()=>be.flush(),LIM:L};}
+  return {commit,ownsMapPortrait,transfer,grant,reset,erase,info,prune,ensureStart,who:k=>{const w=be.get(k);return w?whoOf(k,w.gen):null;},summary:()=>be.summary(),flush:()=>be.flush(),LIM:L};}
 
 module.exports={Wallet,sqliteBackend,jsonBackend,LIM,mskDay,stateTotal};
