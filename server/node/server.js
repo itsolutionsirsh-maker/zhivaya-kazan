@@ -176,6 +176,29 @@ const roles=RolesLib.Roles({wallet,fs,file:path.join(DATA,'roles.json'),limits:/
 const taxi=TaxiLib.Taxi({wallet,fs,file:path.join(DATA,'taxi.json'),limits:/^\d+$/.test(ENV.ROLE_AGE_MS||'')?{age:+ENV.ROLE_AGE_MS}:undefined});   // такси между игроками
 let shopItems=[];try{shopItems=PlategaLib.readShop(fs.readFileSync(path.join(__dirname,'../../site/js/shop.js'),'utf8'));}catch(e){log('витрина магазина не прочиталась');}
 const platega=PlategaLib.Platega({merchantId:ENV.PLATEGA_MERCHANT_ID,secret:ENV.PLATEGA_SECRET,shop:shopItems,fs,file:path.join(DATA,'platega.json')});
+const bundledStatueMap=path.join(ROOT,'map');
+const checkStatuePoint=require('./statue-map').statueMap(()=>mapDir()||(fs.existsSync(path.join(bundledStatueMap,'base.json'))?bundledStatueMap:null),path.join(ROOT,'kazan.json'));
+const {Statues,PRICE:STATUE_PRICE}=require('./statues');
+const statues=Statues({file:path.join(DATA,'statues.json'),checkPoint:checkStatuePoint,gateway:platega,
+  changed(){const packet={t:'statues',...statues.snapshot()};for(const p of players.values())wsSend(p,packet);}
+});
+setInterval(()=>statues.recover().catch(e=>log('статуи: сверка оплаты',e.message)),30000).unref();
+async function statueFor(req,body,ip){
+  if(req.method!=='POST')return {ok:1,...statues.snapshot()};
+  if(body.action==='preview'){
+    if(!allow('statue-preview:'+ip,120,60))return {err:'rate'};
+    if(!Number.isFinite(body.x)||!Number.isFinite(body.y))return {err:'bounds'};
+    return {err:await checkStatuePoint(body.x,body.y),price:STATUE_PRICE};
+  }
+  const a=accByToken(body.token);if(!a)return {err:'auth'};
+  if(!allow('statue:'+a.k,30,60))return {err:'rate'};
+  if(body.action==='status')return statues.status(a.k,body.id);
+  if(body.action!=='buy')return {err:'action'};
+  const profile=a.profile||{},owner={k:a.k,name:Mod.name(clean(profile.name||a.name,24),'Житель'),
+    color:/^#[0-9a-f]{6}$/i.test(profile.clothes||'')?profile.clothes:'#26765F'};
+  const origin=String(ENV.PUBLIC_URL||'https://kazan.lifegorod.com').replace(/\/$/,'');
+  return statues.checkout(owner,body,{ok:origin+'/?statue=back',fail:origin+'/?statue=fail'},ip);
+}
 const benches=BenchesLib.Benches({fs,file:path.join(DATA,'benches.json'),bad:t=>Mod.bad(t)});
 function payOrigin(req){const pub=String(ENV.PUBLIC_URL||'https://kazan.lifegorod.com').replace(/\/$/,'');const host=String((req.headers&&(req.headers['x-forwarded-host']||req.headers.host))||'');
   if(!host||/localhost|127\.0\.0\.1/.test(host))return pub;const proto=String((req.headers['x-forwarded-proto']||'https')).split(',')[0].trim();return proto+'://'+host.split(',')[0].trim();}
@@ -698,8 +721,9 @@ async function handleReq(req,res){
     if(a==='boot')return send(res,200,bootReport(body,ip));
     if(a==='story')return send(res,200,storyReport(body,ip));
     if(a==='tgwebpoll')return send(res,200,tgWebPoll(body.poll,ip,body.ref));
+    if(a==='statues')return send(res,200,await statueFor(req,body,ip));
     if(a==='pay')return send(res,200,await payFor(req,body));
-    if(a==='platega'){const r=await platega.callback(req.headers,body);if(r&&r.k&&r.top&&r.game&&!r.back)takeTops(r.k,[{id:r.id,rub:r.rub,game:r.game}]);if(r&&r.k&&r.back)takeTops(r.k,[{id:r.id,rub:r.rub,game:r.game,back:1}]);if(r.k)grantPaid(r.k);return send(res,r.code||200,r.err&&r.code!==200?{err:r.err}:{ok:1});}
+    if(a==='platega'){const statueId=statues.forCallback(body);if(statueId){const code=await statues.callback(req.headers,body,statueId);return send(res,code,{ok:code===200});}const r=await platega.callback(req.headers,body);if(r&&r.k&&r.top&&r.game&&!r.back)takeTops(r.k,[{id:r.id,rub:r.rub,game:r.game}]);if(r&&r.k&&r.back)takeTops(r.k,[{id:r.id,rub:r.rub,game:r.game,back:1}]);if(r.k)grantPaid(r.k);return send(res,r.code||200,r.err&&r.code!==200?{err:r.err}:{ok:1});}
     return send(res,404,{err:'unknown_action'});}
   if(u.pathname==='/setup'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Robots-Tag':'noindex'});return res.end(TG_TOKEN?SETUP_HTML.replace('<script>','<script>window.__configured=true;'):SETUP_HTML);}
   if(u.pathname==='/health'){const dt=Math.max(1,now()-stats.since);return send(res,200,{ok:1,online:players.size,accounts:store.count(),store:store.kind,outKBs:Math.round(stats.bytesOut/dt/1024),msgsPerS:Math.round(stats.msgsOut/dt),tickMs:+stats.tickMs.toFixed(2),peakOnline:stats.peak||0,llmToday:llmDay.total,uptime:Math.round(process.uptime()),sys:sysStats(),city:(()=>{const st=realworld.status();return {weather:st.weatherAt,alertSource:st.alertSourceOk,alertErrors:st.alertErrors,alerts:realworld.snapshot().alerts.length,incidents:sev.count()};})(),roles:{baristas:roles.onDuty(),orders:roles.count(),rides:taxi.count()}});}
@@ -749,6 +773,7 @@ wss.on('connection',(ws,req)=>{const ip=ipOf(req);let me=null;ws.isAlive=true;ws
     if(d.t==='hello'){const priv=idstr(d.id);if(priv.length<8)return ws.close(1008,'bad_id');const id=pubOf(priv);
       if(me&&me.id!==id)return ws.close(1008,'one_player');   // одно соединение — один игрок (иначе плодились «призраки», которых никто не убирал)
       me=addPlayer(id,ws);me.priv=priv;me.ip=ip;me.view.clear();bindAcc(me,d.tok);setPresence(me,d.p);visit(priv,d.src,ip);notePeak();
+      wsSend(me,{t:'statues',...statues.snapshot()});
       {const sl=sev.snapshot();if(sl.length)wsSend(me,{t:'sev',list:sl});}
       wsSend(me,{t:'hist',msgs:msgs.filter(m=>m.to===id||m.from===id||(m.to===null&&(players.size<=1000||Math.hypot(me.x-m.x,me.y-m.y)<1500))).slice(-30).map(m=>({i:m.i,from:m.from,n:m.n,to:m.to,t:m.t})),seq,you:me.sid,pid:id});return;}
     if(!me)return;

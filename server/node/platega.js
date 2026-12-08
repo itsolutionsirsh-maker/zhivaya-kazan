@@ -6,7 +6,7 @@ const API='https://app.platega.io';
 const MIN=100,MAX=10000;
 const RATE=100;
 
-function same(a,b){a=String(a||'');b=String(b||'');if(a.length!==b.length||!a.length)return false;return crypto.timingSafeEqual(Buffer.from(a),Buffer.from(b));}
+function same(a,b){const x=Buffer.from(String(a||'')),y=Buffer.from(String(b||''));return x.length>0&&x.length===y.length&&crypto.timingSafeEqual(x,y);}
 function readShop(text){
   const out=[];
   const re=/\{id:'([^']+)'[\s\S]*?title:'([^']*)'[\s\S]*?rub:(\d+)/g;
@@ -35,6 +35,17 @@ function Platega(o){
     if(!r.ok)throw new Error('status '+r.status);
     return r.json();
   }
+  async function invoice(k,it,id,urls,ip,email){
+    if(!merchant||!secret)return {err:'off'};
+    if(!mailOk(email))return {err:'email'};
+    const body={paymentDetails:{amount:it.rub,currency:'RUB'},description:it.title.slice(0,64),return:urls.ok,failedUrl:urls.fail,payload:id,
+      metadata:{userId:crypto.createHash('sha256').update(k).digest('hex').slice(0,16),userName:'player',clientIp:ip||'0.0.0.0',user_email:email}};
+    const r=await fetchFn(API+'/v2/transaction/process',{method:'POST',headers:headers(),body:JSON.stringify(body),signal:AbortSignal.timeout(12000)});
+    const j=await r.json().catch(()=>null),url=j&&(j.redirect||j.url);
+    if(!r.ok||typeof url!=='string'||!url.startsWith('https://')||!j.transactionId)return {err:'platega'};
+    return {url,transactionId:String(j.transactionId)};
+  }
+  function authenticated(h){return same(h['x-merchantid']||h['X-MerchantId'],merchant)&&same(h['x-secret']||h['X-Secret'],secret);}
   function balance(k){return db.bal&&db.bal[k]>0?db.bal[k]:0;}
   function owned(k){const ids=[];for(const x of db.orders)if(x.k===k&&x.status==='paid'&&x.kind!=='top'&&!/^top-/.test(x.item)&&!ids.includes(x.item))ids.push(x.item);return ids;}
   function taken(k){const ids=new Set();for(const x of db.orders)if(x.k===k&&x.status==='chargeback'&&x.kind!=='top')ids.add(x.item);return ids;}
@@ -59,11 +70,7 @@ function Platega(o){
     const fresh=db.orders.find(x=>x.k===k&&x.item===it.id&&x.status==='pending'&&x.url&&now()-x.at<12*60*1000);
     if(fresh)return {ok:1,url:fresh.url,id:fresh.id,bal:balance(k)};
     const id=crypto.randomUUID();
-    const body={paymentDetails:{amount:it.rub,currency:'RUB'},description:String(it.title).slice(0,64),return:urls.ok,failedUrl:urls.fail,payload:id,
-      metadata:{userId:crypto.createHash('sha256').update(k).digest('hex').slice(0,16),userName:'player',clientIp:ip||'0.0.0.0',user_email:who}};
-    const r=await fetchFn(API+'/v2/transaction/process',{method:'POST',headers:headers(),body:JSON.stringify(body),signal:AbortSignal.timeout(12000)});
-    const j=await r.json().catch(()=>null);
-    if(!r.ok||!j||!j.url||!j.transactionId)return {err:'platega'};
+    const j=await invoice(k,it,id,urls,ip,who);if(j.err)return j;
     db.orders.push({id,k,item:it.id,rub:it.rub,tx:String(j.transactionId),url:String(j.url),status:'pending',kind:'top',at:now(),email:who});
     if(db.orders.length>4000)db.orders=db.orders.slice(-4000);
     flush();
@@ -87,7 +94,7 @@ function Platega(o){
   }
   async function callback(hdrs,body){
     hdrs=hdrs||{};body=body||{};
-    if(!same(hdrs['x-merchantid']||hdrs['X-MerchantId'],merchant)||!same(hdrs['x-secret']||hdrs['X-Secret'],secret))return {err:'auth',code:401};
+    if(!authenticated(hdrs))return {err:'auth',code:401};
     const row=order(typeof body.payload==='string'?body.payload:'')||byTx(typeof body.id==='string'?body.id:'');
     if(!row)return {err:'unknown',code:200};
     let live;try{live=await remote(row.tx);}catch(e){return {err:'retry',code:500};}
@@ -113,7 +120,7 @@ function Platega(o){
     if(changed)flush();
     return fresh;
   }
-  return {on:()=>!!(merchant&&secret),item,owned,apply,create,spend,callback,pull,balance,tops:()=>[100,300,500,1000],min:()=>MIN,max:()=>MAX,orders:()=>db.orders};
+  return {invoice,remote,authenticated,on:()=>!!(merchant&&secret),item,owned,apply,create,spend,callback,pull,balance,tops:()=>[100,300,500,1000],min:()=>MIN,max:()=>MAX,orders:()=>db.orders};
 }
 function opId(prefix,id){const s=(String(prefix||'')+String(id||'').replace(/[^A-Za-z0-9]/g,'')).slice(0,48);return s.length>=6?s:null;}
 module.exports={Platega,readShop,RATE,MIN,MAX,opId};
