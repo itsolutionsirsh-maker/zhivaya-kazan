@@ -16,7 +16,7 @@ test('пополнение даёт игровые 1 к 100, повтор кол
     return {ok:true,json:async()=>({id:'tx-1',status:'CONFIRMED',paymentDetails:{amount:100,currency:'RUB'},payload})};
   };
   const pay=Platega({merchantId:'merch',secret:'sekret',shop:[{id:'cap-wool',title:'Шапка',rub:30}],file,fs,fetch,now:()=>1000});
-  const made=await pay.create('acc1','top-100',{ok:'https://kazan.lifegorod.com/?pay=back',fail:'https://kazan.lifegorod.com/?pay=fail'},'1.2.3.4');
+  const made=await pay.create('acc1','top-100',{ok:'https://kazan.lifegorod.com/?pay=back',fail:'https://kazan.lifegorod.com/?pay=fail'},'1.2.3.4','qa@example.com');
   assert.equal(made.ok,1);payload=made.id;
   assert.equal((await pay.callback({'x-merchantid':'merch','x-secret':'no'},{id:'tx-1',payload,status:'CONFIRMED',amount:1})).code,401);
   assert.equal(pay.balance('acc1'),0);
@@ -29,7 +29,7 @@ test('пополнение даёт игровые 1 к 100, повтор кол
 });
 test('чужая сумма не зачисляется, без денег вещь не отдаём',async()=>{
   const pay=Platega({merchantId:'m',secret:'s',shop:[{id:'coat',title:'Пальто',rub:160}],fetch:async(url)=>({ok:true,json:async()=>String(url).includes('process')?{transactionId:'tx',url:'https://pay.platega.io/x'}:{id:'tx',status:'CONFIRMED',paymentDetails:{amount:10,currency:'RUB'}}}),now:()=>1});
-  const made=await pay.create('a','top-100',{ok:'https://a',fail:'https://b'});
+  const made=await pay.create('a','top-100',{ok:'https://a',fail:'https://b'},'127.0.0.1','qa@example.com');
   const r=await pay.callback({'x-merchantid':'m','x-secret':'s'},{payload:made.id,id:'tx'});
   assert.equal(r.ok,1);assert.equal(pay.balance('a'),0);
   assert.equal(pay.spend('a','coat').err,'funds');
@@ -42,7 +42,7 @@ test('возврат на сайт сам дожимает оплату и то�
     return {ok:true,json:async()=>({id:'tx-2',status,paymentDetails:{amount:1000,currency:'RUB'},payload})};
   };
   const pay=Platega({merchantId:'m',secret:'s',shop:[],fetch,now:()=>1});
-  const made=await pay.create('acc','top-1000',{ok:'https://a/?pay=back',fail:'https://a/?pay=fail'});
+  const made=await pay.create('acc','top-1000',{ok:'https://a/?pay=back',fail:'https://a/?pay=fail'},'127.0.0.1','qa@example.com');
   payload=made.id;
   assert.equal((await pay.pull('acc')).length,0);
   status='CONFIRMED';
