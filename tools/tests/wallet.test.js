@@ -18,6 +18,23 @@ for(const [name,mk] of Object.entries(backends)){
     const save=(k,ops,o={})=>w.commit(k,Object.assign({wal:{who:o.who===undefined?w.who(k):o.who,ops}},o));
     return {w,clock,db,save};};
 
+  test(`${name}: портрет на карте стоит ровно 1000 один раз на аккаунт`,()=>{
+    const {w}=setup();
+    function buy(k,who=w.who(k)){return w.commit(k,{wal:{who,ops:[],buyMapPortrait:true}});}
+    w.commit('poor',{incoming:{money:999}});
+    assert.equal(buy('poor').portraitError,'funds');
+    assert.equal(w.ownsMapPortrait('poor'),false);
+    assert.equal(w.info('poor').bal,999);
+    w.commit('owner',{incoming:{money:1000}});
+    assert.equal(buy('owner','another-wallet').portraitError,'sync');
+    assert.equal(buy('owner').bal,0);
+    assert.equal(buy('owner').portraitOwned,true);
+    assert.equal(w.info('owner').ops.filter(op=>op.kind==='cosmetic').length,1);
+    w.reset('owner');w.prune();
+    assert.equal(w.ownsMapPortrait('owner'),true);
+    w.erase('owner');assert.equal(w.ownsMapPortrait('owner'),false);
+  });
+
   test(`${name}: кошелёк заводится при первом сохранении — из прежней серверной копии, с потолком; разница — под потолки`,()=>{
     const {w}=setup();
     // аккаунт был до кошелька: прежняя копия 12 000 + вклад 3 000, пришло на 500 больше
