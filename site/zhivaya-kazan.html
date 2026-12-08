@@ -402,6 +402,19 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
 #courtModal button,#courtModal input{min-height:44px}#courtModal .court-controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}#courtModal label{display:flex;align-items:center;gap:8px}#courtCode{width:110px}#courtThrow{width:100%;touch-action:none;user-select:none}
 #courtScene{position:relative;height:140px;background:linear-gradient(#314b46 65%,#436258 65%);border-radius:12px;overflow:hidden}.court-backboard{position:absolute;top:16px;left:calc(50% - 25px);font-size:48px;color:#f5e4bf}.court-hoop{position:absolute;left:calc(50% - 18px);top:62px;width:36px;height:9px;border:3px solid #e69052;border-radius:50%}#courtBall{position:absolute;left:calc(50% - 14px);bottom:6px;font-size:28px}.court-flight{animation:courtThrow .8s ease-out}@keyframes courtThrow{50%{transform:translateY(-100px) scale(.7)}100%{transform:translateY(0)}}
 .court-meter{position:relative;height:18px;background:#584337;border-radius:8px;margin:12px 0;overflow:hidden}.court-meter span{position:absolute;left:40%;width:25%;height:100%;background:#55aa79}.court-meter i{position:absolute;left:0;width:4px;height:100%;background:white;z-index:1}@media(prefers-reduced-motion:reduce){.court-flight{animation:none}}
+#profileModal .profile-intro{font-size:15px;line-height:1.45;color:var(--fg)}
+#profileModal .field{min-width:0}
+#profileModal .legal{margin:0}
+#profileExtras{border-block:1px solid var(--line)}
+#profileExtras summary{cursor:pointer;min-height:44px;align-content:center;font-weight:600}
+#profileExtras summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.profile-extra-fields{display:grid;gap:14px;padding:4px 0 14px}
+#profileModal #startBtn{min-height:46px;width:100%}
+.social-rendezvous{padding:0;overflow:hidden}
+.social-rendezvous::before{display:block;content:'';height:clamp(64px,12vh,96px);background:#333a30 url("img/eats/tatar.jpg") center 48%/cover}
+.social-rendezvous>div{padding:12px}
+.social-rendezvous h3{margin:3px 0 6px;font-family:var(--font-display);font-size:17px}
+.social-rendezvous small{font-weight:600;color:#d4be95}
 #nearbyPlacesModal .box,#socialModal .box{overflow:hidden}
 #socialModal .ui-sheet-body{display:flex;flex-direction:column;gap:12px;min-height:0;overflow:auto;overscroll-behavior:contain}
 #socialModal .ui-sheet-foot{display:block;flex:none}
@@ -509,17 +522,23 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
 <div class="modal" id="profileModal" hidden>
   <div class="box">
     <h2>Кто вы в Казани?</h2>
-    <p>Персонаж появится на улице Баумана или во дворе вашего района. Фото и описание видят другие игроки и жители города.</p>
-    <p id="pTgRow" hidden>Уже играете в Телеге? <button class="btn" id="pTgBtn">Войти через Телеграм</button> — откроется ваша игра.</p>
-    <div class="avatarPick"><div class="pv" id="avPreview">?</div><label class="btn" for="avFile">Загрузить фото</label><input type="file" id="avFile" accept="image/*"></div>
+    <p class="profile-intro">Начните на Баумана или выберите свой район. На карте можно зайти в кафе и встретиться за общим столом.</p>
     <div class="field"><label for="pName">Имя</label><input type="text" id="pName" maxlength="24" placeholder="Например, Айдар"></div>
-    <div class="field"><label for="pDesc">О себе</label><textarea id="pDesc" maxlength="160" placeholder="Кто вы, чем занимаетесь, какой характер — жители будут это знать"></textarea></div>
-    <div class="field"><label>Одежда</label><div id="clothes"><span class="sw on" data-c="#2F9E6B" style="background:#2F9E6B"></span><span class="sw" data-c="#D64545" style="background:#D64545"></span><span class="sw" data-c="#3E8ED0" style="background:#3E8ED0"></span><span class="sw" data-c="#F4B400" style="background:#F4B400"></span><span class="sw" data-c="#8E44AD" style="background:#8E44AD"></span><span class="sw" data-c="#212121" style="background:#212121"></span><span class="sw" data-c="#ECEFF1" style="background:#ECEFF1"></span><span class="sw" data-c="#E07B39" style="background:#E07B39"></span></div></div>
     <div class="field"><label for="pDistrict">Где живёте</label><select id="pDistrict"><option value="">В центре, у Баумана</option></select></div>
-    <div class="row"><div class="field" style="flex:1"><label for="pRole">Роль</label><select id="pRole"><option value="resident">Житель</option><option value="tourist">Турист</option><option value="courier">Курьер</option><option value="student">Студент КФУ</option></select></div>
-      <div class="field"><label for="pCar">Своя машина</label><div class="row" style="gap:8px"><input type="checkbox" id="pCar" checked><input type="color" id="pCarColor" value="#C62828" title="Цвет машины"></div><p style="margin:6px 0 0;font-size:13px;opacity:.75">Если машина есть — следом укажите дом на карте. Она будет стоять у подъезда. Едет сама: вы только выбираете точку, и только когда стоите рядом.</p></div></div>
-    <div class="row"><button class="btn primary" id="startBtn">Выйти в город</button></div>
+    <details id="profileExtras">
+      <summary>Фото, одежда и другие настройки</summary>
+      <div class="profile-extra-fields">
+        <p>Фото и описание видят другие игроки и жители города.</p>
+        <div class="avatarPick"><div class="pv" id="avPreview">?</div><label class="btn" for="avFile">Загрузить фото</label><input type="file" id="avFile" accept="image/*"></div>
+        <div class="field"><label for="pDesc">О себе</label><textarea id="pDesc" maxlength="160" placeholder="Кто вы, чем занимаетесь, какой характер — жители будут это знать"></textarea></div>
+        <div class="field"><label>Одежда</label><div id="clothes"><span class="sw on" data-c="#2F9E6B" style="background:#2F9E6B"></span><span class="sw" data-c="#D64545" style="background:#D64545"></span><span class="sw" data-c="#3E8ED0" style="background:#3E8ED0"></span><span class="sw" data-c="#F4B400" style="background:#F4B400"></span><span class="sw" data-c="#8E44AD" style="background:#8E44AD"></span><span class="sw" data-c="#212121" style="background:#212121"></span><span class="sw" data-c="#ECEFF1" style="background:#ECEFF1"></span><span class="sw" data-c="#E07B39" style="background:#E07B39"></span></div></div>
+        <div class="row"><div class="field" style="flex:1"><label for="pRole">Роль</label><select id="pRole"><option value="resident">Житель</option><option value="tourist">Турист</option><option value="courier">Курьер</option><option value="student">Студент КФУ</option></select></div>
+          <div class="field"><label for="pCar">Своя машина</label><div class="row" style="gap:8px"><input type="checkbox" id="pCar" checked><input type="color" id="pCarColor" value="#C62828" title="Цвет машины"></div><p style="margin:6px 0 0;font-size:13px;opacity:.75">Если машина есть — следом укажите дом на карте. Она будет стоять у подъезда. Едет сама: вы только выбираете точку, и только когда стоите рядом.</p></div></div>
+      </div>
+    </details>
+    <p id="pTgRow" hidden>Уже играете в Телеге? <button class="btn" id="pTgBtn">Войти через Телеграм</button> — откроется ваша игра.</p>
     <p class="legal">Играя, вы соглашаетесь с <a href="terms.html" target="_blank" rel="noopener">соглашением</a>, <a href="privacy.html" target="_blank" rel="noopener">политикой</a> и <a href="prices.html" target="_blank" rel="noopener">ценами</a>. 16+</p>
+    <div class="row"><button class="btn primary" id="startBtn">Выйти в город</button></div>
   </div>
 </div>
 

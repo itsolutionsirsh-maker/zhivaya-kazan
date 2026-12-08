@@ -159,14 +159,15 @@
   function close(){if(!modal||modal.hidden)return;modal.hidden=true;player.busy=previousBusy;}
   if(standalone){open();return;}
   get('eveningMatchClose').onclick=close;
-  window.eveningMatch={open};
+  const venueToday=()=>venueFor(dayAt(Date.now()));
+  window.eveningMatch={open,venueToday};
   const meet=new URLSearchParams(location.search).get('meet');
-  if(meet==='1'||venues.includes(meet)){
+  if(meet==='1'||meet==='today'||venues.includes(meet)){
     let pending=true;
     defWatch(()=>{
       if(!pending||!world||player.busy||scene!=='city'||SIT.card||document.querySelector('.modal:not([hidden])'))return;
       pending=false;const url=new URL(location.href);url.searchParams.delete('meet');history.replaceState(null,'',url);
-      openPlaces(meet);
+      openPlaces(meet==='today'?venueToday():meet);
     });
   }
 })();
