@@ -15,7 +15,7 @@
   const code=tgInvite||q.get('table');
   let invited=/^[0-9a-f]{16}$/.test(code||'')?code:null,notifyInvite=!!invited;
   let previousBusy=false, tables=[], here=null, table=null, lastRoom=null, signature='', refreshAt=0, motionAt=0;
-  let seatedRoom=null,activeSeat=null,leaving=false,focus=null;
+  let seatedRoom=null,activeSeat=null,leaving=false,focus=null,listed=false;
   const music=()=>button(window.clubBeat.playing()?'🔇 Выключить музыку':'🎵 Включить музыку',async e=>{
     e.target.disabled=true;
     try{await window.clubBeat.toggle();}catch{status.textContent='Не удалось включить звук. Попробуйте ещё раз.';}
@@ -167,14 +167,30 @@
     for(const m of messages)line('p',(m.from===myPid()?'Вы':modName(m.name))+' · '+messageText(m),log);
     log.scrollTop=log.scrollHeight;
   }
+  function showRendezvous(place,hours){
+    const card=document.createElement('section');card.className='social-card social-rendezvous';body.append(card);
+    const info=document.createElement('div');card.append(info);
+    line('small','Место встречи сегодня',info);
+    line('h3',place.n,info);
+    line('p',hours,info);
+    line('p',acct?'Это место сегодня предложено всем. В зале можно открыть стол для знакомства.':'Это место сегодня предложено всем. Чтобы открыть стол в зале, понадобится вход в аккаунт.',info);
+    info.append(button('Посмотреть место',()=>{
+      close();
+      if(!window.cityNearbyPlaces.showRestaurant(place.n))get('nearbyPlacesBtn').click();
+    },true));
+  }
   function render(force=false){
     const currentRoom=room(),inside=hereSupported();
     form.hidden=!table;
-    const key=JSON.stringify([currentRoom,online(),!!acct,table,here,tables,invited,focus?.room]);
+    const name=listed&&!focus&&!inside&&!table&&!tables.length&&scene==='city'&&window.eveningMatch?.venueToday();
+    const place=name&&RESTS.find(r=>r.n===name)?.pin;
+    const hours=place?(poiOpen(place)?'Сейчас открыто':opensText(place)):'';
+    const key=JSON.stringify([currentRoom,online(),!!acct,table,here,tables,invited,focus?.room,listed,name,hours]);
     if(!force&&signature===key)return;
     signature=key;body.replaceChildren();
     if(!online()){line('p','Подключаемся к городу…',body);return;}
     if(table){drawTable();return;}
+    if(!listed){line('p','Ищем открытые столы…',body);return;}
     const source=here&&!tables.some(t=>t.id===here.id)?[here,...tables]:tables;
     const sorted=source.filter(t=>!focus||t.room===focus.room)
       .sort((a,b)=>(b.id===invited)-(a.id===invited)||(b.room===currentRoom)-(a.room===currentRoom));
@@ -208,7 +224,8 @@
     if(!focus&&!sorted.length){
       line('p',invited?'Компания по этой ссылке уже разошлась. Можно открыть новый стол.':
         inside?'Пока нет открытых столов. Откройте свой и позовите знакомых или подождите гостей.':
-          'Пока нет открытых столов. Зайдите в кафе, бар или клуб и откройте встречу в зале.',body);
+          'Пока нет открытых столов.',body);
+      if(place)showRendezvous(place,hours);
       if(window.eveningMatch)body.append(button('Сравнить планы с другом',()=>{close();window.eveningMatch.open();}));
       if(!inside)body.append(button('Выбрать заведение',()=>{close();get('nearbyPlacesBtn').click();}));
     }
@@ -222,7 +239,7 @@
   }
   function open(place=null){
     focus=place?{place,room:placeRoom(place)}:null;
-    if(el.hidden){previousBusy=player.busy;player.busy=true;el.hidden=false;}
+    if(el.hidden){previousBusy=player.busy;player.busy=true;el.hidden=false;listed=false;}
     status.textContent='';get('socialCopy').hidden=true;request();render(true);
   }
   function close(){
@@ -235,7 +252,7 @@
     if(!leaving)state(null);
   }
   function receive(d){
-    if(d.k==='list'){tables=d.tables||[];here=d.here||null;}
+    if(d.k==='list'){listed=true;tables=d.tables||[];here=d.here||null;}
     else if(d.k==='table'){state(d.table);request();}
     else if(d.k==='error'){
       leaving=false;
@@ -246,7 +263,7 @@
     if(!el.hidden)render();
   }
   function disconnect(){
-    tables=[];here=null;state(null);
+    listed=false;tables=[];here=null;state(null);
     if(!el.hidden)render(true);
   }
   function tick(){
