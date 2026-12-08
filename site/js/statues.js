@@ -34,11 +34,12 @@
     try{mail.value=localStorage.getItem('zkMail')||'';}catch{}update();
   }
   async function preview(x,y){
-    const seq=++version;point={x:Math.round(x*2)/2,y:Math.round(y*2)/2};ready=false;request=null;update();
+    const seq=++version;point={x:Math.round(x*2)/2,y:Math.round(y*2)/2};ready=false;request=null;point.checking=true;update();
     note.textContent='Проверяем выбранное место…';
     try{
       const j=await acctCall('statues',{action:'preview',token:acct?.token,...point});
       if(seq!==version)return;
+      point.checking=false;point.blocked=!!j.err;
       if(j.err){note.textContent=msg[j.err]||'Место проверить не удалось. Выберите его ещё раз.';return;}
       if(!acct){note.textContent='Место подходит. Чтобы поставить статую, войдите в аккаунт через меню.';return;}
       if(!Net.pay){note.textContent='Место подходит. Приём платежей сейчас выключен.';return;}
@@ -87,7 +88,7 @@
     poly('#6a533b',[-4,-22,-4,-25,-1,-27,3,-26,4,-24,0,-25]);
     if(s.pose==='wave'){ctx.strokeStyle='#b59463';ctx.lineWidth=3;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(4,-15);ctx.lineTo(8,-18);ctx.lineTo(9,-23);ctx.stroke();ctx.fillStyle='#d5b17a';ctx.beginPath();ctx.ellipse(9,-24,1.8,2.4,.15,0,Math.PI*2);ctx.fill();}
     poly(s.color||'#26765f',[-5,-16,-3,-17,4,-10,3,-8]);ctx.fillStyle='#d6bb84';ctx.fillRect(-4,-4,7,2);
-    if(preview){ctx.strokeStyle='#64e4af';ctx.lineWidth=1.4;ctx.beginPath();ctx.ellipse(0,0,11,4,0,0,Math.PI*2);ctx.stroke();}
+    if(preview){ctx.strokeStyle=s.checking?'#e7d2a0':s.blocked?'#ff756a':'#64e4af';ctx.lineWidth=1.4;ctx.beginPath();ctx.ellipse(0,0,11,4,0,0,Math.PI*2);ctx.stroke();}
     ctx.restore();
   }
   function draw(toS,z){
