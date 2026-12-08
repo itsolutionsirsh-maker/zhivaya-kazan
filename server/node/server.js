@@ -197,7 +197,7 @@ function taxiPl(p){const r=rolePl(p);if(!r)return null;r.x=p.x;r.y=p.y;r.v=p.met
 setInterval(()=>barSend(roles.tick()),5000).unref();   // заказ без ответа минуту — отмена
 setInterval(()=>taxiSend(taxi.tick()),5000).unref();   // такси: шаг без ответа минуту, поездка дольше получаса — отмена
 // WebSocket знает аккаунт игрока: деньги между игроками — только с аккаунтом (created в базе — секунды)
-function bindAcc(p,tok){const a=accByToken(tok);p.acc=a?{k:a.k,created:(+a.created||0)*1000}:null;return !!p.acc;}
+function bindAcc(p,tok){const a=accByToken(tok);const before=!!p.acc?.portrait;p.acc=a?{k:a.k,portrait:wallet.ownsMapPortrait(a.k),created:(+a.created||0)*1000}:null;if(before!==!!p.acc?.portrait)p.metaV++;return !!p.acc;}
 const hashPin=(pin,salt)=>crypto.scryptSync(pin,salt,32).toString('hex');
 const sha=s=>crypto.createHash('sha256').update(s).digest('hex');
 // секреты сравниваем за равное время и только одинаковой длины в байтах (иначе timingSafeEqual бросает исключение)
@@ -223,6 +223,9 @@ function saveFor(token,state,profile,city,base,wal){const a=accByToken(token);if
   const s=JSON.stringify(state||null),p=JSON.stringify(profile||null),c=JSON.stringify(city||null);if(s.length>150000||p.length>12000||c.length>60000)return {err:'too_big'};
   if(!allow('save:'+a.k,30,60))return {err:'rate_limited'};let w=null;
   try{w=wallet.commit(a.k,{prior:a.state,incoming:state,wal:wal&&typeof wal==='object'?wal:null},()=>store.save(a.k,state||a.state,profile||a.profile,city||a.city));}catch(e){log('сохранение не записалось:',e.message);return {err:'busy'};}
+  if(w.portraitBought)for(const peer of players.values()){
+    if(peer.acc&&peer.acc.k===a.k){peer.acc.portrait=true;peer.metaV++;}
+  }
   if(w.init&&w.init.req>w.init.amt)log('кошелёк: перенос урезан',w.init.req,'→',w.init.amt,'у',a.k);
   {const cut=w.res.reduce((s,x)=>s+(x.cut||0),0)+(w.init?w.init.firstReq-w.init.first:0);if(cut>0)log('кошелёк: сверх потолка не засчитано',cut,'у',a.k);}
   const b=store.get(a.k);refTick(a.k);return {ok:1,updated:b?b.updated:now(),wallet:w,ref:b?refCodeOf(b):undefined,bonus:takeRefNotes(a.k)};}
@@ -369,7 +372,7 @@ function venueMove(p,d){const v=VenueRoom.read(d),id=v?v.room:null,was=p.room;
 function venueNear(p){const near=[];if(!p||p.room)return near;
   for(const [id,members] of venueMembers){const m=/^v1:[a-z]+:(-?\d+):(-?\d+):/.exec(id);if(!m)continue;const x=+m[1]/10,y=+m[2]/10,d=Math.hypot(x-p.x,y-p.y);if(d>90)continue;near.push([d,id,members.size]);}
   near.sort((a,b)=>a[0]-b[0]);return near.slice(0,8).map(x=>[x[1],x[2]]);}
-function visibleMeta(p){return Object.assign({},p.meta,{sy:p.meta.sy&&now()-(p.sayAt||0)<6?p.meta.sy:null,rl:roles.onShift(rolePl(p))?'barista':null});}
+function visibleMeta(p){return Object.assign({},p.meta,{mp:p.meta.mp===true&&(p.ws?!!p.acc?.portrait:!!p.httpPortrait),sy:p.meta.sy&&now()-(p.sayAt||0)<6?p.meta.sy:null,rl:roles.onShift(rolePl(p))?'barista':null});}
 function venueStamp(p){return p.room?[p.room,p.ix,p.iy,p.ihx,p.ihy,socialTables.seated(p.id)].join('|'):'';}
 function positionPacket(p){const packet=[p.sid,Math.round(p.x*10),Math.round(p.y*10),Math.round(p.hx*100),Math.round(p.hy*100),p.b,p.room||null,Math.round((p.ix||0)*100),Math.round((p.iy||0)*100),Math.round((p.ihx||0)*100),Math.round((p.ihy||0)*100)];if(socialTables.seated(p.id))packet.push(1);return packet;}
 // две сетки: крупная (50 м) — быстро понять, сколько людей вокруг; мелкая (10 м) — найти ближайших в толпе и посчитать её по клеткам
@@ -395,7 +398,7 @@ function nearest(p,R,K,out){out.length=0;
 // толпа: сколько людей в каждой клетке 10 м в радиусе R (клиент сам вычтет тех, кого видит)
 function crowdCells(p,R){const res=[];const c0=Math.floor((p.x-R)/CELL),c1=Math.floor((p.x+R)/CELL),r0=Math.floor((p.y-R)/CELL),r1=Math.floor((p.y+R)/CELL);
   for(let cx=c0;cx<=c1;cx++)for(let cy=r0;cy<=r1;cy++){const c=coarse.get(gkey(cx,cy));if(!c)continue;for(const [fk,n] of c.fine){res.push([Math.floor(fk/20000)-5000,fk%20000-5000,n]);if(res.length>=800)return res;}}return res;}
-const META_KEYS=['n','r','c','v','vc','sy','g','a','w'];
+const META_KEYS=['n','r','c','v','vc','sy','g','a','w','mp'];
 function setPresence(p,d){if(!d||typeof d!=='object')return;
   if(typeof d.x==='number'&&typeof d.y==='number'&&isFinite(d.x)&&isFinite(d.y)){p.x=Math.max(-45000,Math.min(45000,d.x));p.y=Math.max(-45000,Math.min(45000,d.y));p.positionAt=now();p.hx=+d.hx||0;p.hy=+d.hy||0;p.b=d.b?1:0;venueMove(p,d);if(p.room)gridDel(p);else gridMove(p);}
   const m={};let has=false;for(const k of META_KEYS)if(k in d){m[k]=d[k];has=true;}
@@ -488,7 +491,10 @@ function statsOut(days){const from=mskDay(-(days-1));const st=store.stats(from);
     llm:{on:!!npcProvider,model:npcModel,today:llmUse.d===day()?{n:llmUse.n,tin:llmUse.tin,tout:llmUse.tout}:{n:0,tin:0,tout:0},news:{text:NEWS.text,t:NEWS.t,src:NEWS.src,err:NEWS.err}}};}
 
 // ---------- совместимость с api.php (опрос раз в 0,8 с — для старых клиентов и малого онлайна) ----------
-function apiSync(body,ip){const priv=idstr(body.id);if(priv.length<8)return {err:'bad_id'};const id=pubOf(priv);const p=addPlayer(id,null);p.priv=priv;p.http=true;p.ip=ip;setPresence(p,body.p);visit(priv,body.src,ip);notePeak();
+function apiSync(body,ip){const priv=idstr(body.id);if(priv.length<8)return {err:'bad_id'};const id=pubOf(priv);const p=addPlayer(id,null);p.priv=priv;p.http=true;p.ip=ip;
+  if(!p.ws){const owner=body.p?.mp===true?accByToken(body.token):null;
+    const enabled=!!owner&&wallet.ownsMapPortrait(owner.k);if(!!p.httpPortrait!==enabled)p.metaV++;p.httpPortrait=enabled;}
+  setPresence(p,body.p);visit(priv,body.src,ip);notePeak();
   for(const m of (Array.isArray(body.out)?body.out:[]).slice(0,6))postMsg(p,m&&m.to,m&&m.t);
   const since=parseInt(body.since,10)||0;let mine=msgs.filter(m=>m.i>since&&(m.to===null||m.to===id||m.from===id)).map(m=>({i:m.i,from:m.from,n:m.n,to:m.to,t:m.t,ts:m.ts}));if(since===0)mine=mine.slice(-30);
   const nearby=[];nearest(p,VIEW_R,VIEW_K,nearby);const list=nearby.map(([,o])=>({id:o.id,p:Object.assign(visibleMeta(o),{x:o.x,y:o.y,hx:o.hx,hy:o.hy,b:o.b,room:o.room,ix:o.ix,iy:o.iy,ihx:o.ihx,ihy:o.ihy})}));
@@ -742,7 +748,7 @@ wss.on('connection',(ws,req)=>{const ip=ipOf(req);let me=null;ws.isAlive=true;ws
   ws.on('message',raw=>{let d;try{d=JSON.parse(raw);}catch(e){return;}if(!d||typeof d!=='object')return;
     if(d.t==='hello'){const priv=idstr(d.id);if(priv.length<8)return ws.close(1008,'bad_id');const id=pubOf(priv);
       if(me&&me.id!==id)return ws.close(1008,'one_player');   // одно соединение — один игрок (иначе плодились «призраки», которых никто не убирал)
-      me=addPlayer(id,ws);me.priv=priv;me.ip=ip;me.view.clear();if(typeof d.tok==='string')bindAcc(me,d.tok);setPresence(me,d.p);visit(priv,d.src,ip);notePeak();
+      me=addPlayer(id,ws);me.priv=priv;me.ip=ip;me.view.clear();bindAcc(me,d.tok);setPresence(me,d.p);visit(priv,d.src,ip);notePeak();
       {const sl=sev.snapshot();if(sl.length)wsSend(me,{t:'sev',list:sl});}
       wsSend(me,{t:'hist',msgs:msgs.filter(m=>m.to===id||m.from===id||(m.to===null&&(players.size<=1000||Math.hypot(me.x-m.x,me.y-m.y)<1500))).slice(-30).map(m=>({i:m.i,from:m.from,n:m.n,to:m.to,t:m.t})),seq,you:me.sid,pid:id});return;}
     if(!me)return;
