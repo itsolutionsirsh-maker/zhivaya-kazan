@@ -166,6 +166,7 @@ function render(){
     for(let i=0;i<arr.length;i++){const pr=arr[i];if(i>=12&&!pr.say)continue;const [sx,sy]=toS(pr.x,pr.y);if(sx<-60||sx>W+60||sy<-60||sy>H+60)continue;labelPlayer(sx,sy-Math.max(1.2*z,pr.mapPortrait&&pr.img?15:8),pr.name,false,pr.mapPortrait&&!pr.veh?null:pr.img,pr.look&&pr.look.frame);}}
   let playerNameBox=null;
   if(!player.bus&&!player.inside){const [sx,sy]=toS(player.x,player.y);playerNameBox=labelPlayer(sx,sy-Math.max((player.vehicle?2.2:1.2)*z,myMapPortrait()?15:9),player.name,true,myMapPortrait()&&!player.vehicle?null:player.avatarImg,myLook().frame);}
+  window.cityStatues?.draw(toS,z);
   drawRallyLabels(toS,z);
   drawCrowd(toS,z);drawSpeedCams(toS,z);drawCityBubbles(toS,z);
   drawCompanionMark(toS,z);drawSituations(toS,z);if(typeof drawPark==='function')drawPark(toS,z);if(typeof drawCityBits==='function')drawCityBits(toS,z);
@@ -705,6 +706,7 @@ function renderOverview(z,t,toS,vx0,vy0,vx1,vy1,night){if(!overview)buildOvervie
   {const [sx,sy]=toS(player.x,player.y);const photo=myMapPortrait();if(photo&&!player.vehicle&&!player.bus&&!player.inside)drawMapPortrait(sx,sy,10,photo,true);else{ctx.fillStyle='#2BB062';ctx.beginPath();ctx.arc(sx,sy,7,0,TAU);ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=2.5;ctx.stroke();}}
   if(ownCar&&player.hasCar){const cx=player.vehicle&&player.vehicle.kind==='own'?player.vehicle.x:ownCar.towed&&ownCar.lot?ownCar.lot.x:ownCar.x,cy=player.vehicle&&player.vehicle.kind==='own'?player.vehicle.y:ownCar.towed&&ownCar.lot?ownCar.lot.y:ownCar.y;const [ox,oy]=toS(cx,cy);ctx.fillStyle=ownCar.towed?'#2D4A9E':'#C62828';ctx.beginPath();ctx.arc(ox,oy,6,0,TAU);ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.stroke();ctx.font='700 11px "IBM Plex Sans",system-ui';ctx.fillStyle='#fff';ctx.textAlign='center';ctx.fillText(ownCar.towed?'штрафстоянка':String(ownCar.model||'ваша машина').slice(0,22),ox,oy-12);}
   if(typeof routeOverlay==='function')routeOverlay(toS);
+  window.cityStatues?.draw(toS,z);
   drawRallyLabels(toS,z);drawCompanionMark(toS,z);drawSituations(toS,z);
   ctx.font='700 11px "IBM Plex Sans",system-ui';ctx.textAlign='center';for(const ac of accidents){if(ac.medical)continue;const [sx,sy]=toS(ac.x,ac.y);ctx.fillStyle='rgba(220,58,68,.95)';rrect(ctx,sx-22,sy-26,44,18,5);ctx.fill();ctx.fillStyle='#fff';ctx.fillText('ДТП',sx,sy-17);}
   {const [sx,sy]=toS(player.x,player.y);labelPlayer(sx,sy-10,player.name,true,myMapPortrait()&&!player.vehicle?null:player.avatarImg,myLook().frame);}
