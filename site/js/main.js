@@ -347,6 +347,7 @@ canvas.addEventListener('pointercancel',e=>{ptrs.delete(e.pointerId);pinch=null;
 canvas.addEventListener('pointerup',e=>{ptrs.delete(e.pointerId);if(pinch){if(ptrs.size<2)pinch=null;pdown=null;return;}if(!pdown)return;if(dragging){dragging=false;pdown=null;canvas.style.cursor='';return;}const moved=Math.hypot(e.clientX-pdown.x,e.clientY-pdown.y);pdown=null;if(moved>8||player.busy||player.bus||player.state==='hurt')return;
   if(scene==='interior'){const it=interior,x=(e.clientX-it.ox)/it.iz,y=(e.clientY-it.oy)/it.iz,pr=sharedPeerAt(x,y,.8);if(pr){openChatPanel('dm',pr.key);return;}player.iwp=[x,y];return;}
   const wx=cam.x+(e.clientX-innerWidth/2)/cam.z,wy=cam.y+(e.clientY-innerHeight/2)/cam.z;
+  if(scene==='city'&&window.cityStatues?.tap(wx,wy))return;
   if(scene==='city')showLook(e.clientX,e.clientY,1600);
   if(pickingDest){pickDestAt(wx,wy);return;}
   if(typeof pickingHome!=='undefined'&&pickingHome){claimHomeAt(wx,wy);return;}

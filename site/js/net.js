@@ -84,6 +84,7 @@ function wsConnect(){const url=(location.protocol==='https:'?'wss://':'ws://')+l
   wsSock.onmessage=ev=>{let d;try{d=JSON.parse(ev.data);}catch(e){return;}
     if(d.t==='w')wsApply(d);
     else if(d.t==='city'){if(typeof rwApply==='function')rwApply(d);}
+    else if(d.t==='statues'){window.cityStatues?.sync(d);}
     else if(d.t==='sev'){if(typeof sevApply==='function')sevApply(d.list);}
     else if(d.t==='bar'){if(typeof barApply==='function')barApply(d);}
     else if(d.t==='taxi'){if(typeof tpApply==='function')tpApply(d);}

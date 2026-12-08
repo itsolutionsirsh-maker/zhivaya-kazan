@@ -3,6 +3,15 @@
 <script>window.zkBase=fetch('map/base.json',{cache:'no-cache'}).catch(function(){return null;});</script>
 <style>
 [hidden]{display:none!important}
+#statuePanel{position:fixed;z-index:110;right:max(12px,env(safe-area-inset-right));bottom:max(78px,env(safe-area-inset-bottom));width:min(310px,calc(100vw - 24px));max-height:55dvh;overflow:auto;box-sizing:border-box;padding:12px 14px;background:#242a27;color:#fff4db;border:1px solid #9a8058;border-radius:14px;box-shadow:0 6px 24px #0005}
+#statuePanel header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#statuePanel header strong{font-size:16px}
+#statuePanel p{margin:4px 0 9px;font-size:13px;line-height:1.4}
+#statuePanel label{display:flex;flex-direction:column;gap:3px;margin:6px 0;font-size:12px;color:#eddfca}
+#statuePanel input,#statuePanel select{font:inherit;font-size:16px;padding:5px;width:100%;box-sizing:border-box}
+#statueClose{min-width:40px;min-height:40px;font-size:20px}
+#statuePay{width:100%;margin-top:5px;min-height:42px}
+@media(max-width:600px){#statuePanel{bottom:max(8px,env(safe-area-inset-bottom));right:8px;width:calc(100vw - 16px);max-height:44dvh}}
 /* шрифты лежат у нас (site/fonts, лицензия OFL): раньше брались с Google — это внешний сервер, и пока он не ответит, страница и скрипты стояли */
 @font-face{font-family:'Unbounded';font-style:normal;font-weight:500;font-display:swap;src:url(fonts/unbounded-cyrillic-500-normal.woff2?v=5.1.0) format('woff2');unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
 @font-face{font-family:'Unbounded';font-style:normal;font-weight:500;font-display:swap;src:url(fonts/unbounded-latin-500-normal.woff2?v=5.1.0) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+2074,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
@@ -761,7 +770,7 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
     <div class="routes" id="routesLbl"></div>
     <p id="statsLbl"></p>
     <div class="row"><button class="btn" id="adminBtn" type="button">Аналитика</button><button class="btn" id="ferzBtn" type="button">Статус Ферзя</button></div>
-    <div class="row menu-options"><button class="btn" id="changeChar">Сменить персонажа</button><button class="btn" id="wearBtn">Мои вещи</button><button class="btn" id="courtyardBtn">🏡 Свой двор</button><button class="btn primary" id="inviteBtn">Позвать друга</button><button class="btn danger" id="resetBtn">Начать заново</button></div>
+    <div class="row menu-options"><button class="btn" id="changeChar">Сменить персонажа</button><button class="btn" id="wearBtn">Мои вещи</button><button type="button" class="btn" id="statueBtn">Моя статуя</button><button class="btn" id="courtyardBtn">🏡 Свой двор</button><button class="btn primary" id="inviteBtn">Позвать друга</button><button class="btn danger" id="resetBtn">Начать заново</button></div>
     <div class="row"><button class="btn" id="menuClose">Закрыть</button><button class="btn" id="howtoBtn">Как играть</button></div>
     <p class="legal"><a href="pay.html" target="_blank" rel="noopener">Оплата</a> · <a href="terms.html" target="_blank" rel="noopener">соглашение</a> · <a href="privacy.html" target="_blank" rel="noopener">конфиденциальность</a> · <a href="prices.html" target="_blank" rel="noopener">цены</a> · <a href="mailto:support@lifegorod.com">support@lifegorod.com</a></p>
   </div>
@@ -880,7 +889,7 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
 <script src="js/police-ride.js"></script>
 <script src="js/ambulance-ride.js"></script>
 <template id="zkLater"><script src="js/folk3.js"></script></template>
-<script src="js/faces.js?v=9"></script><script src="js/sky-slot.js"></script><script src="js/main.js?v=19"></script><script src="js/errands.js"></script><script src="js/errand-run.js"></script><script src="js/guests.js"></script><script src="js/territories.js"></script><script src="js/yard-story.js"></script><script src="js/objectives.js"></script><script src="js/first-neighbor.js"></script><script src="js/courtyard-data.js"></script><script src="js/courtyard.js"></script><script src="js/realworld.js?v=2"></script><script src="js/shared-events.js"></script><script src="js/shared-layer.js"></script><script src="js/barista.js"></script><script src="js/taxi-players.js"></script><script src="js/court-life.js"></script><script src="js/ui.js?v=2"></script><script src="js/park-life.js"></script><script src="js/city-bits.js"></script><script src="js/guests-play.js?v=3"></script><script src="js/taxi-talk.js?v=4"></script><script src="js/ride-frame.js"></script><script src="js/scene-look.js?v=2"></script><script src="js/street-look.js?v=3"></script><script src="js/hotels.js?v=6"></script><script src="js/counter.js?v=7"></script><script src="js/baths.js?v=2"></script><script src="js/bars.js?v=2"></script><script src="js/eats.js?v=2"></script><script src="js/bites.js?v=1"></script><script src="js/cafes.js?v=1"></script><script src="js/chains.js?v=1"></script><script src="js/dealers.js?v=1"></script>
+<script src="js/faces.js?v=9"></script><script src="js/sky-slot.js"></script><script src="js/main.js?v=19"></script><script src="js/statues.js"></script><script src="js/errands.js"></script><script src="js/errand-run.js"></script><script src="js/guests.js"></script><script src="js/territories.js"></script><script src="js/yard-story.js"></script><script src="js/objectives.js"></script><script src="js/first-neighbor.js"></script><script src="js/courtyard-data.js"></script><script src="js/courtyard.js"></script><script src="js/realworld.js?v=2"></script><script src="js/shared-events.js"></script><script src="js/shared-layer.js"></script><script src="js/barista.js"></script><script src="js/taxi-players.js"></script><script src="js/court-life.js"></script><script src="js/ui.js?v=2"></script><script src="js/park-life.js"></script><script src="js/city-bits.js"></script><script src="js/guests-play.js?v=3"></script><script src="js/taxi-talk.js?v=4"></script><script src="js/ride-frame.js"></script><script src="js/scene-look.js?v=2"></script><script src="js/street-look.js?v=3"></script><script src="js/hotels.js?v=6"></script><script src="js/counter.js?v=7"></script><script src="js/baths.js?v=2"></script><script src="js/bars.js?v=2"></script><script src="js/eats.js?v=2"></script><script src="js/bites.js?v=1"></script><script src="js/cafes.js?v=1"></script><script src="js/chains.js?v=1"></script><script src="js/dealers.js?v=1"></script>
 <script src="js/moto.js"></script>
 <script src="js/services.js?v=2"></script>
 <script src="js/clubs.js?v=5"></script>
