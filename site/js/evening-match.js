@@ -30,11 +30,14 @@
   const venues=['Дом чая','Татарская усадьба','Биляр','Чирэм','Умай'];
   const venueFor=day=>venues[day%venues.length];
   function decode(token){
-    const match=/^ev1_([1-9]\d{4})_([0-7])$/.exec(token||'');
-    return match?{day:Number(match[1]),mask:Number(match[2])}:null;
+    const match=/^ev1_([1-9]\d{4})_([0-7])(?:_([0-7]))?$/.exec(token||'');
+    if(!match)return null;
+    const result={day:Number(match[1]),mask:Number(match[2])};
+    if(match[3]!==undefined)result.original=Number(match[3]);
+    return result;
   }
   const maskOf=picks=>parseInt(picks,2);
-  const encode=(day,picks)=>'ev1_'+day+'_'+maskOf(picks);
+  const encode=(day,picks,original)=>'ev1_'+day+'_'+maskOf(picks)+(original===undefined?'':'_'+original);
   const labelDay=day=>new Date(day*86400000).toLocaleDateString('ru-RU',{day:'numeric',month:'long',timeZone:'UTC'});
   if(typeof module==='object'&&module.exports)module.exports={dayAt,questions,decode,encode,venueFor};
   if(typeof document==='undefined')return;
@@ -80,16 +83,16 @@
   }
   function shareUrl(){
     const link=new URL('evening.html',location.href);
-    link.hash=encode(day,picks);return link.href;
+    link.hash=incoming?.original!==undefined?location.hash:encode(day,picks,incoming?.mask);return link.href;
   }
-  async function share(status){
+  async function share(status,copyOnly=false){
     const url=shareUrl(), title='Совпадём в Казани?', text=incoming?'Вот мой выбор на вечер в Казани. Сравним?':'Я придумал вечер в Казани. Выбери свой и посмотрим, где мы совпали.';
     count('shareintent');
     try{
-      if(typeof TG==='object'&&TG.on&&TG.W?.openTelegramLink){
+      if(!copyOnly&&typeof TG==='object'&&TG.on&&TG.W?.openTelegramLink){
         TG.W.openTelegramLink('https://t.me/share/url?'+new URLSearchParams({url,text}));return;
       }
-      if(navigator.share){await navigator.share({title,text,url});return;}
+      if(!copyOnly&&navigator.share){await navigator.share({title,text,url});return;}
     }catch(e){if(e.name==='AbortError')return;}
     try{await navigator.clipboard.writeText(url);status.textContent='Ссылка скопирована. Отправьте её другу.';}
     catch{
@@ -127,26 +130,29 @@
     const score=other?[...picks].filter((v,i)=>v===other[i]).length:0;
     count('finish');if(other)count('compare');
     heading(other?'Совпали в '+score+' из 3':'Ваш план на вечер',focus);
+    const returned=incoming?.original!==undefined;
     const list=node('ul','',body);
     all.forEach((q,i)=>{
       const li=node('li','',list),mine=q[1+Number(picks[i])];
       if(!other)node('strong',mine,li);
       else if(other[i]===picks[i]){node('small','Оба выбрали',li);node('strong',mine,li);}
-      else{node('small','Вы',li);node('strong',mine,li);node('small','Друг',li);node('span',q[1+Number(other[i])],li);}
+      else{node('small',returned?'Автор приглашения':'Вы',li);node('strong',mine,li);node('small',returned?'Ответ друга':'Друг',li);node('span',q[1+Number(other[i])],li);}
     });
-    node('p',other?'Отправьте свой ответ обратно, чтобы друг тоже увидел сравнение.':'Друг может ответить по ссылке, даже когда вы вышли из игры.',body);
+    if(!returned)node('p',other?'Отправьте свой ответ обратно, чтобы друг тоже увидел сравнение.':'Друг может ответить по ссылке, даже когда вы вышли из игры.',body);
     const status=document.createElement('div');status.setAttribute('role','status');
-    button(other?'Отправить свой ответ':'Отправить другу',()=>share(status),true);
+    button(returned?'Поделиться сравнением':other?'Отправить свой ответ':'Отправить другу',()=>share(status),!returned);
+    button('Скопировать ссылку',()=>share(status,true));
     body.append(status);
     if(other){
       const place=venueFor(day);
-      button('Встретиться в «'+place+'»',()=>goOut(place));
+      button('Встретиться в «'+place+'»',()=>goOut(place),returned);
     }else button('К встречам в городе',()=>goOut());
   }
   function open(){
     if(modal&&!modal.hidden)return;
     day=incoming?.day??dayAt(Date.now());
     const saved=loadRounds()[day];picks=typeof saved==='string'&&/^[01]{0,3}$/.test(saved)?saved:'';
+    if(incoming?.original!==undefined)picks=incoming.original.toString(2).padStart(3,'0');
     if(modal){previousBusy=player.busy;player.busy=true;modal.hidden=false;}
     count(incoming?'invited':'start');render();
   }
