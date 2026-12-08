@@ -20,7 +20,8 @@ let httpOut=[],httpSince=0,httpFirst=true;
 function buildPresence(){const p={x:Math.round(player.x*10)/10,y:Math.round(player.y*10)/10,n:player.name.slice(0,24),r:player.role,hx:Math.round(player.hx*100)/100,hy:Math.round(player.hy*100)/100,b:(player.bus||player.inside)?1:0,c:myClothes(),w:wornIds(),v:player.vehicle?player.vehicle.kind:null,vc:player.vehicle?player.vehicle.color:null};
   sharedPresence(p);p.sy=saySent;p.g=player.rally?{s:player.rally.sq.i,k:player.rally.kind,t:player.rally.title}:null;
   if(Net.mode==='room')p.m=outbox.slice(-4);
-  if(player.thumb&&player.thumb.length<2600)p.a=player.thumb;
+  p.a=player.thumb&&player.thumb.length<2600?player.thumb:null;
+  p.mp=!!(p.a&&player.mapPortrait&&ownsMapPortrait());
   if(Net.mode==='room'){let s=JSON.stringify(p);while(s.length>3900&&p.m&&p.m.length){p.m.shift();s=JSON.stringify(p);}if(s.length>3900){delete p.a;}}
   return p;}
 function pushPresence(){if(Net.mode==='ws'){wsPush();return;}if(Net.mode!=='room'||!roomNs)return;roomNs.presence(buildPresence()).catch(()=>{});}
@@ -39,7 +40,7 @@ function readRoomMsgs(list){for(const p of list){const m=p.presence.m;if(!Array.
   lastSeen.set(p.peer,max);}}
 
 async function httpLoop(){for(;;){
-  try{const body={a:'sync',id:myCid,p:buildPresence(),out:httpOut.splice(0),since:httpSince,src:netSrc()};
+  try{const body={a:'sync',id:myCid,p:buildPresence(),out:httpOut.splice(0),since:httpSince,src:netSrc()};if(body.p.mp&&acct)body.token=acct.token;
     const r=await fetch('api.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store'});const j=await r.json();
     if(Array.isArray(j.players)){Net.peers=j.players.filter(pl=>pl&&pl.p&&typeof pl.p.x==='number').map(pl=>({peer:pl.id,presence:pl.p}));syncPeers(Net.peers);}
     if(j.pid)Net.pid=j.pid;if(Array.isArray(j.msgs)){for(const m of j.msgs){if(m.from===myPid()){if(httpFirst)chatDeliver('me',player.name,m.to?'dm':'city',m.t,true,m.to);continue;}if(m.to&&m.to!==myPid())continue;chatDeliver(m.from,m.n||'Игрок',m.to?'dm':'city',m.t,httpFirst);}}
@@ -64,7 +65,7 @@ let wsSock=null,wsFails=0,wsLastPush=0,wsLastMeta='';const wsPeers=new Map();
 let wsLastP=null;
 // координаты — только если сдвинулся или повернулся, а стоя на месте — раз в 3 секунды (раньше ~7 раз в секунду всегда: трафик и батарея)
 function wsPush(){const t=performance.now();if(!wsSock||wsSock.readyState!==1||t-wsLastPush<140)return;const p=buildPresence();
-  const m={n:p.n,r:p.r,c:p.c,w:p.w,v:p.v,vc:p.vc,sy:p.sy,g:p.g,a:p.a,hk:p.hk,ho:p.ho,hn:p.hn},ms=JSON.stringify(m);
+  const m={n:p.n,r:p.r,c:p.c,w:p.w,v:p.v,vc:p.vc,sy:p.sy,g:p.g,a:p.a,mp:p.mp,hk:p.hk,ho:p.ho,hn:p.hn},ms=JSON.stringify(m);
   const pos={x:p.x,y:p.y,hx:p.hx,hy:p.hy,b:p.b,room:p.room,ix:p.ix,iy:p.iy,ihx:p.ihx,ihy:p.ihy},ps=JSON.stringify(pos);
   if(ps===wsLastP&&ms===wsLastMeta&&t-wsLastPush<3000)return;wsLastPush=t;
   // Position first: the server must know the room before accepting its speech.
@@ -79,7 +80,7 @@ function wsApply(d){
   Net.peers=[...wsPeers.values()];syncPeers(Net.peers);setNetStatus(true);}
 function wsConnect(){const url=(location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws';let opened=false;
   try{wsSock=new WebSocket(url);}catch(e){wsFallback();return;}
-  wsSock.onopen=()=>{opened=true;wsFails=0;Net.mode='ws';wsPeers.clear();wsLastMeta='';wsLastP=null;wsLastPush=0;Net.peers=[];syncPeers([]);const p=buildPresence();wsSock.send(JSON.stringify({t:'hello',id:myCid,p,src:netSrc()}));wsLastMeta=JSON.stringify({n:p.n,r:p.r,c:p.c,v:p.v,vc:p.vc,sy:p.sy,g:p.g,a:p.a});setNetStatus(true);};
+  wsSock.onopen=()=>{opened=true;wsFails=0;Net.mode='ws';wsPeers.clear();wsLastMeta='';wsLastP=null;wsLastPush=0;Net.peers=[];syncPeers([]);const p=buildPresence();wsSock.send(JSON.stringify({t:'hello',id:myCid,p,tok:acct?.token,src:netSrc()}));wsLastMeta=JSON.stringify({n:p.n,r:p.r,c:p.c,v:p.v,vc:p.vc,sy:p.sy,g:p.g,a:p.a});setNetStatus(true);};
   wsSock.onmessage=ev=>{let d;try{d=JSON.parse(ev.data);}catch(e){return;}
     if(d.t==='w')wsApply(d);
     else if(d.t==='city'){if(typeof rwApply==='function')rwApply(d);}
@@ -181,9 +182,14 @@ function acctErrandPack(raw){
 // снимок для сервера; wallet — изменения денег операциями (wallet.js), проводятся только вместе с этим сохранением
 function acctSnapshot(){if(window.zkNoSave)return null;const wo=typeof walletOut==='function'?walletOut():undefined;try{saveState();}catch(e){}let state=null,profile=null,city=null;try{state=JSON.parse(localStorage.getItem('zk.state')||'null');const prog=JSON.parse(localStorage.getItem('zk.prog')||'null');if(state&&prog)state=Object.assign({},state,{prog});profile=JSON.parse(localStorage.getItem('zk.profile')||'null');city=JSON.parse(localStorage.getItem('zk.citylife')||'null');}catch(e){}if(state)delete state.wal;if(state){try{const rawP=localStorage.getItem('zk.photos');if(rawP!=null){const photos=acctPhotoList(rawP);if(photos&&photos.length)state.photos=photos;}}catch(e){}try{const rawE=localStorage.getItem('zk.errand');if(rawE!=null){const errand=acctErrandPack(rawE);if(errand)state.errand=errand;}}catch(e){}}if(profile&&profile.photo&&profile.photo.length>9000)profile=Object.assign({},profile,{photo:null});return {state,profile,city,wallet:wo?{who:wo.who,ops:wo.ops}:undefined,wsnap:wo?wo.snap:undefined};}
 // одно сохранение за раз: второе с той же base, пока первое в пути, сервер счёл бы чужим (конфликт)
-async function acctSave(){if(!acct||window.zkNoSave||Net.saving)return;if(!Net.syncReady){if(Net.acct&&!(typeof TG!=='undefined'&&TG.on))acctSyncOnBoot();return;}const snap=acctSnapshot();if(!snap||!snap.state)return;
-  Net.saving=true;const {wsnap,...body}=snap;
-  try{const j=await acctCall('save',Object.assign({token:acct.token,base:syncRev||undefined},body));if(j.ok){if(j.updated)setRev(j.updated);rememberRef(j);acctBonus(j);if(typeof walletAfter==='function')walletAfter(j.wallet,wsnap);return;}
+function ownsMapPortrait(){return !!(acct&&Net.portraitToken===acct.token&&Net.portraitOwned);}
+async function acctSave(buyPortrait){if(!acct||window.zkNoSave||Net.saving)return;if(!Net.syncReady){if(Net.acct&&!(typeof TG!=='undefined'&&TG.on))acctSyncOnBoot();return;}const snap=acctSnapshot();if(!snap||!snap.state)return;
+  Net.saving=true;const token=acct.token;const {wsnap,...body}=snap;
+  if(buyPortrait===true&&body.wallet)body.wallet.buyMapPortrait=true;
+  try{const j=await acctCall('save',Object.assign({token,base:syncRev||undefined},body));if(acct?.token!==token)return;if(j.ok){if(j.updated)setRev(j.updated);rememberRef(j);acctBonus(j);if(typeof walletAfter==='function')walletAfter(j.wallet,wsnap);
+      Net.portraitToken=typeof j.wallet?.portraitOwned==='boolean'?token:null;Net.portraitOwned=j.wallet?.portraitOwned===true;
+      if(typeof updatePortraitControls==='function')updatePortraitControls();
+      return j.wallet;}
     if(j.err==='conflict'){if(typeof walletDrop==='function')walletDrop();acctConflict();return;}   // на сервере новее: игра открыта на другом устройстве (или там «Начать заново»)
     if(j.err==='too_big'&&!Net.bigTold){Net.bigTold=true;setHint('Сохранение слишком большое — на сервер не уходит. Напишите нам');}
     if(j.err==='auth'){acct=null;try{localStorage.removeItem('zk.acct');}catch(e){}renderAcct();}}catch(e){}finally{Net.saving=false;}}
@@ -195,7 +201,7 @@ async function acctLogin(name,pin){const j=await acctCall('login',{name,pin,ref:
   if(j.created)clearPendingRef();if(!j.created&&j.state){stashBonus(j);acctApply(j);return;}
   acctBonus(j);
   setRev(j.updated||0);Net.syncReady=true;await acctSave();$('#acctMsg').textContent=j.created?'Аккаунт создан. Прогресс сохраняется на сервере':'Вошли. Прогресс сохраняется на сервере';renderAcct();}
-function renderAcct(){const hud=$('#acctHud');if(hud)hud.hidden=!!acct||!Net.acct;const box=$('#acctBox');if(!box)return;box.hidden=!Net.acct;if(!Net.acct)return;const inForm=$('#acctForm'),out=$('#acctOut');
+function renderAcct(){if(typeof updatePortraitControls==='function')updatePortraitControls();const hud=$('#acctHud');if(hud)hud.hidden=!!acct||!Net.acct;const box=$('#acctBox');if(!box)return;box.hidden=!Net.acct;if(!Net.acct)return;const inForm=$('#acctForm'),out=$('#acctOut');
   const tg=acct&&acct.tg;const p=inForm.querySelector('p');const go=$('#acctGo');const ob=$('#acctOutBtn');
   const inTg=typeof TG!=='undefined'&&TG.on;const tr=$('#acctTgRow');if(tr)tr.hidden=!Net.tg||inTg||!!acct;const pr=$('#pTgRow');if(pr)pr.hidden=!Net.tg||inTg||!!acct;
   if(tg){inForm.hidden=false;out.hidden=false;$('#acctWho').textContent=acct.name+' (Телеграм)';if(p)p.textContent='Уже играли на сайте под именем с PIN? Введите их — Телеграм будет открывать того игрока.';if(go)go.textContent='Привязать';if(ob)ob.hidden=inTg;return;}

@@ -132,8 +132,8 @@ function render(){
   if(z>1.5){for(const w of walkers){if(w.bus||w.inside||w.x<vx0-5||w.x>vx1+5||w.y<vy0-5||w.y>vy1+5)continue;if(w.state==='hurt')continue;if((w.ferzMan||(w.p&&w.p.ferz))&&typeof ferzAura==='function')ferzAura(w.x,w.y,6);drawPerson(w.x,w.y,w.hx,w.hy,w.p,w.phase,{waving:!!w.courtWaveUntil&&performance.now()<w.courtWaveUntil,seated:!!w.courtSeated,moving:w.state==='walk'||w.state==='cross'||!!w.mv||!!w.walking,scale:1.7,filming:w.filming,time:t});}
     for(const w of walkers){if(w.state==='hurt'&&w.x>vx0&&w.x<vx1&&w.y>vy0&&w.y<vy1)drawPerson(w.x,w.y,w.hx,w.hy,w.p,0,{lying:true,scale:1.5});}}
   // ---- игрок и другие игроки
-  for(const pr of peerRender.values()){if(pr.b)continue;const moved=Math.hypot(pr.x-(pr._lx??pr.x),pr.y-(pr._ly??pr.y))>0.02;pr._lx=pr.x;pr._ly=pr.y;if(moved)pr.phase=(pr.phase||0)+0.42;const persona=Object.assign({clothes:pr.c||'#4A90E2',skin:'#F1D3B5',hair:'#2B1B12',role:'player'},pr.look);persona.moving=moved;persona.phase=pr.phase||0;if(pr.veh)pr.veh.speed=moved?8:0;drawPlayerWorld(pr.x,pr.y,pr.hx,pr.hy,pr.veh,persona,t,false);}
-  if(!player.bus&&!player.inside){if(!player.vehicle&&typeof ferzOn==='function'&&ferzOn()&&typeof ferzAura==='function')ferzAura(player.x,player.y,2.15);drawPlayerWorld(player.x,player.y,player.hx,player.hy,player.vehicle?{kind:player.vehicle.kind,color:player.vehicle.color,crashed:player.vehicle.crashedLook,onRoad:player.vehicle.onRoad,speed:player.vehicle.speed||0,ferz:!!player.vehicle.ferz,spec:player.vehicle.spec,plate:player.vehicle.plate}:null,myLook(),t,true);}
+  for(const pr of peerRender.values()){if(pr.b)continue;const moved=Math.hypot(pr.x-(pr._lx??pr.x),pr.y-(pr._ly??pr.y))>0.02;pr._lx=pr.x;pr._ly=pr.y;if(moved)pr.phase=(pr.phase||0)+0.42;const persona=Object.assign({clothes:pr.c||'#4A90E2',skin:'#F1D3B5',hair:'#2B1B12',role:'player'},pr.look);persona.moving=moved;persona.phase=pr.phase||0;if(pr.veh)pr.veh.speed=moved?8:0;drawPlayerWorld(pr.x,pr.y,pr.hx,pr.hy,pr.veh,persona,t,false,pr.mapPortrait&&pr.img);}
+  if(!player.bus&&!player.inside){if(!player.vehicle&&typeof ferzOn==='function'&&ferzOn()&&typeof ferzAura==='function')ferzAura(player.x,player.y,2.15);drawPlayerWorld(player.x,player.y,player.hx,player.hy,player.vehicle?{kind:player.vehicle.kind,color:player.vehicle.color,crashed:player.vehicle.crashedLook,onRoad:player.vehicle.onRoad,speed:player.vehicle.speed||0,ferz:!!player.vehicle.ferz,spec:player.vehicle.spec,plate:player.vehicle.plate}:null,myLook(),t,true,myMapPortrait());}
   if(z>=3)drawJourneyHints(t*1000,vx0,vy0,vx1,vy1);
   // линия навигатора: оставшийся путь пешком или на машине
   {const wl=player.vehicle?(player.vehicle.auto&&player.vehicle.auto.wps):(!player.bus&&player.waypoints);if(wl&&wl.length){ctx.save();ctx.strokeStyle='rgba(43,176,98,.75)';ctx.lineWidth=Math.max(0.8,2.2/z);ctx.lineCap='round';ctx.lineJoin='round';ctx.setLineDash([Math.max(1.2,4/z),Math.max(1,3/z)]);ctx.beginPath();ctx.moveTo(player.x,player.y);for(let i=(player.vehicle?player.vehicle.auto.i||0:0);i<wl.length;i++)ctx.lineTo(wl[i][0],wl[i][1]);ctx.stroke();ctx.restore();}}
@@ -163,9 +163,9 @@ function render(){
   for(const b of buses){if(b.x<vx0||b.x>vx1||b.y<vy0||b.y>vy1)continue;const [sx,sy0]=toS(b.x,b.y);const sy=sy0-2.2*z-10;ctx.fillStyle=b.color;rrect(ctx,sx-14,sy-8,28,16,4);ctx.fill();ctx.fillStyle='#fff';ctx.fillText(b.route.ref,sx,sy+0.5);}
   {// в толпе подписываем только ближайших, иначе имена слипаются в кашу
     const arr=[...peerRender.values()];if(arr.length>12)arr.sort((a,b)=>Math.hypot(a.x-player.x,a.y-player.y)-Math.hypot(b.x-player.x,b.y-player.y));
-    for(let i=0;i<arr.length;i++){const pr=arr[i];if(i>=12&&!pr.say)continue;const [sx,sy]=toS(pr.x,pr.y);if(sx<-60||sx>W+60||sy<-60||sy>H+60)continue;labelPlayer(sx,sy-Math.max(1.2*z,8),pr.name,false,pr.img,pr.look&&pr.look.frame);}}
+    for(let i=0;i<arr.length;i++){const pr=arr[i];if(i>=12&&!pr.say)continue;const [sx,sy]=toS(pr.x,pr.y);if(sx<-60||sx>W+60||sy<-60||sy>H+60)continue;labelPlayer(sx,sy-Math.max(1.2*z,pr.mapPortrait&&pr.img?15:8),pr.name,false,pr.mapPortrait&&!pr.veh?null:pr.img,pr.look&&pr.look.frame);}}
   let playerNameBox=null;
-  if(!player.bus&&!player.inside){const [sx,sy]=toS(player.x,player.y);playerNameBox=labelPlayer(sx,sy-Math.max((player.vehicle?2.2:1.2)*z,9),player.name,true,player.avatarImg,myLook().frame);}
+  if(!player.bus&&!player.inside){const [sx,sy]=toS(player.x,player.y);playerNameBox=labelPlayer(sx,sy-Math.max((player.vehicle?2.2:1.2)*z,myMapPortrait()?15:9),player.name,true,myMapPortrait()&&!player.vehicle?null:player.avatarImg,myLook().frame);}
   drawRallyLabels(toS,z);
   drawCrowd(toS,z);drawSpeedCams(toS,z);drawCityBubbles(toS,z);
   drawCompanionMark(toS,z);drawSituations(toS,z);if(typeof drawPark==='function')drawPark(toS,z);if(typeof drawCityBits==='function')drawCityBits(toS,z);
@@ -583,7 +583,14 @@ function drawBicycle(x,y,hx,hy){ctx.save();ctx.translate(x,y);ctx.rotate(Math.at
   if(LOD>=1){ctx.strokeStyle='#367952';ctx.lineWidth=.22;ctx.beginPath();ctx.moveTo(-.75,0);ctx.lineTo(.65,0);ctx.moveTo(.65,-.5);ctx.lineTo(.65,.5);ctx.stroke();ctx.fillStyle='#27342C';ctx.fillRect(-.45,-.28,.38,.56);}
   if(LOD>=2){ctx.strokeStyle='#A2AAA0';ctx.lineWidth=.07;ctx.strokeRect(-1.05,-.12,.57,.24);ctx.strokeRect(.48,-.12,.57,.24);ctx.fillStyle='#EED788';ctx.fillRect(.83,-.1,.12,.2);}
   ctx.restore();}
-function drawPlayerWorld(x,y,hx,hy,veh,persona,t,me){
+function myMapPortrait(){return player.mapPortrait&&ownsMapPortrait()&&player.avatarImg;}
+function drawMapPortrait(x,y,r,img,me){
+  ctx.save();ctx.beginPath();ctx.arc(x,y,r,0,TAU);ctx.clip();
+  ctx.drawImage(img,x-r,y-r,2*r,2*r);ctx.restore();
+  ctx.beginPath();ctx.arc(x,y,r,0,TAU);ctx.strokeStyle=me?'#186846':'#203745';ctx.lineWidth=r*.22;ctx.stroke();
+  ctx.strokeStyle='#fff';ctx.lineWidth=r*.09;ctx.stroke();
+}
+function drawPlayerWorld(x,y,hx,hy,veh,persona,t,me,photo){
   if(veh){if(veh.kind==='scooter'){drawScooter(x,y,hx,hy);drawPerson(x-hx*0.1,y-hy*0.1,hx,hy,persona,0,{moving:false,ring:me,scale:1.3});}
     else if(veh.kind==='bike'){drawBicycle(x,y,hx,hy);drawPerson(x-hx*.15,y-hy*.15,hx,hy,persona,0,{moving:false,ring:me,scale:1.15});}
     else{if(veh.ferz&&typeof ferzAura==='function')ferzAura(x,y,4.6);drawCarSprite(x,y,hx,hy,veh.kind==='own'?(veh.spec&&veh.spec.len||4.6):4.5,veh.kind==='own'?(veh.spec&&veh.spec.wid||1.9):1.9,veh.ferz?'#141414':(veh.kind==='taxi'?'#F4C542':(veh.color||'#C62828')),veh.kind==='own'?'own':veh.kind==='taxi'?'taxi':'share',t,{crashed:veh.crashed,roll:veh.crashed?0:(veh.speed||0)});}
@@ -591,6 +598,7 @@ function drawPlayerWorld(x,y,hx,hy,veh,persona,t,me){
     if(me){ctx.strokeStyle='rgba(43,176,98,.9)';ctx.lineWidth=0.25;ctx.beginPath();ctx.arc(x,y,veh.kind==='scooter'||veh.kind==='bike'?1.3:3.1,0,TAU);ctx.stroke();}return;}
   if(player.state==='hurt'&&me){drawPerson(x,y,hx,hy,persona,0,{lying:true,scale:1.5});return;}
   if(me&&window.cityBenchSit){drawPerson(x,y,hx,hy,persona,0,{moving:false,seated:true,bench:true,ring:me,scale:1.8});return;}
+  if(photo){drawMapPortrait(x,y,13/cam.z,photo,me);return;}
   const phase=me?player.phase:(persona&&Number.isFinite(persona.phase)?persona.phase:0);
   const moving=me?!!player.stepping:!!(persona&&persona.moving);
   drawPerson(x,y,hx,hy,persona,phase,{moving,ring:me,scale:1.8,time:cityAnimT});}
@@ -692,12 +700,12 @@ function renderOverview(z,t,toS,vx0,vy0,vx1,vy1,night){if(!overview)buildOvervie
   for(const c of cars)dot(c.x,c.y,1.8,c.kind==='police'?'#2D4A9E':c.kind==='amb'?'#D8323C':c.color);
   ctx.font='700 9px "JetBrains Mono",monospace';ctx.textAlign='center';ctx.textBaseline='middle';
   for(const b of buses){const [sx,sy]=toS(b.x,b.y);if(sx<-10||sx>W+10||sy<-10||sy>H+10)continue;ctx.fillStyle=b.color;rrect(ctx,sx-9,sy-6,18,12,3);ctx.fill();ctx.fillStyle='#fff';ctx.fillText(b.route.ref,sx,sy+0.5);}
-  for(const pr of peerRender.values()){const [sx,sy]=toS(pr.x,pr.y);ctx.fillStyle='#4A90E2';ctx.beginPath();ctx.arc(sx,sy,6,0,TAU);ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.stroke();}
+  for(const pr of peerRender.values()){const [sx,sy]=toS(pr.x,pr.y);if(pr.mapPortrait&&pr.img&&!pr.veh&&!pr.b){drawMapPortrait(sx,sy,8,pr.img,false);continue;}ctx.fillStyle='#4A90E2';ctx.beginPath();ctx.arc(sx,sy,6,0,TAU);ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.stroke();}
   if(companion&&!companion.w.inside)dot(companion.w.x,companion.w.y,4,'#2BB062');
-  {const [sx,sy]=toS(player.x,player.y);ctx.fillStyle='#2BB062';ctx.beginPath();ctx.arc(sx,sy,7,0,TAU);ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=2.5;ctx.stroke();}
+  {const [sx,sy]=toS(player.x,player.y);const photo=myMapPortrait();if(photo&&!player.vehicle&&!player.bus&&!player.inside)drawMapPortrait(sx,sy,10,photo,true);else{ctx.fillStyle='#2BB062';ctx.beginPath();ctx.arc(sx,sy,7,0,TAU);ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=2.5;ctx.stroke();}}
   if(ownCar&&player.hasCar){const cx=player.vehicle&&player.vehicle.kind==='own'?player.vehicle.x:ownCar.towed&&ownCar.lot?ownCar.lot.x:ownCar.x,cy=player.vehicle&&player.vehicle.kind==='own'?player.vehicle.y:ownCar.towed&&ownCar.lot?ownCar.lot.y:ownCar.y;const [ox,oy]=toS(cx,cy);ctx.fillStyle=ownCar.towed?'#2D4A9E':'#C62828';ctx.beginPath();ctx.arc(ox,oy,6,0,TAU);ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.stroke();ctx.font='700 11px "IBM Plex Sans",system-ui';ctx.fillStyle='#fff';ctx.textAlign='center';ctx.fillText(ownCar.towed?'штрафстоянка':String(ownCar.model||'ваша машина').slice(0,22),ox,oy-12);}
   if(typeof routeOverlay==='function')routeOverlay(toS);
   drawRallyLabels(toS,z);drawCompanionMark(toS,z);drawSituations(toS,z);
   ctx.font='700 11px "IBM Plex Sans",system-ui';ctx.textAlign='center';for(const ac of accidents){if(ac.medical)continue;const [sx,sy]=toS(ac.x,ac.y);ctx.fillStyle='rgba(220,58,68,.95)';rrect(ctx,sx-22,sy-26,44,18,5);ctx.fill();ctx.fillStyle='#fff';ctx.fillText('ДТП',sx,sy-17);}
-  {const [sx,sy]=toS(player.x,player.y);labelPlayer(sx,sy-10,player.name,true,player.avatarImg,myLook().frame);}
+  {const [sx,sy]=toS(player.x,player.y);labelPlayer(sx,sy-10,player.name,true,myMapPortrait()&&!player.vehicle?null:player.avatarImg,myLook().frame);}
   renderMini();}
