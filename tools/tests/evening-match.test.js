@@ -18,3 +18,10 @@ test('all eight answer combinations survive a link round trip',()=>{
 test('malformed invites cannot select a round or reveal an answer',()=>{
   for(const s of ['','ev1_00001_2','ev1_20795_8','ev2_20795_1','ev1_20795_1/abc',null])assert.equal(decode(s),null);
 });
+test('a reply contains both answers, including a zero original, for a different device',()=>{
+  for(let original=0;original<8;original++)for(let answer=0;answer<8;answer++){
+    const reply=encode(20795,answer.toString(2).padStart(3,'0'),original);
+    assert.deepEqual(decode(reply),{day:20795,mask:answer,original});
+  }
+  assert.equal(decode('ev1_20795_3_8'),null);
+});

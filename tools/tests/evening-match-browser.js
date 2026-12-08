@@ -62,6 +62,7 @@ async function run(){
     assert.equal(await guest.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     await shot(guest,'friend-comparison');
     const reply=await shareLink(guest,'Отправить свой ответ');
+    assert.match(reply,/_7_5$/);
     await host.goto(reply);
     assert.match(await body(host).innerText(),/Совпали в 2 из 3/);
     const meeting=await body(host).getByRole('button',{name:/Встретиться в/}).innerText();
