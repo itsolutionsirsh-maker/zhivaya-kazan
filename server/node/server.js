@@ -12,6 +12,7 @@ const http=require('http'),fs=require('fs'),path=require('path'),crypto=require(
 const {WebSocketServer}=require('ws');
 const VenueRoom=require('../../site/js/venue-room.js');
 const SocialTables=require('./social-tables.js');
+const Contacts=require('./contacts.js');
 const WalletLib=require('./wallet.js');
 const TerritoryLib=require('./territories.js');
 const CourtyardLib=require('./courtyard.js');
@@ -378,7 +379,26 @@ function deleteAccount(k){const a=store.get(k);if(!a)return {err:'no_account'};b
 const players=new Map();let nextSid=1;const bySid=new Map();
 // Separate membership prevents street crowds from evicting room guests from the nearby limit.
 const venueMembers=new Map();
+const contacts=Contacts.create({
+  file:path.join(DATA,'contacts.json'),lookup:id=>players.get(id),
+  recent(p,id){const m=msgs.findLast(m=>m.from===id&&(m.to===p.id||m.to===null));return m?{id,acc:{k:m.author.account},meta:{n:m.n}}:null;},
+  canAsk:p=>!modBlocked(p)&&!modMuted(p),
+  notify(p,data){if(p.ws)wsSend(p,data);else{p.contactEvents??=[];p.contactEvents.push(data);if(p.contactEvents.length>48)p.contactEvents.shift();}}
+});
+function contactSignIn(p){try{contacts.signIn(p);}catch(e){log('контакты:',e.message);}}
+function contactIdentity(id){const p=players.get(id);return p?Contacts.identity(p):{id};}
+function hiddenPeers(a,b){return contacts.hasBlocks()&&contacts.blocked(contactIdentity(a),contactIdentity(b));}
+function contactRequest(p,d){
+  if(!d||typeof d!=='object')return;
+  const rateKey='contact:'+p.id+':'+(d.k==='ask'?'ask':'manage');
+  if(!allow(rateKey,d.k==='ask'?8:36,30)){contactsNotice(p,'rate');return;}
+  try{contacts.request(p,d);if(d.k==='block'||d.k==='unblock'||(d.k==='answer'&&d.choice==='block'))socialTables.refresh(p.id);}
+  catch(e){log('контакты:',e.message);contactsNotice(p,'busy');}
+}
+function contactsNotice(p,code){const msg={t:'contact',k:'status',code};if(p.ws)wsSend(p,msg);else (p.contactEvents??=[]).push(msg);}
 const socialTables=SocialTables.create({
+  hidden:hiddenPeers,
+  denied:(a,b)=>contacts.denied(contactIdentity(a),contactIdentity(b)),
   send(id,data){const p=players.get(id);if(p)wsSend(p,data);},
   clean(value,limit){return Mod.clean(clean(value,limit));},
   canTalk(id){const p=players.get(id);return !!p&&!modBlocked(p)&&!modMuted(p);}
@@ -409,11 +429,11 @@ function around(x,y,R,cb){const c0=Math.floor((x-R)/CELL),c1=Math.floor((x+R)/CE
 // ближайшие соседи: в редком месте — все в радиусе; в толпе — по кольцам мелкой сетки, пока не наберётся K
 function nearest(p,R,K,out){out.length=0;
   if(p.room){const members=venueMembers.get(p.room);if(!members)return 0;
-    for(const o of members)if(o!==p)out.push([Math.hypot(o.ix-p.ix,o.iy-p.iy),o]);
+    for(const o of members)if(o!==p&&!hiddenPeers(p.id,o.id))out.push([Math.hypot(o.ix-p.ix,o.iy-p.iy),o]);
     const total=out.length;if(total>K){out.sort((a,b)=>a[0]-b[0]);out.length=K;}return total;}
   const c0=Math.floor((p.x-R)/CELL),c1=Math.floor((p.x+R)/CELL),r0=Math.floor((p.y-R)/CELL),r1=Math.floor((p.y+R)/CELL);let total=0;
   for(let cx=c0;cx<=c1;cx++)for(let cy=r0;cy<=r1;cy++){const c=coarse.get(gkey(cx,cy));if(c)total+=c.set.size;}
-  const add=o=>{if(o===p)return;const d=Math.hypot(o.x-p.x,o.y-p.y);if(d<=R)out.push([d,o]);};
+  const add=o=>{if(o===p||hiddenPeers(p.id,o.id))return;const d=Math.hypot(o.x-p.x,o.y-p.y);if(d<=R)out.push([d,o]);};
   if(total<=K*2){around(p.x,p.y,R,add);}
   else{const fx=Math.floor(p.x/CF),fy=Math.floor(p.y/CF),maxR=Math.ceil(R/CF);
     for(let r=0;r<=maxR;r++){for(let dx=-r;dx<=r;dx++){const st=(Math.abs(dx)===r)?1:2*r;for(let dy=-r;dy<=r;dy+=st){const f=fine.get(gkey(fx+dx,fy+dy));if(f)for(const o of f)add(o);}}if(out.length>=K)break;}}
@@ -434,18 +454,20 @@ function setPresence(p,d){if(!d||typeof d!=='object')return;
   p.t=now();}
 function addPlayer(id,ws){let p=players.get(id);if(p){if(p.ws&&ws&&p.ws!==ws)try{p.ws.close(4000,'replaced');}catch(e){}p.ws=ws||p.ws;return p;}
   p={sid:nextSid++,id,x:0,y:0,hx:0,hy:1,b:0,room:null,ix:0,iy:0,ihx:0,ihy:0,meta:{n:'Игрок'},metaS:'',metaV:1,ws,t:now(),cell:null,view:new Map(),crowdT:0};players.set(id,p);bySid.set(p.sid,p);return p;}
-function delPlayer(p){socialTables.leave(p.id,false);players.delete(p.id);bySid.delete(p.sid);venueLeave(p);gridDel(p);barSend(roles.gone(p.id));taxiSend(taxi.gone(p.id));}
+function delPlayer(p){contacts.disconnect(p);socialTables.leave(p.id,false);players.delete(p.id);bySid.delete(p.sid);venueLeave(p);gridDel(p);barSend(roles.gone(p.id));taxiSend(taxi.gone(p.id));}
 setInterval(()=>{const t=now();for(const p of players.values())if(!p.ws&&t-p.t>15)delPlayer(p);},5000).unref();
 
 // ---------- чат ----------
 const msgs=[];let seq=0;let cityRate=[];
-function addMsg(from,n,to,t,x,y){seq++;const m={i:seq,from,n,to:to||null,t,ts:Math.floor(now()),x,y};msgs.push(m);if(msgs.length>400)msgs.shift();return m;}
+function addMsg(from,n,to,t,x,y){seq++;const m={i:seq,from,author:contactIdentity(from),n,to:to||null,t,ts:Math.floor(now()),x,y};msgs.push(m);if(msgs.length>400)msgs.shift();return m;}
 function cityLimited(){const t=now();cityRate=cityRate.filter(x=>t-x<1);if(cityRate.length>=8)return true;cityRate.push(t);return false;}
 // при большом онлайне «Город» слышат в радиусе 1,5 км (район), иначе — все
+function readable(m,p){if(m.from===p.id)return true;const me=Contacts.identity(p);return m.to? !contacts.denied(m.author,me):!contacts.blocked(m.author,me);}
 function deliver(m){const big=players.size>1000;const out={t:'msg',m:{i:m.i,from:m.from,n:m.n,to:m.to,t:m.t,ts:m.ts}};const s=JSON.stringify(out);
   if(m.to){for(const id of [m.to,m.from]){const p=players.get(id);if(p&&p.ws&&p.ws.readyState===1)p.ws.send(s);}return;}
-  for(const p of players.values()){if(!p.ws||p.ws.readyState!==1)continue;if(big&&p.id!==m.from&&Math.hypot(p.x-m.x,p.y-m.y)>1500)continue;p.ws.send(s);}}
+  for(const p of players.values()){if(!p.ws||p.ws.readyState!==1||!readable(m,p))continue;if(big&&p.id!==m.from&&Math.hypot(p.x-m.x,p.y-m.y)>1500)continue;p.ws.send(s);}}
 function postMsg(p,toRaw,textRaw){if(!allow('msg:'+p.id,6,10))return 'rate';if(modBlocked(p))return 'banned';const text=Mod.clean(clean(textRaw,240));if(!text)return null;const to=toRaw?idstr(toRaw):null;
+  if(to&&contacts.denied(Contacts.identity(p),contactIdentity(to)))return 'contact';
   if(!to&&modMuted(p))return 'muted';if(text===p.lastMsg&&now()-(p.lastMsgT||0)<20)return 'dup';p.lastMsg=text;p.lastMsgT=now();
   if(!to&&players.size>300&&!allow('city:'+p.id,1,3))return 'rate';if(!to&&cityLimited())return 'busy';deliver(addMsg(p.id,(p.meta&&p.meta.n)||'Игрок',to,text,p.x,p.y));return null;}
 
@@ -515,13 +537,20 @@ function statsOut(days){const from=mskDay(-(days-1));const st=store.stats(from);
 
 // ---------- совместимость с api.php (опрос раз в 0,8 с — для старых клиентов и малого онлайна) ----------
 function apiSync(body,ip){const priv=idstr(body.id);if(priv.length<8)return {err:'bad_id'};const id=pubOf(priv);const p=addPlayer(id,null);p.priv=priv;p.http=true;p.ip=ip;
-  if(!p.ws){const owner=body.p?.mp===true?accByToken(body.token):null;
-    const enabled=!!owner&&wallet.ownsMapPortrait(owner.k);if(!!p.httpPortrait!==enabled)p.metaV++;p.httpPortrait=enabled;}
+  if(!p.ws){const owner=accByToken(body.token);
+    const changed=(p.acc?.k||null)!==(owner?.k||null);
+    if(changed){contacts.disconnect(p);p.contactEvents=[];}
+    p.acc=owner?{k:owner.k}:null;if(changed){contactSignIn(p);p.contactEvents.push({t:'contact',k:'reset'});}
+    const enabled=body.p?.mp===true&&!!owner&&wallet.ownsMapPortrait(owner.k);if(!!p.httpPortrait!==enabled)p.metaV++;p.httpPortrait=enabled;}
   setPresence(p,body.p);visit(priv,body.src,ip);notePeak();
-  for(const m of (Array.isArray(body.out)?body.out:[]).slice(0,6))postMsg(p,m&&m.to,m&&m.t);
-  const since=parseInt(body.since,10)||0;let mine=msgs.filter(m=>m.i>since&&(m.to===null||m.to===id||m.from===id)).map(m=>({i:m.i,from:m.from,n:m.n,to:m.to,t:m.t,ts:m.ts}));if(since===0)mine=mine.slice(-30);
+  if(!p.ws)for(const d of (Array.isArray(body.contacts)?body.contacts:[]).slice(0,8))contactRequest(p,d);
+  for(const m of (Array.isArray(body.out)?body.out:[]).slice(0,6)){
+    if(postMsg(p,m&&m.to,m&&m.t)==='contact')contactsNotice(p,'unavailable');
+  }
+  const since=parseInt(body.since,10)||0;let mine=msgs.filter(m=>m.i>since&&readable(m,p)&&(m.to===null||m.to===id||m.from===id)).map(m=>({i:m.i,from:m.from,n:m.n,to:m.to,t:m.t,ts:m.ts}));if(since===0)mine=mine.slice(-30);
   const nearby=[];nearest(p,VIEW_R,VIEW_K,nearby);const list=nearby.map(([,o])=>({id:o.id,p:Object.assign(visibleMeta(o),{x:o.x,y:o.y,hx:o.hx,hy:o.hy,b:o.b,room:o.room,ix:o.ix,iy:o.iy,ihx:o.ihx,ihy:o.ihy})}));
   const out={players:list,msgs:mine,seq,online:players.size,pid:id};
+  if(!p.ws&&p.contactEvents?.length)out.contacts=p.contactEvents.splice(0);
   if(!p.room)out.rooms=venueNear(p);
   if(p.fullRoom&&now()-(p.fullAt||0)<3)out.full={room:p.fullRoom,cap:VenueRoom.capacity(p.fullRoom)};
   return out;}
@@ -697,7 +726,7 @@ async function handleReq(req,res){
   if(u.pathname==='/api.php'||u.pathname==='/api'){
     let body={};if(req.method==='POST'){try{body=await readBody(req,600000);}catch(e){return send(res,413,{err:'too_big'});}}
     const a=u.searchParams.get('a')||body.a||'';
-    if(a==='ping')return send(res,200,{ok:1,llm:!!npcProvider,llmProvider:npcProvider,ws:true,acct:true,wallet:true,territories:true,yardStory:1,yardReunion:1,courtGame:1,roles:1,taxi:1,socialTables:1,tg:!!TG_TOKEN,pay:platega.on(),online:players.size,now:Date.now()});
+    if(a==='ping')return send(res,200,{ok:1,llm:!!npcProvider,llmProvider:npcProvider,ws:true,acct:true,wallet:true,territories:true,yardStory:1,yardReunion:1,courtGame:1,roles:1,taxi:1,socialTables:1,contacts:1,tg:!!TG_TOKEN,pay:platega.on(),online:players.size,now:Date.now()});
     if(a==='mapstatus')return send(res,200,mapStatus());
     if(a==='court')return send(res,req.method==='POST'?200:405,req.method==='POST'?apiCourt(body,ip):{err:'method'});
     if(a==='courtyard'){const [status,result]=courtyard.handle(req,body,ip);return send(res,status,result);}
@@ -772,11 +801,12 @@ wss.on('connection',(ws,req)=>{const ip=ipOf(req);let me=null;ws.isAlive=true;ws
   ws.on('message',raw=>{let d;try{d=JSON.parse(raw);}catch(e){return;}if(!d||typeof d!=='object')return;
     if(d.t==='hello'){const priv=idstr(d.id);if(priv.length<8)return ws.close(1008,'bad_id');const id=pubOf(priv);
       if(me&&me.id!==id)return ws.close(1008,'one_player');   // одно соединение — один игрок (иначе плодились «призраки», которых никто не убирал)
-      me=addPlayer(id,ws);me.priv=priv;me.ip=ip;me.view.clear();bindAcc(me,d.tok);setPresence(me,d.p);visit(priv,d.src,ip);notePeak();
+      me=addPlayer(id,ws);me.priv=priv;me.ip=ip;me.view.clear();bindAcc(me,d.tok);contactSignIn(me);setPresence(me,d.p);visit(priv,d.src,ip);notePeak();
       wsSend(me,{t:'statues',...statues.snapshot()});
       {const sl=sev.snapshot();if(sl.length)wsSend(me,{t:'sev',list:sl});}
-      wsSend(me,{t:'hist',msgs:msgs.filter(m=>m.to===id||m.from===id||(m.to===null&&(players.size<=1000||Math.hypot(me.x-m.x,me.y-m.y)<1500))).slice(-30).map(m=>({i:m.i,from:m.from,n:m.n,to:m.to,t:m.t})),seq,you:me.sid,pid:id});return;}
-    if(!me)return;
+      wsSend(me,{t:'hist',msgs:msgs.filter(m=>readable(m,me)&&(m.to===id||m.from===id||(m.to===null&&(players.size<=1000||Math.hypot(me.x-m.x,me.y-m.y)<1500)))).slice(-30).map(m=>({i:m.i,from:m.from,n:m.n,to:m.to,t:m.t})),seq,you:me.sid,pid:id});return;}
+    if(!me||me.ws!==ws)return;
+    if(d.t==='contact'){contactRequest(me,d);return;}
     if(d.t==='p'){setPresence(me,d);return;}           // координаты: {t:'p',x,y,hx,hy,b} — часто
     if(d.t==='m'){setPresence(me,d.m);return;}         // имя, одежда, фраза, аватар — только когда изменились
     if(d.t==='social'){
@@ -789,7 +819,7 @@ wss.on('connection',(ws,req)=>{const ip=ipOf(req);let me=null;ws.isAlive=true;ws
     // такси между игроками (server/node/taxi.js): предложить, куда, цена, сесть, высадить, выйти
     if(d.t==='taxi'){if(modBlocked(me)||!allow('taxi:'+me.id,30,10))return;const pl=taxiPl(me),id=typeof d.id==='string'?d.id.slice(0,64):'';
       const other=side=>{const r=taxi.peek(id);return r?taxiPl(players.get(r[side])):null;};
-      if(d.k==='offer'){const to=taxiPl(players.get(String(d.to||'')));taxiSend(taxi.offer(pl,to&&to.hid?null:to));}
+      if(d.k==='offer'){if(contacts.denied(Contacts.identity(me),contactIdentity(d.to)))return contactsNotice(me,'unavailable');const to=taxiPl(players.get(String(d.to||'')));taxiSend(taxi.offer(pl,to&&to.hid?null:to));}
       else if(d.k==='dest'){const q=d.to&&typeof d.to==='object'?d.to:null;let nm=q?clean(String(q.name||''),60):'';if(Mod.bad(nm))nm='';taxiSend(taxi.dest(pl,id,q?{x:+q.x,y:+q.y,name:nm}:null));}
       else if(d.k==='price')taxiSend(taxi.price(pl,id,Number.isInteger(d.price)?d.price:-1));
       else if(d.k==='board')taxiSend(taxi.board(pl,other('d'),id,!!d.yes));
@@ -799,11 +829,12 @@ wss.on('connection',(ws,req)=>{const ip=ipOf(req);let me=null;ws.isAlive=true;ws
     // своё ДТП: сервер проверяет, что игрок у места, и раздаёт всем (с одного адреса — не больше SEV_PER_IP, по умолчанию 6, за 10 минут)
     // вошёл в аккаунт или вышел — теперь сервер знает, чьи это деньги
     if(d.t==='auth'){if(!allow('auth:'+ip,20,60))return;const was=me.acc&&me.acc.k;const ok=typeof d.tok==='string'&&bindAcc(me,d.tok);if(!ok)me.acc=null;
+      if((was||null)!==(me.acc?.k||null)){contacts.disconnect(me);contactSignIn(me);wsSend(me,{t:'contact',k:'reset'});}
       if(was&&was!==(me.acc&&me.acc.k)){barSend(roles.gone(me.id));taxiSend(taxi.gone(me.id));socialTables.leave(me.id);me.metaV++;}wsSend(me,{t:'auth',ok});return;}
     // бариста: встать за стойку, заказ гостя, цена, оплата (server/node/roles.js)
     if(d.t==='bar'){if(modBlocked(me)||!allow('bar:'+me.id,30,10))return;const pl=rolePl(me),int=v=>Number.isInteger(v)?v:-1,id=typeof d.id==='string'?d.id.slice(0,64):'';
       if(d.k==='duty'){const was=roles.onShift(pl);barSend(roles.duty(pl,!!d.on));if(was!==roles.onShift(pl))me.metaV++;}
-      else if(d.k==='order')barSend(roles.order(pl,rolePl(players.get(String(d.to||''))),int(d.item)));
+      else if(d.k==='order'){if(contacts.denied(Contacts.identity(me),contactIdentity(d.to)))return contactsNotice(me,'unavailable');barSend(roles.order(pl,rolePl(players.get(String(d.to||''))),int(d.item)));}
       else if(d.k==='price')barSend(roles.price(pl,id,int(d.price)));
       else if(d.k==='pay'){const o=roles.peek(id);barSend(roles.pay(pl,o?rolePl(players.get(o.b)):null,id,!!d.yes));}
       return;}
@@ -827,6 +858,7 @@ setInterval(()=>{const t0=process.hrtime.bigint();tick++;
     if(any)wsSend(p,msg);}
   stats.tickMs=stats.tickMs*0.9+Number(process.hrtime.bigint()-t0)/1e6*0.1;if(players.size>(stats.peak||0))stats.peak=players.size;},200).unref();
 setInterval(socialTables.purge,15000).unref();
+setInterval(contacts.purge,15000).unref();
 setInterval(()=>{for(const ws of wss.clients){if(!ws.isAlive){ws.terminate();continue;}ws.isAlive=false;try{ws.ping();}catch(e){}}},30000).unref();
 setInterval(()=>{stats.bytesOut=0;stats.msgsOut=0;stats.since=now();},60000).unref();
 

@@ -16,7 +16,7 @@ function location(room,name){
   return VenueRoom.key(place.kind,place,name)===room?place:null;
 }
 
-function create({now=Date.now,code=()=>randomBytes(8).toString('hex'),send,clean,canTalk}){
+function create({now=Date.now,code=()=>randomBytes(8).toString('hex'),send,clean,canTalk,hidden=()=>false,denied=()=>false}){
   const tables=new Map(), byRoom=new Map(), byUser=new Map(), byAccount=new Map();
   const view=t=>({id:t.id,...t.place,room:t.room,mood:t.mood,count:t.people.size,cap:CAP,expires:t.expires});
   const roomState=t=>({...view(t),host:t.host,people:[...t.people.values()].map(({id,name,seat})=>({id,name,seat})),messages:t.messages});
@@ -24,8 +24,8 @@ function create({now=Date.now,code=()=>randomBytes(8).toString('hex'),send,clean
   const sync=t=>{
     const state=roomState(t);
     for(const id of t.people.keys()){
-      const wants=[...(t.waves.get(id)||[])], mutual=wants.filter(target=>t.waves.get(target)?.has(id));
-      dispatch(id,{k:'table',table:{...state,wants,mutual}});
+      const wants=[...(t.waves.get(id)||[])].filter(target=>!denied(id,target)&&!denied(target,id)), mutual=wants.filter(target=>t.waves.get(target)?.has(id));
+      dispatch(id,{k:'table',table:{...state,people:state.people.filter(p=>!hidden(p.id,id)),messages:state.messages.filter(m=>!hidden(m.from,id)),wants,mutual}});
     }
   };
   function leave(id,notify=true){
@@ -91,6 +91,7 @@ function create({now=Date.now,code=()=>randomBytes(8).toString('hex'),send,clean
     if(!canTalk(p.id))return err('unavailable');
     if(d.k==='contact'){
       if(d.to===p.id||!current.people.has(d.to)||!canTalk(d.to))return;
+      if(denied(p.id,d.to))return err('unavailable');
       const wants=current.waves.get(p.id)||new Set();
       if(wants.has(d.to))wants.delete(d.to);else wants.add(d.to);
       current.waves.set(p.id,wants);sync(current);return;
@@ -109,6 +110,6 @@ function create({now=Date.now,code=()=>randomBytes(8).toString('hex'),send,clean
     current.messages.push(message);if(current.messages.length>12)current.messages.shift();
     sync(current);
   }
-  return {request,leave,moved,purge,seated:id=>byUser.has(id)};
+  return {request,leave,moved,purge,refresh(id){const t=byUser.get(id);if(t)sync(t);},seated:id=>byUser.has(id)};
 }
 module.exports={create,location};
