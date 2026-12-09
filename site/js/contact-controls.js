@@ -78,7 +78,7 @@
     if(d.k==='remove'){requests.delete(d.id);drawInvite();return;}
     if(d.k==='list'){drawList(d.rows);return;}
     if(d.k==='accepted'){
-      setHint(modName(d.name)+' принимает приглашение к разговору.');
+      setHint('Теперь вы можете поговорить с игроком «'+modName(d.name)+'».');
       if(acceptedPeer===d.peer){acceptedPeer=null;openChatPanel('dm',d.peer);}
       return;
     }
