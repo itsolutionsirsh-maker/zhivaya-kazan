@@ -115,6 +115,13 @@ body.chat-open #joy{display:none!important}
 .cp-top{display:flex;align-items:center;gap:6px;padding:8px 8px 6px 10px;border-bottom:1px solid var(--line)}
 #cpTabs{display:flex;gap:4px;flex:1;min-width:0}#cpTabs button{font:inherit;font-size:12px;font-weight:600;color:var(--muted);background:none;border:0;border-radius:8px;padding:5px 9px;cursor:pointer;position:relative}#cpTabs button.on{background:rgba(255,255,255,.1);color:var(--fg)}#cpTabs em{font-style:normal;font-size:10px;background:var(--alert);color:#fff;border-radius:8px;padding:0 5px;margin-left:4px}#cpTabs em:empty{display:none}
 #netLbl{font-size:10px;color:var(--muted);white-space:nowrap}
+#contactTools,.contact-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+#contactTools{padding:5px 10px;border-bottom:1px solid var(--line);font-size:12px}
+#contactTools details{width:100%}#contactTools summary{cursor:pointer;padding:4px}
+.contact-list{max-height:92px;overflow:auto}.contact-list>div{display:flex;justify-content:space-between;align-items:center;gap:6px}
+#contactInvite{position:fixed;z-index:101;top:calc(10px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 20px);box-sizing:border-box;padding:12px;background:var(--panel);pointer-events:auto}
+#contactInvite strong{display:block;margin-bottom:8px}#contactTools .btn,.contact-actions .btn{font-size:12px;min-height:32px;padding:5px 9px}
+#contactInvite[hidden],#contactTools[hidden]{display:none!important}
 #cpHead{display:flex;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid var(--line);font-size:12.5px}#cpHead[hidden]{display:none!important}#cpHead span{color:var(--muted);font-size:11px}
 #cpList{flex:1;overflow:auto;padding:8px 10px;display:flex;flex-direction:column;gap:5px;min-height:0}
 .cl{font-size:12.5px;line-height:1.35;display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}.cl b{color:var(--sky);font-weight:600}.cl.me b{color:var(--accent)}.cl i{font-style:normal;font-family:var(--font-mono);font-size:10px;color:var(--muted)}.cl span{min-width:0;overflow-wrap:anywhere}
@@ -645,9 +652,11 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
   </div>
 </div>
 
+<section id="contactInvite" class="card" aria-live="polite" aria-label="Личное приглашение" hidden></section>
 <div id="chatPanel" class="card" hidden>
   <div class="cp-top"><div id="cpTabs"><button data-t="near" class="on">Рядом<em></em></button><button data-t="city">Город<em></em></button><button data-t="dm">Личные<em></em></button></div><span id="netLbl"></span><button class="btn" id="cpClose" title="Закрыть">✕</button></div>
   <div id="cpHead" hidden><button class="btn" id="cpBack">←</button><b id="cpHeadName"></b><span id="cpHeadSt"></span></div>
+  <div id="contactTools" hidden></div>
   <div id="cpList"></div>
   <div class="cp-in"><input type="text" id="cpInput" maxlength="240" placeholder="Сказать вслух" aria-label="Сообщение"><button class="btn primary" id="cpSend" aria-label="Отправить сообщение">➤</button></div>
 </div>
@@ -861,6 +870,7 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
 <script src="js/tg.js"></script>
 <script src="js/wallet.js"></script>
 <script src="js/chat.js"></script>
+<script src="js/contact-controls.js"></script>
 <script src="js/talk.js?v=2"></script>
 <script src="js/companion.js?v=6"></script>
 <script src="js/transport.js?v=7"></script><script src="js/journey.js?v=3"></script>
