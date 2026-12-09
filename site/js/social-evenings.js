@@ -140,6 +140,7 @@
       const people=document.createElement('div');people.className='social-people';c.append(people);
       for(const p of members.filter(person=>person.id!==myPid())){
         const name=modName(p.name);
+        if(Net.contacts)people.append(button('Лично · '+name,()=>{close();openChatPanel('dm',p.id);}));
         if(table.mutual.includes(p.id))people.append(button('Написать: '+name,()=>{close();openChatPanel('dm',p.id);},true));
         else{
           const active=table.wants.includes(p.id);
@@ -150,7 +151,7 @@
       if(members.some(p=>p.id!==myPid()&&!table.mutual.includes(p.id)))line('p','Личный чат откроется, если оба захотят пообщаться.',c);
     }
     const row=actions(c);
-    row.append(button('👋 Поздороваться',()=>send('react',{what:'hello'})),button('🥂 Тост',()=>send('react',{what:'toast'})),
+    row.append(button('👋 Поздороваться со столом',()=>send('react',{what:'hello'})),button('🥂 Тост',()=>send('react',{what:'toast'})),
       button('Позвать друга',()=>share(table)));
     row.append(button('Меню',()=>{
       const f=seatPoint(interior);

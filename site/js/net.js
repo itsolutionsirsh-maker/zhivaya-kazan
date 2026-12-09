@@ -15,6 +15,7 @@ function myPid(){return (typeof Net!=='undefined'&&Net.pid)||myCid;}
 if(!myCid||!/^[a-f0-9]{16}$/.test(myCid)){myCid=Array.from(crypto.getRandomValues(new Uint8Array(8))).map(b=>b.toString(16).padStart(2,'0')).join('');try{localStorage.setItem('zk.cid',myCid);}catch(e){}}
 let outSeq=0;const outbox=[];        // последние исходящие (для комнаты)
 const lastSeen=new Map();             // peer → последний прочитанный номер сообщения
+const httpContacts=[];
 let httpOut=[],httpSince=0,httpFirst=true;
 
 function buildPresence(){const p={x:Math.round(player.x*10)/10,y:Math.round(player.y*10)/10,n:player.name.slice(0,24),r:player.role,hx:Math.round(player.hx*100)/100,hy:Math.round(player.hy*100)/100,b:(player.bus||player.inside)?1:0,c:myClothes(),w:wornIds(),v:player.vehicle?player.vehicle.kind:null,vc:player.vehicle?player.vehicle.color:null};
@@ -40,10 +41,11 @@ function readRoomMsgs(list){for(const p of list){const m=p.presence.m;if(!Array.
   lastSeen.set(p.peer,max);}}
 
 async function httpLoop(){for(;;){
-  try{const body={a:'sync',id:myCid,p:buildPresence(),out:httpOut.splice(0),since:httpSince,src:netSrc()};if(body.p.mp&&acct)body.token=acct.token;
+  try{const body={a:'sync',id:myCid,p:buildPresence(),out:httpOut.splice(0),since:httpSince,src:netSrc()};if(acct)body.token=acct.token;if(httpContacts.length)body.contacts=httpContacts.splice(0);
     const r=await fetch('api.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store'});const j=await r.json();
     if(Array.isArray(j.players)){Net.peers=j.players.filter(pl=>pl&&pl.p&&typeof pl.p.x==='number').map(pl=>({peer:pl.id,presence:pl.p}));syncPeers(Net.peers);}
-    if(j.pid)Net.pid=j.pid;if(Array.isArray(j.msgs)){for(const m of j.msgs){if(m.from===myPid()){if(httpFirst)chatDeliver('me',player.name,m.to?'dm':'city',m.t,true,m.to);continue;}if(m.to&&m.to!==myPid())continue;chatDeliver(m.from,m.n||'Игрок',m.to?'dm':'city',m.t,httpFirst);}}
+    if(j.pid)Net.pid=j.pid;if(Array.isArray(j.msgs)){for(const m of j.msgs){if(m.from===myPid()){if(httpFirst||(m.to&&Net.contacts))chatDeliver('me',player.name,m.to?'dm':'city',m.t,true,m.to);continue;}if(m.to&&m.to!==myPid())continue;chatDeliver(m.from,m.n||'Игрок',m.to?'dm':'city',m.t,httpFirst);}}
+    for(const event of j.contacts||[])window.contactControls?.receive(event);
     if(typeof j.seq==='number')httpSince=j.seq;httpFirst=false;setNetStatus(true);
     if(Array.isArray(j.rooms)){Net.rooms=new Map();for(const row of j.rooms)if(row&&typeof row[0]==='string')Net.rooms.set(row[0],row[1]|0);}
     if(j.full)venueFull(j.full);
@@ -88,12 +90,13 @@ function wsConnect(){const url=(location.protocol==='https:'?'wss://':'ws://')+l
     else if(d.t==='sev'){if(typeof sevApply==='function')sevApply(d.list);}
     else if(d.t==='bar'){if(typeof barApply==='function')barApply(d);}
     else if(d.t==='taxi'){if(typeof tpApply==='function')tpApply(d);}
+    else if(d.t==='contact'){window.contactControls?.receive(d);}
     else if(d.t==='social'){window.socialEvenings?.receive(d);}
-    else if(d.t==='msg'){const m=d.m;if(m.from===myPid())return;if(m.to&&m.to!==myPid())return;chatDeliver(m.from,m.n||'Игрок',m.to?'dm':'city',m.t,false);}
+    else if(d.t==='msg'){const m=d.m;if(m.from===myPid()){if(m.to&&Net.contacts)chatDeliver('me',player.name,'dm',m.t,true,m.to);return;}if(m.to&&m.to!==myPid())return;chatDeliver(m.from,m.n||'Игрок',m.to?'dm':'city',m.t,false);}
     else if(d.t==='hist'){if(d.pid)Net.pid=d.pid;for(const m of d.msgs||[]){if(m.from===myPid())chatDeliver('me',player.name,m.to?'dm':'city',m.t,true,m.to);else chatDeliver(m.from,m.n||'Игрок',m.to?'dm':'city',m.t,true);}}
-    else if(d.t==='err')setHint({busy:'В общем чате сейчас слишком много сообщений — попробуйте через пару секунд',muted:'Общий чат для вас временно отключён: на ваши сообщения пожаловались',banned:'Модератор закрыл вам чат за нарушение правил',dup:'Это сообщение вы только что отправили'}[d.e]||'Не так часто: подождите пару секунд');
+    else if(d.t==='err')setHint({contact:'Сейчас связаться с этим игроком нельзя',busy:'В общем чате сейчас слишком много сообщений — попробуйте через пару секунд',muted:'Общий чат для вас временно отключён: на ваши сообщения пожаловались',banned:'Модератор закрыл вам чат за нарушение правил',dup:'Это сообщение вы только что отправили'}[d.e]||'Не так часто: подождите пару секунд');
     else if(d.t==='full')venueFull(d);};
-  wsSock.onclose=()=>{window.socialEvenings?.disconnect();Net.peers=[];wsPeers.clear();Net.crowd=[];Net.rooms=new Map();syncPeers([]);setNetStatus(false);wsSock=null;if(!opened)wsFails++;if(wsFails>=3){wsFallback();return;}setTimeout(wsConnect,opened?1500:3000);};
+  wsSock.onclose=()=>{window.contactControls?.reset();window.socialEvenings?.disconnect();Net.peers=[];wsPeers.clear();Net.crowd=[];Net.rooms=new Map();syncPeers([]);setNetStatus(false);wsSock=null;if(!opened)wsFails++;if(wsFails>=3){wsFallback();return;}setTimeout(wsConnect,opened?1500:3000);};
   wsSock.onerror=()=>{};}
 function wsFallback(){if(Net.mode==='http')return;Net.mode='http';httpLoop();}
 function venueFull(d){
@@ -274,5 +277,5 @@ async function netInit(){
     if(r){roomNs=r;Net.mode='room';r.onPeers(()=>{const list=roomPeers();Net.peers=list;syncPeers(list);readRoomMsgs(list);setNetStatus(true);},()=>{roomNs=null;Net.mode='off';peerRender.clear();setNetStatus(false);});pushPresence();setNetStatus(true);return;}}
   if(location.protocol.startsWith('http')&&!/claude\.ai|claudeusercontent/.test(location.hostname)){
     try{const t0=Date.now();const r=await fetch('api.php?a=ping',{cache:'no-store'});if(r.ok){const j=await r.json();if(j&&j.ok){if(j.now>1e12){const off=j.now-(t0+Date.now())/2;if(Math.abs(off)>2000)clockOff=off;}   // часы игры у всех по серверу, даже если на телефоне время сбито
-      Net.llm=!!j.llm;Net.acct=!!j.acct;Net.tg=!!j.tg;Net.wallet=!!j.wallet;Net.territories=!!j.territories;Net.yardStory=!!j.yardStory;Net.yardReunion=!!j.yardReunion;Net.courtGame=!!j.courtGame;Net.roles=!!j.roles;Net.taxi=!!j.taxi;Net.socialTables=!!j.socialTables;Net.pay=!!j.pay;if(typeof paySync==='function')paySync();renderAcct();if(Net.acct)acctSyncOnBoot();if(j.llm)sampleFn=makeHttpSample();if(j.ws&&'WebSocket' in window){Net.mode='ws';wsConnect();}else{Net.mode='http';setNetStatus(true);httpLoop();}return;}}}catch(e){}}
+      Net.llm=!!j.llm;Net.acct=!!j.acct;Net.tg=!!j.tg;Net.wallet=!!j.wallet;Net.territories=!!j.territories;Net.yardStory=!!j.yardStory;Net.yardReunion=!!j.yardReunion;Net.courtGame=!!j.courtGame;Net.roles=!!j.roles;Net.taxi=!!j.taxi;Net.contacts=!!j.contacts;Net.socialTables=!!j.socialTables;Net.pay=!!j.pay;if(typeof paySync==='function')paySync();renderAcct();if(Net.acct)acctSyncOnBoot();if(j.llm)sampleFn=makeHttpSample();if(j.ws&&'WebSocket' in window){Net.mode='ws';wsConnect();}else{Net.mode='http';setNetStatus(true);httpLoop();}return;}}}catch(e){}}
   Net.mode='off';setNetStatus(false);}

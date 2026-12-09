@@ -27,7 +27,7 @@ function chatSend(){const i=$('#cpInput');let t=i.value.trim().slice(0,240);if(!
   if(chatTab==='near'){i.value='';sayAloud(t);return;}
   t=modOutgoing(t);if(!t)return;   // мат и ссылки — звёздочками, повтор подряд — нельзя
   if(chatTab==='city'){if(!netSend(null,t)){setHint('Общий чат работает, когда в игре есть другие игроки');return;}i.value='';chatPush('city',{who:player.name,me:true,t,tm:fmtNow()});renderChat();return;}
-  if(chatTab==='dm'&&dmTarget){if(!netSend(dmTarget,t)){setHint('Игрок не в сети');return;}i.value='';chatDeliver('me',player.name,'dm',t,true,dmTarget);}}
+  if(chatTab==='dm'&&dmTarget){if(!netSend(dmTarget,t)){setHint('Игрок не в сети');return;}i.value='';if(!Net.contacts)chatDeliver('me',player.name,'dm',t,true,dmTarget);}}
 function lineEl(l,kind){const d=document.createElement('div');d.className='cl'+(l.me?' me':'');const w=document.createElement('b');w.textContent=l.who;
   if(!l.me&&l.k){w.className='who';w.title='Скрыть или пожаловаться';w.addEventListener('click',e=>{e.stopPropagation();modMenu(d,l.k,l.who,l.t,kind||'chat');});}const s=document.createElement('span');s.textContent=l.t;const tm=document.createElement('i');tm.textContent=l.tm;d.append(tm,w,s);return d;}
 function renderChat(){
@@ -36,6 +36,7 @@ function renderChat(){
   const total=unread.near+unread.city+unread.dm;const sb=$('#sayBtn');sb.dataset.n=total>0?String(Math.min(99,total)):'';sb.classList.toggle('has',total>0);
   document.querySelectorAll('#cpTabs button').forEach(b=>{const n=unread[b.dataset.t];b.classList.toggle('on',b.dataset.t===chatTab);b.querySelector('em').textContent=n?String(n):'';});
   if(!chatOpen())return;
+  window.contactControls?.show(chatTab,dmTarget);
   const list=$('#cpList');const input=$('#cpInput');list.innerHTML='';$('#cpHead').hidden=true;
   const online=Net.mode!=='off';
   if(chatTab==='near'){input.placeholder=sharedRoomId()?'Сказать посетителям этого заведения':'Сказать вслух — услышат все рядом';input.disabled=false;
