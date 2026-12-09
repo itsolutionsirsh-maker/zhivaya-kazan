@@ -161,8 +161,9 @@
     run.t+=dt;run.s+=run.speed*dt;
     const convoy=placeCars();
     const tail=run.s-GAP*(SPEC.length-1);
-    if(tail>run.route.len+6||run.t>160){
+    if(tail>run.route.len+6||run.t>90){
       addEvent('Кортеж проехал. Улица снова дышит.');
+      if(player.vehicle){player.vehicle.cortegeBrake=0;player.vehicle.holdT=0;}
       run=null;cool=25;return;
     }
     if(!convoy.length||scene!=='city'||player.inside)return;
@@ -185,10 +186,11 @@
     if(player.vehicle&&!light){
       if(close<7){
         player.vehicle.holdT=(player.vehicle.holdT||0)+dt;
-        if(player.vehicle.kind==='taxi'&&player.vehicle.holdT>4){run.speed=Math.max(run.speed,13);player.vehicle.cortegeBrake=0;setHint('Кортеж проехал. Такси едет дальше.');}
+        // Даже для своей машины не держим дольше 3 секунд — иначе кажется, что игра зависла.
+        if(player.vehicle.holdT>3){run.speed=Math.max(run.speed,13);player.vehicle.cortegeBrake=0;player.vehicle.holdT=0;setHint('Кортеж проехал. Можно ехать.');}
         else{player.vehicle.cortegeBrake=2;player.vehicle.speed=0;setHint('Кортеж рядом. Несколько секунд стоим, потом едем.');}
       }
-      else{if(close>=18)player.vehicle.holdT=0;if(close<18)player.vehicle.cortegeBrake=1;}
+      else{player.vehicle.holdT=0;if(close>=18)player.vehicle.cortegeBrake=0;else player.vehicle.cortegeBrake=1;}
     }
     if(typeof cars!=='undefined'){
       for(const c of cars){
@@ -207,7 +209,8 @@
         if(!ns||ns.d>ns.seg.r.hw+0.35)return null;
         return toSidewalk(x,y);
       };
-      if(!player.vehicle&&!player.bus&&player.state!=='hurt'&&close<11){
+      // Не дёргаем игрока, если он идёт со спутником — иначе путь и эскорт могут зависнуть.
+      if(!player.vehicle&&!player.bus&&player.state!=='hurt'&&close<11&&!player.escort&&!(typeof companion!=='undefined'&&companion)){
         const p=shove(player.x,player.y);
         if(p){player.x=p[0];player.y=p[1];setHint('ГАИ машет на тротуар. Вас чуть подвинули — вы целы.');}
       }
