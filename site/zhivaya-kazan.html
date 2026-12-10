@@ -438,7 +438,7 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
 #socialModal .btn,#socialText,#socialCopy input,#socialInsideBtn{min-height:44px}
 #socialInsideBtn{pointer-events:auto;margin-bottom:6px;max-width:100%}
 @media(max-width:640px),(pointer:coarse) and (max-height:500px){
-  #socialInsideBtn{position:absolute;right:0;bottom:72px;width:calc(100% - 140px);max-width:300px;margin:0}
+  #socialInsideBtn{position:absolute;right:0;bottom:114px;width:max-content;max-width:calc(100% - 104px);margin:0;padding:0 12px;border:1px solid #5b736d;border-radius:12px;background:#1f3633;color:#eef7ef}
 }
 .social-people{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
 .social-card{border:1px solid var(--line);border-radius:12px;padding:12px;margin:0 0 8px;background:#1a2a27}
@@ -467,7 +467,7 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
 .night-venue{border-left:3px solid var(--night-accent);padding-left:10px;margin-bottom:8px}
 .night-venue b{display:block;color:var(--night-accent)}
 .clock #nearbyPlacesBtn{white-space:nowrap}
-#venuePhotoCredit{padding:4px 8px;align-self:flex-end;background:#14211e;color:#eef3eb;font-size:11px;pointer-events:auto}
+#venuePhotoCredit{position:absolute;top:0;right:0;max-width:100%;box-sizing:border-box;padding:4px 8px;background:#14211e;color:#eef3eb;font-size:11px;pointer-events:auto}
 #venuePhotoCredit a{color:inherit;text-decoration:underline}
 @media(max-width:640px),(pointer:coarse) and (max-height:500px),(max-width:1000px) and (max-height:500px){
   #hud .hud-extra,.clock .btn:not(:is(#routeBtn,#menuBtn,#nearbyPlacesBtn,#hudStatus,#balanceTopUp)){display:none}
@@ -562,8 +562,9 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
   </div>
   <div class="mid">
     <div class="card" id="venuePhotoCredit" hidden>
+      <span id="venuePhotoNote" hidden>Игровая визуализация</span>
       <a id="venuePhotoSource" target="_blank" rel="noopener"></a>
-      · <a id="venuePhotoLicense" target="_blank" rel="noopener"></a>
+      <a id="venuePhotoLicense" target="_blank" rel="noopener"></a>
     </div>
     <div id="feed"></div>
   </div>
