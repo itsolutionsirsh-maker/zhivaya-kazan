@@ -469,7 +469,7 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
 #venuePhotoCredit{padding:4px 8px;align-self:flex-end;background:#14211e;color:#eef3eb;font-size:11px;pointer-events:auto}
 #venuePhotoCredit a{color:inherit;text-decoration:underline}
 @media(max-width:640px),(pointer:coarse) and (max-height:500px),(max-width:1000px) and (max-height:500px){
-  #hud .hud-extra,.clock .btn:not(:is(#routeBtn,#menuBtn,#nearbyPlacesBtn)){display:none}
+  #hud .hud-extra,.clock .btn:not(:is(#routeBtn,#menuBtn,#nearbyPlacesBtn,#hudStatus,#balanceTopUp)){display:none}
   #hud .clock{display:grid;grid-template-columns:52px minmax(0,1fr) 44px 44px;gap:4px}
   #hud .clock .meta{display:none}
   #hud .clock .t{grid-column:auto;padding:0}
@@ -478,6 +478,54 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
 @media(641px <= width <= 1000px) and (max-height:500px){
   #hud .brand{display:none}
   #hud .clock{width:min(54%,390px)}
+}
+
+#hudStatus{display:none}
+@media (pointer:coarse){#actBtn kbd,#scBtns kbd,.keyboard-instruction{display:none}}
+.places-pin{display:none}
+#balanceTopUp{appearance:none;-webkit-appearance:none;display:inline-grid;place-items:center;flex:none;width:36px;height:36px;padding:0;border-radius:10px;border:1px solid #557565;background:#254437;color:#f5fff6;font:600 22px/1 system-ui;cursor:pointer;touch-action:manipulation}
+#shopModal #shopGet{font-size:15px;color:var(--gold);margin:0}#shopTops{flex-wrap:wrap}#shopModal .legal{margin:0}
+@media (max-width:640px),(pointer:coarse) and (max-height:500px){
+  #hud .clock{width:100%;grid-template-columns:52px minmax(0,1fr) repeat(3,44px);gap:0;padding:2px 3px;background:#1b302c}
+  #hud .clock #clock{grid-area:1/1;z-index:2;pointer-events:none;justify-self:center}
+  #hudStatus{grid-area:1/1;z-index:1;display:block;width:52px;min-width:52px;margin:0}
+  #hudStatus::after{content:"";position:absolute;inset:auto auto 6px 21px;width:10px;height:2px;border-radius:1px;background:#a6c1b2}
+  #hudStatus{position:relative}
+  #hudStatus[aria-expanded=true]{background:#36554a}
+  #hud .clock .money{grid-area:1/2;min-width:0;display:flex;align-items:center;justify-content:flex-end;gap:4px;padding-right:2px;white-space:nowrap;font-family:var(--font-mono)}
+  #hud .clock .money b{min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--gold);font-size:clamp(11px,3.55vw,14px)}
+  #hud .clock :is(#nameLbl,#acctHud){display:none}
+  #hud .clock #balanceTopUp{width:44px;height:44px;border-radius:10px;background:#2e5848;border-color:#507664;color:#f5fff6;font-size:22px}
+  #hud .clock :is(#nearbyPlacesBtn,#routeBtn,#menuBtn){appearance:none;-webkit-appearance:none;display:grid;place-items:center;color:#eaf4ed;background:transparent;border-color:transparent;padding:0}
+  #nearbyPlacesBtn .places-pin{display:block}
+  #nearbyPlacesBtn .places-text{display:none}
+  #hud .needs:not([aria-expanded=true]){display:none}
+  #hud .needs[aria-expanded=true]{top:54px;width:min(100%,360px);cursor:default}
+  #hud #feed:not(:has(.ev:is(.alert,.call):not([hidden]))){display:none}
+  #hud #feed .ev:not(.alert,.call),#hud #feed .ev.alert:not([hidden])~.ev,#hud #feed .ev.call:not([hidden])~.ev{display:none}
+  #nextGoal[data-folded=true]{width:max-content;max-width:min(100%,320px);padding:0 6px 0 10px;gap:3px}
+  #nextGoal[data-folded=true] #goalContext{display:none}
+  #nextGoal[data-folded=true] #goalTitle{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #nextGoal[data-folded=true] .goal-copy{min-width:0;cursor:pointer}
+  #nextGoal[data-folded=true] #goalFold{border:none;background:transparent;color:inherit;font-size:16px}
+  .bottom{height:94px}
+  #joy{width:90px;height:90px;background:rgba(14,24,20,.36)}
+  #joy i{width:38px;height:38px;top:26px;left:26px}
+  #actBtn{width:calc(100% - 104px);max-width:236px;min-height:54px;max-height:70px;font-size:14px;padding:8px 12px;font-weight:650;touch-action:manipulation}
+  #actBtn kbd,#scBtns kbd,.keyboard-instruction{display:none}
+  .side{bottom:62px}
+  #hint{bottom:116px;left:0;right:0;width:fit-content;max-width:100%;margin-inline:auto}
+  .ui-trip-stack{bottom:168px}
+  #sitCard{bottom:calc(168px + var(--ui-trip-space,0px));max-height:calc(var(--ui-visible-height) - var(--ui-top) - var(--ui-bottom) - 198px - var(--ui-trip-space,0px))}
+  html body #zkToday{bottom:calc(var(--ui-bottom) + 108px)!important;min-height:44px}
+  #hud .zoom .btn{appearance:none;-webkit-appearance:none;color:#eef7ef}
+}
+@media (pointer:coarse) and (max-height:500px){
+  #hud .clock{width:min(100%,380px)}
+  #hud .needs[aria-expanded=true]{left:0;right:auto}
+  #hint{bottom:112px}
+  .ui-trip-stack{bottom:112px;left:104px;right:min(34%,238px)}
+  #sitCard{bottom:calc(112px + var(--ui-trip-space,0px));max-height:calc(var(--ui-visible-height) - var(--ui-top) - var(--ui-bottom) - 150px - var(--ui-trip-space,0px))}
 }
 </style>
 
@@ -495,8 +543,9 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
     </div>
     <div class="card clock">
       <div class="t" id="clock">08:30</div>
+      <button class="btn" id="hudStatus" type="button" aria-controls="needsPanel" aria-expanded="false" aria-label="Состояние персонажа"></button>
       <div class="meta"><span id="dayLbl">день 1</span><span id="weatherLbl">☀️ ясно</span></div>
-      <button class="btn" id="nearbyPlacesBtn" type="button" aria-controls="nearbyPlacesModal">Куда сходить</button>
+      <button class="btn" id="nearbyPlacesBtn" type="button" aria-label="Куда сходить" title="Куда сходить" aria-controls="nearbyPlacesModal"><svg class="places-pin" viewBox="0 0 24 24" width="21" height="21" aria-hidden="true"><path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="10" r="2" fill="currentColor"/></svg><span class="places-text">Куда сходить</span></button>
       <button class="btn" id="routeBtn" title="Куда поехать">🧭</button><button class="btn" id="questBtn" title="Задания на сегодня">🎯</button><button class="btn" id="errandBtn" title="Поручения">📦</button><button class="btn" id="jobsBtn" title="Работа и жильё">💼</button><button class="btn" id="sayBtn" title="Сказать вслух (Enter)">💬</button><button class="btn" id="logBtn" title="Журнал событий">📰</button><button class="btn" id="menuBtn" title="Меню">☰</button>
     </div>
     <div class="card needs" id="needsPanel">
@@ -504,8 +553,8 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
       <div class="need"><span class="lbl" data-icon="🍲">Сытость</span><div class="bar" id="bFood" role="meter" aria-label="Сытость" aria-valuemin="0" aria-valuemax="100"><i style="width:100%"></i></div><span class="need-value"></span></div>
       <div class="need"><span class="lbl" data-icon="☺">Настроение</span><div class="bar" id="bMood" role="meter" aria-label="Настроение" aria-valuemin="0" aria-valuemax="100"><i style="width:70%"></i></div><span class="need-value"></span></div>
       <div class="need"><span class="lbl" id="lDrunk" data-icon="🍺" hidden>🍺 Хмель</span><div class="bar drunkbar" id="bDrunk" role="meter" aria-label="Хмель" aria-valuemin="0" aria-valuemax="100" hidden><i style="width:0%"></i></div><span class="need-value"></span></div>
-      <div class="money"><span id="nameLbl" class="online">—</span><b id="moneyLbl">20 000 ₽</b><button type="button" class="btn" id="acctHud" hidden>Войти</button></div>
-      <span id="debtLbl" hidden></span><span class="needs-cue">Нажмите ещё раз, чтобы свернуть</span>
+      <div class="money" id="hudWallet"><span id="nameLbl" class="online">—</span><b id="moneyLbl">20 000 ₽</b><button type="button" class="btn" id="balanceTopUp" aria-label="Пополнить баланс" title="Пополнить баланс" aria-haspopup="dialog" aria-controls="shopModal">+</button><button type="button" class="btn" id="acctHud" hidden>Войти</button></div>
+      <span id="debtLbl" hidden></span>
     </div>
   </div>
   <div class="mid">
@@ -517,7 +566,7 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
   </div>
   <div class="bottom">
     <div id="joy"><i></i></div>
-    <div id="action"><div id="sitCard" hidden><div class="sc-head"><span id="scIcon">❗</span><b id="scTitle"></b><button id="scX" aria-label="Скрыть">×</button></div><p id="scText"></p><div id="scBtns"></div><i id="scTimer"></i></div><div id="tripBox" hidden><span id="tripLbl"></span><button class="btn" id="tripResume" hidden>Продолжить</button><button class="btn" id="tripDriver" hidden>Водитель</button><button class="btn" id="tripCancel">Отменить</button></div><div id="compBox" hidden><span id="compLbl"></span><button class="btn" id="compTalk" title="Поговорить">💬</button><button class="btn" id="compFollow" hidden>Идти самому</button><button class="btn" id="compBye">Отпустить</button></div><div id="vehBox" hidden><span id="vehLbl"></span></div><button class="btn" id="socialInsideBtn" type="button" aria-controls="socialModal" hidden>Вечер вместе</button><button class="btn" id="sceneLookBtn" hidden>Посмотреть подробнее</button><button class="btn primary" id="actBtn" hidden></button><div id="hint" hidden></div></div>
+    <div id="action"><div id="sitCard" hidden><div class="sc-head"><span id="scIcon">❗</span><b id="scTitle"></b><button id="scX" aria-label="Скрыть">×</button></div><p id="scText"></p><div id="scBtns"></div><i id="scTimer"></i></div><div id="tripBox" hidden><span id="tripLbl"></span><button class="btn" id="tripResume" hidden>Продолжить</button><button class="btn" id="tripDriver" hidden>Водитель</button><button class="btn" id="tripCancel">Отменить</button></div><div id="compBox" hidden><span id="compLbl"></span><button class="btn" id="compTalk" title="Поговорить">💬</button><button class="btn" id="compFollow" hidden>Идти самому</button><button class="btn" id="compBye">Отпустить</button></div><div id="vehBox" hidden><span id="vehLbl"></span></div><button class="btn" id="socialInsideBtn" type="button" aria-controls="socialModal" hidden>Вечер вместе</button><button class="btn" id="sceneLookBtn" hidden>Посмотреть подробнее</button><button class="btn primary" id="actBtn" hidden><kbd aria-hidden="true">E</kbd><span></span></button><div id="hint" hidden></div></div>
     <div class="side">
       <canvas id="mini" class="card" width="420" height="300"></canvas>
       <div class="zoom"><button class="btn mebtn" id="centerBtn" title="Показать меня вблизи" aria-label="Показать меня"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="6.5" r="3.1" fill="currentColor"/><path d="M5.5 19.5c.7-3.6 3-5.4 6.5-5.4s5.8 1.8 6.5 5.4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button><button class="btn" id="zin">+</button><button class="btn" id="zout">−</button></div>
@@ -614,7 +663,7 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
 <div class="modal" id="howtoModal" hidden>
   <div class="box">
     <h2>Как тут жить</h2>
-    <p>На телефоне ведите пальцем по кружку внизу слева. На компьютере нажмите на место на карте или идите клавишами. Подошли к человеку или двери — жёлтая кнопка <kbd>E</kbd>.</p>
+    <p>Двигайтесь кружком слева или коснитесь точки на карте. Рядом с человеком или дверью нажмите жёлтую кнопку внизу справа. <span class="keyboard-instruction">С клавиатурой можно идти стрелками, а для действия нажать <kbd>E</kbd>.</span></p>
     <p>🧭 куда ехать, 🎯 задания, 📦 поручения. Деньги этого телефона на другом не откроются, пока не войдёте: ☰, внизу «Войти». Ближайшее дело появится сверху. Знакомства и истории можно продолжить позже через меню ☰.</p>
     <details><summary style="cursor:pointer;min-height:44px;display:flex;align-items:center">Все подсказки по управлению</summary>
     <div class="howto">
@@ -659,6 +708,20 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
   <div id="contactTools" hidden></div>
   <div id="cpList"></div>
   <div class="cp-in"><input type="text" id="cpInput" maxlength="240" placeholder="Сказать вслух" aria-label="Сообщение"><button class="btn primary" id="cpSend" aria-label="Отправить сообщение">➤</button></div>
+</div>
+
+<div class="modal" id="shopModal" hidden>
+  <div class="box">
+    <h2>Пополнить игровую карту</h2>
+    <p class="hint" id="shopBal"></p>
+    <div class="field" id="shopMailRow"><label for="shopMail">Почта для оплаты</label><input id="shopMail" type="email" maxlength="80" autocomplete="email" placeholder="name@mail.ru"></div>
+    <p class="hint" id="shopMailNote">Этот адрес нужен платёжному сервису.</p>
+    <div class="field" id="shopSumRow"><label for="shopSum">Сумма в рублях</label><input id="shopSum" type="number" inputmode="numeric" min="100" max="10000" step="1" value="500"></div>
+    <p id="shopGet" aria-live="polite"></p>
+    <div id="shopTops" class="row"></div><p class="hint" id="shopAvailability" role="status" hidden></p><p class="hint" id="shopAfter" role="status" hidden></p>
+    <p class="legal"><a href="pay.html" target="_blank" rel="noopener">Оплата</a> · <a href="prices.html" target="_blank" rel="noopener">Цены</a> · <a href="terms.html" target="_blank" rel="noopener">Соглашение</a> · <a href="privacy.html" target="_blank" rel="noopener">Конфиденциальность</a> · <a href="mailto:support@lifegorod.com">Поддержка</a></p>
+    <div class="row"><button class="btn primary" id="shopGo" type="button">Перейти к оплате</button><button class="btn" id="shopClose" type="button">Закрыть</button></div>
+  </div>
 </div>
 
 <div class="modal" id="questModal" hidden>
