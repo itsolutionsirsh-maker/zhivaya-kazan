@@ -199,14 +199,15 @@ function spendTime(min){if(min>0)updateNeeds(min);}
 function busyFor(key,min){const T=player.cool||(player.cool={});const left=(T[key]||0)-clock.minutes;if(left>1){const h=Math.floor(left/60),m=Math.round(left%60);setHint(`Пока рано: ещё ${h?h+' ч ':''}${m} мин по игровым часам`);return false;}T[key]=clock.minutes+min;return true;}
 
 // ---------- диалог ----------
-let chatNpc=null,chatBusy=false;
+let chatNpc=null,chatRequest=null;
 const SCRIPTED={police:['Проходите, не задерживайтесь. Всё под контролем.','Документы при себе? Шучу. Хорошего дня.','Если видели ДТП — сообщите, пригодится.'],guard:['Сюда нельзя, пропуск нужен.','Стою тут с восьми. Погода ничего.','Камеры всё видят, имейте в виду.'],courier:['Извините, заказ стынет, бегу!','Весь день на самокате — ноги уже не чувствую.','На Баумана опять не проехать…'],staff:['Что будете заказывать?','Сегодня свежие эчпочмаки, рекомендую.','Минутку, сейчас подойду.'],resident:['Исәнмесез! Как сами?','Говорят, на Кольце пробка. Опять.','Вы не знаете, где тут нормальный кофе? Хотя я сама знаю, пойдёмте покажу.','Казань — лучший город, не спорьте.','Автобус десятый уже полчаса жду.','Рәхмәт за беседу, но я спешу.','Слышали, на набережной вечером салют?']};
-function openChat(w){chatNpc=w;if(typeof folkOnChat==='function')folkOnChat(w);player.busy=true;$('#chatModal').hidden=false;if(typeof paintNpcFace==='function')paintNpcFace(w.p);else{const f=$('#npcFace');f.style.background=w.p.clothes;f.textContent=w.p.name[0];}$('#npcName').textContent=w.p.name+', '+w.p.age;$('#npcJob').textContent=w.p.job+' · настроение '+w.p.mood;const log=$('#chatLog');log.innerHTML='';
+function openChat(w){cancelChatReply();chatNpc=w;if(typeof folkOnChat==='function')folkOnChat(w);player.busy=true;$('#chatModal').hidden=false;if(typeof paintNpcFace==='function')paintNpcFace(w.p);else{const f=$('#npcFace');f.style.background=w.p.clothes;f.textContent=w.p.name[0];}$('#npcName').textContent=w.p.name+', '+w.p.age;$('#npcJob').textContent=w.p.job+' · настроение '+w.p.mood;const log=$('#chatLog');log.innerHTML='';
   $('#chatOrder').hidden=!(w.companionOf&&w.tableF&&w.tableF.ordered);
   if(w.p.memory.length){for(const m of w.p.memory){const sys=m.role==='user'&&m.content[0]==='[';appendMsg(sys?'sys':m.role==='user'?'me':'npc',sys?m.content.slice(1,-1):m.content);}}else{appendMsg('sys',`${w.p.name} ${w.seated?'поднимает глаза':'останавливается и смотрит на вас'}`);}
   $('#brainLbl').hidden=true;$('#brainLbl').textContent='';
-  if(!w.isInterior&&!w.companion){w.state='idle';w.ttl=9e9;w.path=null;}if(typeof placeChatLook==='function')placeChatLook();if(typeof syncChatGo==='function')syncChatGo();setTimeout(()=>$('#chatInput').focus(),50);}
-function closeChat(){if(!chatNpc)return;if(!chatNpc.isInterior&&!chatNpc.companion)chatNpc.ttl=rnd(2,6);chatNpc=null;player.busy=false;$('#chatModal').hidden=true;if(typeof placeChatLook==='function')placeChatLook();}
+  if(!w.isInterior&&!w.companion){w.state='idle';w.ttl=9e9;w.path=null;}if(typeof placeChatLook==='function')placeChatLook();if(typeof syncChatGo==='function')syncChatGo();setTimeout(()=>{if(chatNpc===w&&!$('#chatModal').hidden)$('#chatInput').focus();},50);}
+function cancelChatReply(){if(chatRequest){chatRequest.abort();chatRequest=null;}}
+function closeChat(){cancelChatReply();if(!chatNpc)return;if(!chatNpc.isInterior&&!chatNpc.companion)chatNpc.ttl=rnd(2,6);chatNpc=null;player.busy=false;$('#chatModal').hidden=true;if(typeof placeChatLook==='function')placeChatLook();}
 function placeChatLook(){const box=$('#chatModal')&&$('#chatModal').querySelector('.box');if(!box)return;
   const im=scene==='interior'&&interior&&typeof interiorPhoto==='function'?interiorPhoto(interior):null;
   const face=!im&&chatNpc&&chatNpc.p&&typeof npcFaceUrl==='function'?npcFaceUrl(chatNpc.p):'';
@@ -215,14 +216,37 @@ function placeChatLook(){const box=$('#chatModal')&&$('#chatModal').querySelecto
   else if(!(typeof GUEST!=='undefined'&&GUEST.visit)){box.style.backgroundImage='';box.style.backgroundSize='';box.style.backgroundPosition='';}
   const me=$('#meFace');if(me){const on=!!$('#chatModal')&&!$('#chatModal').hidden&&!!player.avatar;me.hidden=!on;if(on){me.style.backgroundImage=`url(${player.avatar})`;me.style.backgroundSize='cover';me.style.backgroundPosition='center';me.textContent='';}}}
 function appendMsg(cls,text){const log=$('#chatLog');const d=document.createElement('div');d.className='m '+cls;d.textContent=text;log.append(d);log.scrollTop=log.scrollHeight;return d;}
-async function sendChat(){const inp=$('#chatInput');const text=inp.value.trim();if(!text||chatBusy||!chatNpc)return;inp.value='';const w=chatNpc;appendMsg('me',text);w.p.memory.push({role:'user',content:text});chatBusy=true;let reply=null;
-  let act=null;
-  const local=typeof scriptedThink==='function'?scriptedThink(w,text):null;
-  if(local&&local.sure){reply=local.reply;act=local;await new Promise(r=>setTimeout(r,220));appendMsg('npc',reply);}
-  if(sampleFn&&!(local&&local.sure)){const bubble=appendMsg('npc','…');try{const r=await npcThink(w);reply=r.reply;bubble.textContent=reply;act=r;}catch(e){bubble.remove();if(e&&e.code==='not_granted')sampleFn=null;}}
-  if(!reply){reply=(local&&local.reply)||'Повтори, я не уловил. Куда идём или о чём речь?';act=local||{action:'none',place:''};await new Promise(r=>setTimeout(r,280));appendMsg('npc',reply);}
-  if(act){const note=applyNpcAction(w,act);if(note)appendMsg('sys',note);}
-  w.p.memory.push({role:'assistant',content:reply});if(w.p.memory.length>16)w.p.memory.splice(0,w.p.memory.length-16);if(typeof noteHomeOffer==='function')noteHomeOffer(w,reply,act);chatBusy=false;}
+async function sendChat(){
+  const input=$('#chatInput'),text=input.value.trim(),w=chatNpc;
+  if(!text||chatRequest||!w)return;
+  const request=new AbortController();
+  chatRequest=request;input.value='';
+  const active=()=>chatRequest===request&&chatNpc===w&&!$('#chatModal').hidden;
+  const timeout=setTimeout(()=>request.abort(),8000);
+  let bubble=null;
+  try{
+    appendMsg('me',text);
+    w.p.memory.push({role:'user',content:text});
+    const local=typeof scriptedThink==='function'?scriptedThink(w,text):null;
+    let reply=local;
+    if(sampleFn&&!local?.sure){
+      bubble=appendMsg('npc','…');
+      try{reply=await npcThink(w,null,request.signal);}
+      catch(e){if(!active())return;if(e?.code==='not_granted')sampleFn=null;}
+    }
+    if(!active())return;
+    if(!reply?.reply)reply={reply:pick(w.p.lines?.length?w.p.lines:SCRIPTED[w.role]||SCRIPTED.resident),action:'none'};
+    if(bubble)bubble.textContent=reply.reply;else appendMsg('npc',reply.reply);
+    const note=applyNpcAction(w,reply);
+    if(note)appendMsg('sys',note);
+    w.p.memory.push({role:'assistant',content:reply.reply});
+    if(w.p.memory.length>16)w.p.memory.splice(0,w.p.memory.length-16);
+    if(typeof noteHomeOffer==='function')noteHomeOffer(w,reply.reply,reply);
+  }finally{
+    clearTimeout(timeout);
+    if(chatRequest===request)chatRequest=null;
+  }
+}
 function contextForNpc(w){let place;if(w.isInterior&&interior)place=`внутри «${interior.name}» (${KIND_RU[interior.kind]||'помещение'})`;else{const near=world.pois.filter(p=>p.n&&dist(p.x,p.y,w.x,w.y)<80).slice(0,4).map(p=>p.n).join(', ');const road=nearestRoadName(w.x,w.y);place=`${road?'на улице '+road:'в центре'}${near?', рядом: '+near:''}`;}
   const rl=contextRallies(w.x||player.x,w.y||player.y);const ev=feed.slice(0,3).map(e=>e.text).join('; ')+(rl?'; '+rl:'');const pv=player.vehicle?(player.vehicle.kind==='scooter'?', подъехал на самокате':', подъехал на машине'):'';
   const sc=sitContextFor(w);

@@ -45,10 +45,48 @@ const VENUE_PHOTOS=[
   {kind:'library',name:/национальн\S*\s+библиотек|national library/i,file:'national-library.jpg',author:'Engelberthumperdink',license:'4.0',
     source:'https://commons.wikimedia.org/wiki/File:National_Library_Tatarstan_%E2%80%94_NCC_%C2%ABKazan%C2%BB_(2021-03-22),_interior_34.jpg'}
 ];
+// The generated sheets use 3 columns × 4 rows in reading order. Their cells are visualizations of the game interiors.
+const VENUE_VISUALS=[
+  ['venue-tatar-v1.webp','cafe',['Чирэм','Умай','Туган авылым','Татарская усадьба','Биляр','Дом чая','Пир','Булгар','Кыстыбый','Эчпочмак','Ногай','Tatar by Tubatay']],
+  ['venue-dining-v1.webp','cafe',['Дадиани','Грузинские истории','Сулугуни','Древняя Бухара','Чайхана Мархаба','Mathilde','Dia','Olio','Gina','Рёберная','Izakaya Bereg','New Asia']],
+  ['venue-night-v1.webp','bar',['Штофъ','Бармузей Васи Ложкина','Тринити','Петцольд','Соль','Top Hop','Истина','ReLab',['club','Ravez'],['club','Nebar'],['club','Jungle'],'Максимилианс']]
+];
+const venueVisuals=new Map();
+for(const [file,kind,names] of VENUE_VISUALS){
+  const sheet={file,image:null,requested:false};
+  for(const [index,entry] of names.entries()){
+    const [type,name]=Array.isArray(entry)?entry:[kind,entry];
+    venueVisuals.set(type+'|'+name,{sheet,index,generated:true});
+  }
+}
+function visualForVenue(it){
+  const profile=it.restaurant||(typeof Nightlife==='object'&&Nightlife.get(it.kind,it.name));
+  return profile?venueVisuals.get(it.kind+'|'+profile.name)||null:null;
+}
+function loadVenueVisual(photo){
+  const {sheet}=photo;
+  if(!sheet.requested){
+    sheet.requested=true;
+    const image=new Image();
+    image.onload=()=>{
+      sheet.image=image;
+      if(typeof placeChatLook==='function')placeChatLook();
+    };
+    image.src='img/venue-photos/'+sheet.file;
+  }
+  if(photo.image||!sheet.image)return;
+  const image=sheet.image,col=photo.index%3,row=Math.floor(photo.index/3);
+  const x=Math.round(col*image.width/3)+2,y=Math.round(row*image.height/4)+2;
+  const w=Math.round((col+1)*image.width/3)-x-2,h=Math.round((row+1)*image.height/4)-y-2;
+  const canvas=document.createElement('canvas');
+  canvas.width=w;canvas.height=h;
+  canvas.getContext('2d').drawImage(image,x,y,w,h,0,0,w,h);
+  photo.image=canvas;
+}
 function venuePhoto(it){
-  if(it.venueReference!==undefined)return it.venueReference;
-  const photo=VENUE_PHOTOS.find(p=>p.kind===it.kind&&p.name.test(it.name))||null;
-  it.venueReference=photo;
+  if(it.venueReference===undefined)it.venueReference=VENUE_PHOTOS.find(p=>p.kind===it.kind&&p.name.test(it.name))||visualForVenue(it);
+  const photo=it.venueReference;
+  if(photo?.generated){loadVenueVisual(photo);return photo;}
   if(photo&&!photo.requested){
     photo.requested=true;
     const image=new Image();
@@ -65,6 +103,10 @@ function showVenuePhotoCredit(photo){
   credit.hidden=!photo;
   if(!photo)return;
   const source=document.getElementById('venuePhotoSource'),license=document.getElementById('venuePhotoLicense');
+  source.hidden=license.hidden=!!photo.generated;
+  const label=document.getElementById('venuePhotoNote');
+  label.hidden=!photo.generated;
+  if(photo.generated)return;
   source.href=photo.source;
   source.textContent='Фото: '+photo.author;
   source.title='Wikimedia Commons · уменьшенная копия';
