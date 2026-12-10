@@ -16,7 +16,7 @@ function game(storage=new Map()){
   const events=[],hints=[],calls=[],dom=new Map(),dropped=[],returned=[];
   const c={
     player:{x:0,y:0,hx:1,hy:0,money:5000,energy:100,mood:50,food:80,pantry:0,drunk:0,state:'ok',replans:0},
-    clock:{minutes:100},scene:'city',world:{nodes,pedAdj:ped,carAdj:car,carNodes:[0,1,2,3],routes:[],stops:[],pois:[],squares:[],roads:[],meta:{},bbox:[-500,-500,3000,500]},
+    clock:{minutes:100},scene:'city',world:{nodes,ngrid:{query(x0,y0,x1,y1,add){nodes.forEach(([x,y],i)=>{if(x>=x0&&x<=x1&&y>=y0&&y<=y1)add(i);});}},pedAdj:ped,carAdj:car,carNodes:[0,1,2,3],routes:[],stops:[],pois:[],squares:[],roads:[],meta:{},bbox:[-500,-500,3000,500]},
     WALK_SPEED:2,GAME_SCALE:4,ECON:{owed:0,carCond:100},cam:{x:0,y:0,z:6,zt:6},SIT:{dossier:[]},
     cars:[],buses:[],walkers:[],flags:{},keys:{},joyVec:[0,0],weather:{kind:'clear'},FOLK:{list:[]},
     performance:{now:()=>1000},Math:Object.create(Math),TAU:Math.PI*2,setTimeout:()=>0,clearTimeout:()=>{},
@@ -133,7 +133,10 @@ test('successful taxi returns true, removes source car and ends the folk driver 
 });
 
 test('cancelled taxi approach cannot be resurrected by its late arrival callback',()=>{
-  const g=game();g.c.callTaxi(g.dest);const car=g.taxiCall().car,late=car.onScene;
+  const g=game();const graph=g.c.world.carAdj;
+  g.c.world.nodes.push([120,0]);graph.links.push([1]);graph.links[1].push(4);
+  g.c.hasAdj=(adj,n)=>!!adj.links[n]?.length;
+  g.c.callTaxi(g.dest);const car=g.taxiCall().car,late=car.onScene;
   g.c.cancelTrip();late();assert.equal(g.taxiCall(),null);assert.equal(car.taxiFor,false);assert.equal(car.onScene,null);
   assert.equal(g.c.player.money,5000);assert.equal(g.c.player.vehicle,undefined);
 });
