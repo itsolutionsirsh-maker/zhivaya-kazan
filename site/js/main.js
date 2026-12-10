@@ -507,7 +507,17 @@ let last=performance.now(),hudTimer=0,saveTimer=0,presTimer=0;
 // следующий кадр заказываем сразу: если в кадре что-то упадёт, игра не замрёт (раньше ошибка останавливала весь цикл — экран вставал)
 const FRAME_ERR=new Set();
 function frame(now){requestAnimationFrame(frame);if(now-last<15.5)return;   // не чаще ~60 кадров: на экранах 120 Гц вдвое меньше работы и батареи
-  try{frameBody(now);}catch(e){const k=String(e&&e.message);if(!FRAME_ERR.has(k)){FRAME_ERR.add(k);console.error('кадр:',e);}}}
+  try{frameBody(now);}catch(e){const k=String(e&&e.message);if(!FRAME_ERR.has(k)){FRAME_ERR.add(k);console.error('кадр:',e);}}
+  // Сторож: если busy стоит, а ни одного модального окна не открыто — сбрасываем, чтобы не зависало.
+  try{
+    if(player.busy){
+      const modals=['#chatModal','#bankModal','#menuModal','#howtoModal','#rallyModal','#speechModal','#logModal','#routeModal','#orderModal','#jobsModal','#questModal','#seasonModal','#profileModal'];
+      let any=false;
+      for(const s of modals){const el=document.querySelector(s);if(el&&!el.hidden){any=true;break;}}
+      if(!any)player.busy=false;
+    }
+  }catch(e){}
+}
 function frameBody(now){
   const rdt=Math.min(0.05,(now-last)/1000);last=now;
   if(world){const dt=cine?rdt*0.18:rdt;
