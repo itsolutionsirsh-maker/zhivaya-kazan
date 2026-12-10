@@ -47,10 +47,12 @@ test('story costumes reuse a weakly held look while inheriting current persona d
   s.persona.story='guard';s.drawPerson(0,0,1,0,s.persona,0,{});assert.notEqual(run('storyPersonLooks.get(persona).look'),look);
 });
 
-test('sun shadows stay finite, reverse during the day, fade at night and repeat daily',()=>{
+test('sun shadows stay finite, reverse during the day, fade at night and change gradually by season',()=>{
   const {s}=setup(),morning=s.citySun(8*60,0),evening=s.citySun(18*60,0);
   assert.ok(morning.x<0&&evening.x>0);assert.ok(s.citySun(23*60,1).alpha<morning.alpha/4);
-  assert.deepEqual(s.citySun(8*60+1440,0),morning);
+  const tomorrow=s.citySun(8*60+1440,0);
+  assert.ok(Math.hypot(tomorrow.x-morning.x,tomorrow.y-morning.y)<.02);
+  assert.notDeepEqual(s.citySun(8*60+1440*180,0),morning);
   for(let m=0;m<1440;m+=5){const sun=s.citySun(m,.5);assert.ok(Object.values(sun).every(Number.isFinite));assert.ok(Math.hypot(sun.x,sun.y)<.7);}
 });
 test('facade finish follows building use and coordinates, not chunk insertion order',()=>{
@@ -117,9 +119,10 @@ test('cafe geometry is bounded; cold frames resolve no more than two entrances',
   s.poiBuilding=p=>{lookups++;return p._b=b;};
   const pois=Array.from({length:20},(_,i)=>({t:'cafe',x:8+i/100,y:8}));
   s.drawCafeEntrances(pois);assert.equal(lookups,2);s.drawCafeEntrances(pois);assert.equal(lookups,4);
-  s.drawCafeEntrances(pois);assert.equal(lookups,6);s.drawCafeEntrances(pois);assert.equal(lookups,6);
+  s.drawCafeEntrances(pois);assert.equal(lookups,6);s.drawCafeEntrances(pois);assert.equal(lookups,8);
+  s.drawCafeEntrances(pois);assert.equal(lookups,8);
   for(let i=0;i<200;i++)s.cafeEntry({x:10,y:10},b);assert.equal(run('cafeEntryCache.size'),96);
-  s.LOD=0;s.drawCafeEntrances([{t:'cafe',x:2,y:2}]);assert.equal(lookups,6);assert.equal(created.length,0);
+  s.LOD=0;s.drawCafeEntrances([{t:'cafe',x:2,y:2}]);assert.equal(lookups,8);assert.equal(created.length,0);
 });
 test('stops retain the old distant silhouette; extra roof and bench only at LOD2',()=>{
   const {s,calls}=setup();s.LOD=0;s.drawStop({x:1,y:1,k:'bus'});assert.equal(calls.filter(c=>c[0]==='fillRect').length,1);

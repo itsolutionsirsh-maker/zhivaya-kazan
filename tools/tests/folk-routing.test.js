@@ -14,7 +14,7 @@ function city() {
     return elements.get(key);
   };
   const context = vm.createContext({
-    console, document: {querySelector: element}, window: {addEventListener() {}}, navigator: {}, matchMedia: () => ({matches: false}),
+    console, Image:class {}, document: {querySelector: element}, window: {addEventListener() {}}, navigator: {}, matchMedia: () => ({matches: false}),
     performance: {now: () => 0}, localStorage: {getItem: () => null, setItem() {}},
     player: {x: 0, y: 0, hx: 1, hy: 0, money: 1000, mood: 50, name: 'Игрок'},
     clock: {minutes: 600, day: 1}, scene: 'city', chatNpc: null, interior: null, cine: null,

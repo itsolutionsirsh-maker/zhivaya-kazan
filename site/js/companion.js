@@ -90,7 +90,7 @@ function drawCompanionMark(toS,z){if(!companion||companion.w.inside||player.insi
     else{const ax=dx-W/2,ay=dy-H/2,an=Math.atan2(ay,ax);ctx.translate(clamp(W/2+Math.cos(an)*(W/2-40),30,W-30),clamp(H/2+Math.sin(an)*(H/2-100),110,H-110));ctx.rotate(an);ctx.fillStyle='rgba(43,176,98,.95)';ctx.beginPath();ctx.moveTo(14,0);ctx.lineTo(-6,-8);ctx.lineTo(-6,8);ctx.closePath();ctx.fill();}}
   ctx.restore();}
 // один вызов: реплика жителя + что он решил сделать
-async function npcThink(w,extra){const base=w.isInterior&&interior?interior.ret:{x:w.x,y:w.y};
+async function npcThink(w,extra,signal){const base=w.isInterior&&interior?interior.ret:{x:w.x,y:w.y};
   const mem=w.p.memory.slice(-10);while(mem.length&&mem[0].role!=='user')mem.shift();
   const sys=contextForNpc(w)+companionContext(w)+`\nМеста рядом (называй только их, точными названиями): ${placesText(base.x,base.y)}.`+(extra?'\n'+extra:'')+
     (typeof guestHomeHint==='function'?guestHomeHint(w):'')+
@@ -98,10 +98,11 @@ async function npcThink(w,extra){const base=w.isInterior&&interior?interior.ret:
     ' Отвечай именно на последнюю реплику и на то, о чём уже договорились. Не меняй тему. Если спросили «куда» — назови место из договорённости или из списка рядом. Если звали пить пиво, кофе или есть — согласись или откажись и назови конкретное место из списка. Не говори про пробки, автобусы и салют, если об этом не спросили.'+
     ' action=go — вы только что договорились вместе пойти в конкретное место из списка (ты идёшь рядом и показываешь дорогу); follow — ты согласился пойти с собеседником, куда он поведёт, в том числе к нему домой; stop — ты прощаешься или больше не идёшь вместе; home — только если ТЫ зовёшь собеседника к себе, не наоборот. Соглашайся, только если это в твоём характере и у тебя есть время.';
   const turns=mem.map((m,i)=>i===mem.length-1?{role:'user',content:sys+'\n\nРеплика собеседника: '+m.content}:m);
-  const res=await sampleFn.json(turns,{cache:false,modelTier:'quick'});
+  const sample=sampleFn;
+  const res=await sample.json(turns,{cache:false,modelTier:'quick',signal});
   const action=['follow','go','stop'].includes(res&&res.action)||(res&&res.action==='home'&&typeof guestHomeOk==='function'&&guestHomeOk(w))?res.action:'none';
   let reply=String((res&&res.reply)||'').trim()||'…';
-  if(typeof tooMuchTatar==='function'&&tooMuchTatar(reply)){try{const fix=await sampleFn.json([{role:'user',content:'Перепиши реплику целиком по-русски. Смысл сохрани. Татарских слов не больше одного, и только короткое: рәхмәт, айда, яхшы, эчпочмак. Татарских предложений нельзя.\nРеплика: '+reply+'\nJSON: {"reply":"..."}'}],{cache:false,modelTier:'quick'});const n=String((fix&&fix.reply)||'').trim();reply=n&&!tooMuchTatar(n)?n:'Скажу проще: я тебя понял.';}catch(e){reply='Скажу проще: я тебя понял.';}}
+  if(typeof tooMuchTatar==='function'&&tooMuchTatar(reply)){try{const fix=await sample.json([{role:'user',content:'Перепиши реплику целиком по-русски. Смысл сохрани. Татарских слов не больше одного, и только короткое: рәхмәт, айда, яхшы, эчпочмак. Татарских предложений нельзя.\nРеплика: '+reply+'\nJSON: {"reply":"..."}'}],{cache:false,modelTier:'quick',signal});const n=String((fix&&fix.reply)||'').trim();reply=n&&!tooMuchTatar(n)?n:'Скажу проще: я тебя понял.';}catch(e){reply='Скажу проще: я тебя понял.';}}
   return {reply,action,place:String((res&&res.place)||'').slice(0,80)};}
 function talkBlob(w){return norm(((w&&w.p&&w.p.memory)||[]).slice(-8).map(m=>m.content).join(' '));}
 function spotKind(w,kinds){const base=w&&w.isInterior&&typeof interior!=='undefined'&&interior&&interior.ret?interior.ret:{x:(w&&w.x)||player.x,y:(w&&w.y)||player.y};

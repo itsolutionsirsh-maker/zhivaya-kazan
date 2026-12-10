@@ -33,16 +33,16 @@ function client(){
 test('room identity uses venue coordinates and name, not player entrance or chunk index',()=>{
   assert.equal(room,VenueRoom.key('cafe',{x:100,y:200},' КАФЕ '));assert.notEqual(room,other);
   assert.notEqual(room,VenueRoom.key('cafe',{x:100,y:200},'Другое кафе'));
-  assert.equal(VenueRoom.key('home',{x:100,y:200},'Квартира'),null);
+  assert.match(VenueRoom.key('home',{x:100,y:200},'Квартира'),/^v1:home:/);
   for(const kind of ['metro','prosecutor','constructor','__proto__'])assert.equal(VenueRoom.key(kind,{x:1,y:2},'x'),null);
 });
-test('untrusted room packets reject private rooms, oversized IDs, malformed and out-of-room coordinates',()=>{
+test('room packets reject invalid room keys, oversized IDs, malformed and out-of-room coordinates',()=>{
   assert.ok(VenueRoom.read(pose()));
   for(const d of [{...pose(),b:0},{...pose(),room:'home'},{...pose(),room:'x'.repeat(100)},{...pose(),ix:NaN},{...pose(),iy:Infinity},{...pose(),ix:-1},{...pose(),ix:17},{...pose(),iy:13},{...pose(),ihx:'1'}])assert.equal(VenueRoom.read(d),null);
   assert.equal(VenueRoom.read({...pose(),ihx:500}).ihx,1);
   assert.equal(VenueRoom.capacity('cafe'),40);
   assert.equal(VenueRoom.capacity(room),40);
-  assert.equal(VenueRoom.capacity('home'),0);
+  assert.equal(VenueRoom.capacity('home'),6);
 });
 test('a full venue leaves the extra player on the street and tells them',()=>{
   const {s,add,sent}=server(),full=VenueRoom.key('cafe',{x:5,y:6},'Полное'),cap=VenueRoom.capacity(full);

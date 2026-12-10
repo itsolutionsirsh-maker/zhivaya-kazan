@@ -10,7 +10,7 @@ const points={P:[0,0],D:[1000,0],A:[10,0],Z:[990,0],G:[100,0],H:[900,0],B:[0,600
 function route(name,from='A',to='Z',ride=1000){return {ref:name,stops:[{n:name+' start',s:0,p:points[from]},{n:name+' end',s:ride,p:points[to]}]};}
 function game(links,routes){
   const context=vm.createContext({
-    document:{querySelector:()=>({addEventListener(){}})},matchMedia:()=>({matches:false}),
+    document:{querySelector:()=>({style:{},addEventListener(){}})},matchMedia:()=>({matches:false}),
     player:{x:0,y:0},WALK_SPEED:6,
     routePoint:(r,s)=>r.stops.find(st=>st.s===s).p,
     input:{points,links,routes},

@@ -119,7 +119,8 @@ function seatHomeTogether(it){if(!companion)return;const npc=it.npcs.find(n=>n.c
     const warm=typeof weather!=='undefined'&&weather&&weather.t!=null?weather.t>=16:true;
     if(it.kind==='home'&&warm&&!npc.p.coatOff)setTimeout(()=>{if(scene!=='interior'||interior!==it)return;const coat=npc.p.female?pick(['Жарко тут. Куртку сниму, ладно? В свитере даже уютнее. Можно сяду ближе?','Ну и тепло у тебя. Повешу куртку. В свитере я вроде ничего, скажи честно.','Сейчас куртку сниму, а то запарюсь. И давай уже говорить нормально, не как в подъезде.']):pick(['Жарко. Куртку сниму и сяду ближе, если не против.','Печка у тебя. Куртку повешу. В свитере как-то живее, да?']);npc.p.coatOff=true;npc.p.memory.push({role:'assistant',content:coat});if(chatNpc===npc&&!$('#chatModal').hidden)appendMsg('npc',coat);else addEvent(`${npc.p.name}: ${coat}`,'say');},3200);
   },700);}
-function interiorPhoto(it){if(it&&it===interior){const g=typeof tableFrameCanvas==='function'?tableFrameCanvas():null;if(g)return g;}const photo=it&&venuePhoto(it);if(photo?.image)return photo.image;if(it&&it.photoImg)return it.photoImg;const k=it&&shotKind(it);return k&&shotImg[k]||null;}
+function interiorBackdrop(it){const photo=it&&venuePhoto(it);if(photo?.image)return photo.image;if(it?.photoImg)return it.photoImg;return it?getShotImage(shotKind(it)):null;}
+function interiorPhoto(it){const table=it&&it===interior&&typeof tableFrameCanvas==='function'?tableFrameCanvas():null;return table||interiorBackdrop(it);}
 function privateTogether(){if(scene!=='interior'||!interior||typeof companion==='undefined'||!companion)return false;const k=interior.kind;
   if(k==='home'||k==='guest'||k==='hotelroom')return true;const npc=interior.npcs&&interior.npcs.find(n=>n.companionOf===companion.w);return !!(npc&&npc.seated);}
 function exitInterior(){const it=interior;if(!it)return;const backRoom=it.kind==='hotelroom'&&typeof stayLive==='function'&&stayLive();for(const f of it.furn){f.comp=null;f.ordered=null;}it.npcs=it.npcs.filter(n=>!n.companionOf);if(orderCtx)closeOrder();scene='city';interior=null;showVenuePhotoCredit(null);player.inside=false;player.x=it.ret.x;player.y=it.ret.y;cam.x=player.x;cam.y=player.y;player.iwp=null;sharedTransition();if(backRoom)setHint('Вы на улице у гостиницы. Номер оплачен до 12:00 — у двери можно вернуться.');}
@@ -265,7 +266,7 @@ function interiorView(it,width,height){
 function renderInterior(){const it=interior;LOD=2;ctx.setTransform(DPR,0,0,DPR,0,0);
   const im=typeof interiorPhoto==='function'?interiorPhoto(it):null;
   const photo=venuePhoto(it);
-  showVenuePhotoCredit(photo?.image&&im===photo.image?photo:null);
+  showVenuePhotoCredit(photo?.image?photo:null);
   if(im){const s=Math.max(W/im.width,H/im.height),dw=im.width*s,dh=im.height*s;ctx.drawImage(im,(W-dw)/2,(H-dh)/2,dw,dh);const homePic=it.kind==='home'&&!(im instanceof HTMLCanvasElement);ctx.fillStyle=im instanceof HTMLCanvasElement?'rgba(16,22,26,.28)':homePic?'rgba(10,14,16,.32)':'rgba(16,22,26,.58)';ctx.fillRect(0,0,W,H);}
   else{ctx.fillStyle='#10161A';ctx.fillRect(0,0,W,H);}
   const {iz,ox,oy}=interiorView(it,W,H);it.iz=iz;it.ox=ox;it.oy=oy;
@@ -383,8 +384,16 @@ $('#chatOrder').addEventListener('click',()=>{const w=chatNpc;if(!w||!w.tableF||
 // ===== Кадр на входе: короткое фото заведения (site/img/inside/*.jpg), потом обычная комната =====
 // Нет файла — ничего не показываем. Клик или движение пропускают кадр. В то же место второй раз за минуту не повторяем.
 const SHOT_KINDS=['cafe','bar','restaurant','shop','pharmacy','home','bank','office','theatre','museum','hotel','hospital','university','library','metro','school','worship','police','market','bakery','tea','barber','flower','gym','hall','clothes','beauty','alcohol','hardware','electronics','books','station','court','sports','workshop','mall','butcher','jewelry','gift','furniture','fire','farewell','tobacco','optics','pet'];const shotImg={};const shotSeen=new Map();let shotT=null;
-// фото качаем, когда город уже на экране: при входе 600 КБ картинок мешали карте
-(function shotLater(){const L=$('#loading');if(L&&!L.hidden){setTimeout(shotLater,700);return;}setTimeout(()=>{for(const k of SHOT_KINDS){const im=new Image();im.onload=()=>{shotImg[k]=im;};im.onerror=()=>{};im.src='img/inside/'+k+'.jpg';}},1500);})();
+function getShotImage(kind){
+  if(!kind)return null;
+  if(!Object.hasOwn(shotImg,kind)){
+    shotImg[kind]=null;
+    const image=new Image();
+    image.onload=()=>{shotImg[kind]=image;if(typeof placeChatLook==='function')placeChatLook();};
+    image.src='img/inside/'+kind+'.jpg';
+  }
+  return shotImg[kind];
+}
 const SHOT_ST={
   clothes:'clothes',shoes:'clothes',bag:'clothes',fabric:'clothes',tailor:'clothes',second_hand:'clothes',
   beauty:'beauty',cosmetics:'beauty',perfumery:'beauty',massage:'beauty',tattoo:'beauty',chemist:'beauty',

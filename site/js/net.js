@@ -53,9 +53,10 @@ async function httpLoop(){for(;;){
   await new Promise(r=>setTimeout(r,document.hidden?3000:800));}}
 
 function makeHttpSample(){
-  const call=async(input,json)=>{const msgs=typeof input==='string'?[{role:'user',content:input}]:input;const r=await fetch('api.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({a:'llm',id:myCid,messages:msgs,json:!!json}),cache:'no-store'});const j=await r.json();if(!j.text){if((j.err==='quota'||j.err==='budget')&&!Net.quotaTold){Net.quotaTold=true;setHint(j.err==='quota'?'Лимит живых ответов на сегодня исчерпан — жители отвечают по-простому':'Жители сегодня наговорились — отвечают по-простому');}throw {code:j.err||'upstream_error'};}return j.text;};
-  const f=async(input,opts)=>({text:await call(input,false)});
-  f.json=async(input,opts)=>{const t=await call(input,true);let v=null;try{v=JSON.parse(t);}catch(e){const m=t.match(/[\[{][\s\S]*[\]}]/);if(m)try{v=JSON.parse(m[0]);}catch(_){}}
+  const call=async(input,json,signal)=>{const controller=signal?null:new AbortController();const timeout=controller&&setTimeout(()=>controller.abort(),8000);
+    try{const msgs=typeof input==='string'?[{role:'user',content:input}]:input;const r=await fetch('api.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({a:'llm',id:myCid,messages:msgs,json:!!json}),cache:'no-store',signal:signal||controller.signal});const j=await r.json();if(!j.text){if((j.err==='quota'||j.err==='budget')&&!Net.quotaTold){Net.quotaTold=true;setHint(j.err==='quota'?'Лимит живых ответов на сегодня исчерпан — жители отвечают по-простому':'Жители сегодня наговорились — отвечают по-простому');}throw {code:j.err||'upstream_error'};}return j.text;}finally{clearTimeout(timeout);}};
+  const f=async(input,opts)=>({text:await call(input,false,opts?.signal)});
+  f.json=async(input,opts)=>{const t=await call(input,true,opts?.signal);let v=null;try{v=JSON.parse(t);}catch(e){const m=t.match(/[\[{][\s\S]*[\]}]/);if(m)try{v=JSON.parse(m[0]);}catch(_){}}
     if(v===null)throw {code:'invalid_json',text:t};if(v&&!Array.isArray(v)&&typeof v==='object'){const ks=Object.keys(v);if(ks.length===1&&Array.isArray(v[ks[0]]))return v[ks[0]];}return v;};
   return f;}
 

@@ -8,8 +8,8 @@ function setup(){
     if(k==='createLinearGradient'||k==='createRadialGradient')return ()=>({addColorStop(){}});
     return (...args)=>{assert.ok(args.filter(a=>typeof a==='number').every(Number.isFinite),k+' must be finite');calls.push([k,...args]);};
   }});
-  const s={ctx:context(),DPR:2,Math,rrect(c,x,y,w,h,r){assert.ok(w>=0&&h>=0&&r>=0);c.rect(x,y,w,h);},
-    seeded:()=>()=>.4,hashStr:()=>123,makePersona:()=>({memory:[]}),pick:a=>a[0],
+  const s={ctx:context(),DPR:2,Math,CLOTHES:['#90736B'],SKINS:['#E0A080'],rrect(c,x,y,w,h,r){assert.ok(w>=0&&h>=0&&r>=0);c.rect(x,y,w,h);},
+    rnd:(lo,hi)=>(lo+hi)/2,seeded:()=>()=>.4,hashStr:()=>123,makePersona:()=>({memory:[]}),pick:a=>a[0],
     document:{createElement(tag){assert.equal(tag,'canvas');const c={getContext:()=>context()};created.push(c);return c;}}};
   vm.createContext(s);const interior=read('site/js/interior.js');vm.runInContext(interior.slice(0,interior.indexOf('function enterInterior(')),s);
   vm.runInContext(read('site/js/interior-look.js'),s);
