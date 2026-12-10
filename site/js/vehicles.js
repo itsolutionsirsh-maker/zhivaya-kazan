@@ -93,7 +93,7 @@ function vehiclePath(v,wx,wy,noFinal){const light=isLightVehicle(v.kind),adj=lig
   let wps=pathToWaypoints(path,adj,light?'ped':'car');if(path.length===1||!wps.length){const n=world.nodes[g];if(dist(v.x,v.y,n[0],n[1])>10||!clearLine(v.x,v.y,n[0],n[1])){setHint('Маршрут не найден');return null;}wps=[[n[0],n[1]]];}
   if(!noFinal&&clearLine(wps[wps.length-1][0],wps[wps.length-1][1],wx,wy))wps.push([wx,wy]);return wps;}
 function driveTo(wx,wy,noFinal){const v=player.vehicle;if(!v)return false;const wps=vehiclePath(v,wx,wy,noFinal);if(!wps)return false;
-  v.auto={wps,i:0};setHint(v.kind==='own'?'Машина едет сама. Другую точку можно указать кликом':isLightVehicle(v.kind)?`Едем на ${v.spec.word}`:v.kind==='taxi'?'Таксист везёт вас. E — выйти раньше':'Едем по маршруту. WASD — перехватить руль');return true;}
+  v.auto={wps,i:0};setHint(v.kind==='own'?'Машина едет сама. Другую точку можно указать кликом':isLightVehicle(v.kind)?`Едем на ${v.spec.word}`:v.kind==='taxi'?'Таксист везёт вас. Можно выйти раньше.':'Едем по маршруту. Возьмите управление, чтобы перехватить руль');return true;}
 function updateVehicle(dt){const v=player.vehicle;if(!v)return;const s=v.spec;
   if(v.damaged>0){v.damaged-=dt;v.speed=0;return;}
   let thr=0,steer=0;const ownDrive=v.kind==='own';
@@ -106,7 +106,7 @@ function updateVehicle(dt){const v=player.vehicle;if(!v)return;const s=v.spec;
   if(v.ferz||(v.kind==='own'&&typeof ferzOn==='function'&&ferzOn())){v.ferz=true;vmax=Math.max(vmax,16);if(ns&&ns.seg.r&&ns.seg.r.jam)vmax=Math.max(vmax,14);}
   if(v.auto&&v.auto.wps&&v.auto.wps.length){const a=v.auto;const look=s.len>3?8:4;let guard=0;while(a.i<a.wps.length-1&&guard++<80){const wp=a.wps[a.i],nx=a.wps[a.i+1];if(!wp||!nx){a.i++;continue;}const d=dist(wp[0],wp[1],v.x,v.y),dn=dist(nx[0],nx[1],v.x,v.y);if(d<look||dn+1<d)a.i++;else break;}
     const tp=a.wps[a.i];const dT=dist(tp[0],tp[1],v.x,v.y);
-    if(a.i>=a.wps.length-1&&dT<2.5){v.auto=null;v.speed=0;if(v.kind==='taxi'||(typeof companion!=='undefined'&&companion&&companion.homeVisit)){try{exitVehicle();}catch(e){player.vehicle=null;player.busy=false;setHint('Вы вышли из такси');}return;}setHint('Приехали. E — выйти');}
+    if(a.i>=a.wps.length-1&&dT<2.5){v.auto=null;v.speed=0;if(v.kind==='taxi'||(typeof companion!=='undefined'&&companion&&companion.homeVisit)){try{exitVehicle();}catch(e){player.vehicle=null;player.busy=false;setHint('Вы вышли из такси');}return;}setHint('Приехали. Выберите «Выйти».');}
     else{const want=Math.atan2(tp[1]-v.y,tp[0]-v.x);const cur=Math.atan2(v.hy,v.hx);const dd=angDiff(cur,want);steer=clamp(dd*2.2,-1,1);
       let lim=Math.min(vmax,Math.abs(dd)>0.8?3.2:Math.abs(dd)>0.35?6.5:vmax);const ahead=obstacleAhead(vehProxy(v),cars.concat(buses),carSee);lim=limitBySpace(lim,ahead);if(a.i>=a.wps.length-2)lim=Math.min(lim,1.5+dT*0.5);
       thr=v.speed<lim-0.3?1:v.speed>lim+0.3?-1:0;if(lim===0&&v.speed<0.2){thr=0;v.speed=0;v.waitT=(v.waitT||0)+dt;}else if(v.speed>1)v.waitT=0;}}

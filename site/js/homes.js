@@ -207,7 +207,7 @@ function homeSitWithGuest(){
   homeSatKey=key;
   if(interior.guestOf)return;
   homeSeat(interior,false);
-  setHint('Гость уже в квартире. Подойдите и нажмите E — написать.');
+  setHint('Гость уже в квартире. Подойдите к нему и выберите «Написать».');
 }
 function homeGuestAction(){
   if(typeof peerRender==='undefined'||player.inside||!peerRender)return null;
@@ -263,8 +263,8 @@ if(typeof enterInterior==='function'){const homeEnter0=enterInterior;enterInteri
     const together=src&&src.together;
     if(!together)homeSeat(interior,!!interior.guestOf);
     const look=HOME_LOOKS[interior.homeLook]||HOME_LOOKS['21'];
-    if(interior.guestOf){setHint(`Квартира ${interior.guestOf}: тот же кадр, что у хозяина. E — написать.`);addEvent(`Вы в гостях. ${look.line}`);}
-    else if(!together){setHint('Вы дома. Ходите по квартире: телевизор, кровать, кухня, компьютер. E — действие.');addEvent(look.line);}
+    if(interior.guestOf){setHint(`Квартира ${interior.guestOf}: подойдите к хозяину, чтобы написать.`);addEvent(`Вы в гостях. ${look.line}`);}
+    else if(!together){setHint('Вы дома. Ходите по квартире: телевизор, кровать, кухня, компьютер. Подойдите к предмету, чтобы выбрать действие.');addEvent(look.line);}
   }
   return it0;
 };}

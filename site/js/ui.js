@@ -15,22 +15,22 @@ function uiFeedRemaining(at,now){return Math.max(0,5500-(now-at));}
   if(typeof document==='undefined')return;
   const root=document.documentElement,phone=matchMedia('(max-width:640px), (pointer:coarse) and (max-height:500px)');
   const needs=document.getElementById('needsPanel'),money=document.getElementById('moneyLbl'),debt=document.getElementById('debtLbl');
+  const status=document.getElementById('hudStatus'),wallet=document.getElementById('hudWallet');
   const compactMoney=new Intl.NumberFormat('ru-RU',{notation:'compact',maximumFractionDigits:1});
   const text=(el,s)=>{if(el&&el.textContent!==s)el.textContent=s;};
   const moneyText=(n,compact)=>compact&&Math.abs(n)>=100000?compactMoney.format(n)+' ₽':fmtMoney(n);
-  const setExpanded=on=>{needs.setAttribute('aria-expanded',String(on));window.uiUpdateHud();};
+  const setExpanded=on=>{if(needs.getAttribute('aria-expanded')===String(on))return;status.setAttribute('aria-expanded',String(on));needs.setAttribute('aria-expanded',String(on));window.uiUpdateHud();};
   window.uiUpdateHud=function(){
-    const expanded=needs.getAttribute('aria-expanded')==='true',compact=phone.matches&&!expanded;
+    const compact=phone.matches;
     const owed=(player.debt||0)+(typeof ECON!=='undefined'?(ECON.owed||0)+(ECON.loan?ECON.loan.left||0:0):0);
     text(money,moneyText(player.money,compact));money.title=fmtMoney(player.money);
     debt.hidden=owed<=0;text(debt,(compact?'⚖ ':'Долг: ')+moneyText(owed,compact));debt.title='Долг за жильё, по суду и кредиту: '+fmtMoney(owed);
-    if(phone.matches)needs.setAttribute('aria-label',`Состояние: энергия ${Math.round(player.energy)}%, сытость ${Math.round(player.food)}%, настроение ${Math.round(player.mood)}%. Деньги ${fmtMoney(player.money)}${owed>0?', долг '+fmtMoney(owed):''}. Нажмите для подробностей`);
+    if(phone.matches)status.setAttribute('aria-label',`${fmtTime()} · Состояние персонажа`);
   };
-  needs.addEventListener('click',()=>{if(phone.matches)setExpanded(needs.getAttribute('aria-expanded')!=='true');});
-  needs.addEventListener('keydown',e=>{if(phone.matches&&(e.key==='Enter'||e.key===' ')){e.preventDefault();e.stopPropagation();setExpanded(needs.getAttribute('aria-expanded')!=='true');}});
-  document.addEventListener('pointerdown',e=>{if(phone.matches&&!needs.contains(e.target))setExpanded(false);},{passive:true});
+  status.addEventListener('click',()=>setExpanded(status.getAttribute('aria-expanded')!=='true'));
+  document.addEventListener('pointerdown',e=>{if(!status.contains(e.target)&&!needs.contains(e.target))setExpanded(false);},{passive:true});
   document.addEventListener('keydown',e=>{if(e.key==='Escape')setExpanded(false);});
-  // Один общий контейнер для статуса поездки, спутника и скорости, без переноса кнопки E.
+  // Один общий контейнер для статуса поездки, спутника и скорости.
   const trips=document.createElement('div');trips.className='ui-trip-stack';
   document.getElementById('tripBox').before(trips);
   for(const id of ['tripBox','compBox','vehBox'])trips.append(document.getElementById(id));
@@ -73,8 +73,8 @@ function uiFeedRemaining(at,now){return Math.max(0,5500-(now-at));}
   }
   new MutationObserver(syncFeed).observe(feedBox,{childList:true});
   function layout(){
-    needs.setAttribute('role',phone.matches?'button':'group');needs.tabIndex=phone.matches?0:-1;
-    needs.setAttribute('aria-label',phone.matches?'Состояние и деньги. Нажмите для подробностей':'Состояние и деньги');
+    needs.setAttribute('role','group');needs.setAttribute('aria-label','Состояние персонажа');
+    if(phone.matches)status.after(wallet);else debt.before(wallet);
     setExpanded(false);syncViewport();syncFeed();
   }
   phone.addEventListener('change',layout);
@@ -91,7 +91,7 @@ function uiFeedRemaining(at,now){return Math.max(0,5500-(now-at));}
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',enhanceToday,{once:true});else enhanceToday();
 
   // Не закрываем обязательную анкету и конфликт двух устройств без их штатного действия.
-  const closes={eveningMatchModal:'eveningMatchClose',socialModal:'socialClose',nearbyPlacesModal:'nearbyPlacesClose',errandsModal:'errandsClose',courtModal:'courtClose',courtyardModal:'courtyardClose',yardModal:'yardClose',territoryModal:'territoryClose',territoryMeeting:'territoryMeetingClose',howtoModal:'howtoClose',rallyModal:'rallyCancel',speechModal:'speechClose',questModal:'qClose',seasonModal:'seasonClose',routeModal:'rtClose',hotelModal:'hotelClose',orderModal:'orderClose',jobsModal:'jobsClose',bankModal:'bankClose',logModal:'logClose',chatModal:'chatClose',menuModal:'menuClose',inviteModal:'inviteClose',tgIntro:'tgIntroSkip',adminModal:'adminClose'};
+  const closes={eveningMatchModal:'eveningMatchClose',socialModal:'socialClose',nearbyPlacesModal:'nearbyPlacesClose',errandsModal:'errandsClose',courtModal:'courtClose',courtyardModal:'courtyardClose',yardModal:'yardClose',territoryModal:'territoryClose',territoryMeeting:'territoryMeetingClose',howtoModal:'howtoClose',rallyModal:'rallyCancel',speechModal:'speechClose',questModal:'qClose',seasonModal:'seasonClose',routeModal:'rtClose',hotelModal:'hotelClose',orderModal:'orderClose',jobsModal:'jobsClose',bankModal:'bankClose',logModal:'logClose',chatModal:'chatClose',menuModal:'menuClose',shopModal:'shopClose',inviteModal:'inviteClose',tgIntro:'tgIntroSkip',adminModal:'adminClose'};
   const modals=[...document.querySelectorAll('.modal')];
   for(const modal of modals){
     const box=modal.querySelector('.box');if(!box)continue;

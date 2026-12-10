@@ -6,8 +6,9 @@
   const providers=[],box=document.createElement('section');box.id='nextGoal';box.hidden=true;box.setAttribute('aria-label','Ближайшая цель');
   box.innerHTML='<div class="goal-copy"><small id="goalContext"></small><strong id="goalTitle"></strong><p id="goalText"></p></div><div class="goal-actions"><button class="btn primary" id="goalGo" type="button"></button><button class="btn" id="goalFold" type="button" aria-label="Свернуть цель" aria-expanded="true">−</button></div>';
   document.querySelector('#hud .mid').prepend(box);
-  const el=id=>document.getElementById(id);let current=null,folded=false,identity=null,baseline=null,initialized=false,resumed=false,last='';
-  function resetAccount(){const key=typeof acct!=='undefined'&&acct?acct.token:'';if(key===identity)return;identity=key;baseline=null;initialized=false;resumed=false;folded=false;last='';}
+  const compact=matchMedia('(max-width:640px), (pointer:coarse) and (max-height:500px)');
+  const el=id=>document.getElementById(id);let current=null,folded=compact.matches,identity=null,baseline=null,initialized=false,resumed=false,last='';
+  function resetAccount(){const key=typeof acct!=='undefined'&&acct?acct.token:'';if(key===identity)return;identity=key;baseline=null;initialized=false;resumed=false;folded=compact.matches;last='';}
   function refresh(){
     resetAccount();current=select(providers);
     const visible=!!current&&scene==='city'&&!player.busy&&!player.inside&&player.state==='ok'&&!SIT.card;
@@ -15,9 +16,11 @@
     const key=JSON.stringify([current.id,current.title,current.text,current.label,current.context,current.disabled,folded]);if(key===last)return;last=key;
     el('goalContext').textContent=current.context||'Ближайшее дело';el('goalTitle').textContent=current.title;el('goalText').textContent=current.text;
     el('goalGo').textContent=current.label||'Продолжить';el('goalGo').disabled=!!current.disabled;
-    box.dataset.folded=String(folded);el('goalFold').textContent=folded?'+':'−';el('goalFold').setAttribute('aria-expanded',String(!folded));el('goalFold').setAttribute('aria-label',folded?'Развернуть цель':'Свернуть цель');
+    box.dataset.folded=String(folded);el('goalFold').textContent=folded?'⌄':'⌃';el('goalFold').setAttribute('aria-expanded',String(!folded));el('goalFold').setAttribute('aria-label',folded?'Развернуть цель':'Свернуть цель');
   }
   el('goalFold').onclick=()=>{folded=!folded;refresh();};
+  box.querySelector('.goal-copy').onclick=()=>{if(compact.matches&&folded)el('goalFold').click();};
+  compact.addEventListener('change',()=>{folded=compact.matches;refresh();});
   el('goalGo').onclick=()=>{refresh();if(!current||current.disabled)return;const run=current.run;resumed=true;run();refresh();};
   root.cityObjectives={register(p){providers.push(p);},refresh,active:()=>current};
   root.cityObjectives.register({priority:100,read(){

@@ -46,7 +46,7 @@ if(typeof findAction==='function'){const fa0=findAction;window.findAction=findAc
 // ---------- пассажир едет вместе с машиной водителя ----------
 function tpBoardNow(){const r=TP.ride;if(!r||r.side!=='passenger')return;TP.board=null;player.waypoints=null;player.navDest=null;
   const pr=peerRender.get(r.with);TP.car={x:pr?pr.x:player.x,y:pr?pr.y:player.y,hx:pr?pr.hx:0,hy:pr?pr.hy:1,tp:true,upcoming:()=>null};player.bus=TP.car;
-  setHint(`Едем до «${r.dest.name}». E — выйти`);}
+  setHint(`Едем до «${r.dest.name}». Можно выйти раньше кнопкой «Выйти».`);}
 function tpOut(){const c=TP.car;if(c&&player.bus===c){player.bus=null;let ex=c.x-c.hy*2.2,ey=c.y+c.hx*2.2;if(typeof inBuilding==='function'&&inBuilding(ex,ey)){ex=c.x+c.hy*2.2;ey=c.y-c.hx*2.2;}player.x=ex;player.y=ey;}
   TP.car=null;TP.board=null;TP.ride=null;TP.lostT=0;}
 // true — шаг игрока сделан здесь (идёт к машине), обычный не нужен
@@ -124,7 +124,7 @@ setInterval(()=>{if(TP.wait&&performance.now()-TP.wait.at>90e3)TP.wait=null;if(T
 // ---------- «Таксист недели» — в окне «Работа», у кого есть своя машина ----------
 if(typeof renderJobs==='function'){const rj=renderJobs;window.renderJobs=renderJobs=function(){rj.apply(this,arguments);if(!Net.taxi||!(typeof ownCar!=='undefined'&&ownCar))return;
   const head=$('#jobsMine');if(!head)return;const c=document.createElement('div');c.className='rt-card';c.id='taxiTop';const b=document.createElement('b');b.textContent='🚕 Таксист недели';
-  const s=document.createElement('span');s.textContent='На своей машине можно подвозить игроков: подъедьте к игроку и нажмите E. Цену называете вы, от 80 до 400 ₽, деньги — вам на карту, когда довезёте.';
+  const s=document.createElement('span');s.textContent='На своей машине можно подвозить игроков: подъедьте к игроку и выберите «Подвезти». Цену называете вы, от 80 до 400 ₽, деньги — вам на карту, когда довезёте.';
   const ol=document.createElement('ol');ol.className='bar-top';c.append(b,s,ol);head.append(c);
   (async()=>{try{const r=await fetch('api.php?a=ratings',{cache:'no-store'});const j=r.ok?await r.json():null;const list=j&&j.ok&&Array.isArray(j.taxiWeek)?j.taxiWeek:null;if(!list)return;
     if(!list.length){const li=document.createElement('li');li.textContent='На этой неделе ещё никто никого не подвёз';ol.append(li);return;}

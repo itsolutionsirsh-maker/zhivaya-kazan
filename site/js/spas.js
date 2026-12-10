@@ -171,7 +171,7 @@ if(typeof spotAction==='function'){const spaSpot0=spotAction;spotAction=function
     if(f.spot==='jacuzzi')return spaDo('jacuzzi',f);
     if(f.spot==='spatea')return spaDo('tea',f);
     if(f.spot==='spalens')return {label:'Фото и гифка зала',run:()=>spaCard(spaHere()||{style:it.spaStyle,note:'',n:it.name})};
-    if(f.spot==='spadeck')return {label:'Стойка: сеанс уже оплачен',run:()=>setHint('Кушетка, джакузи и чай входят. Подойдите к ним и нажмите E.')};
+    if(f.spot==='spadeck')return {label:'Стойка: сеанс уже оплачен',run:()=>setHint('Кушетка, джакузи и чай входят. Подойдите и выберите, чем воспользоваться.')};
   }
   return spaSpot0(f,it);};}
 if(typeof drawFurniture==='function'){const spaDraw0=drawFurniture;drawFurniture=function(f,it,t){

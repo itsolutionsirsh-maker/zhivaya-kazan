@@ -78,7 +78,7 @@ function journeyTick(){
   if(dist(player.x,player.y,p.object.x,p.object.y)<4.5){p.stage='board';player.waypoints=null;}
 }
 function journeyText(){
-  const p=JOURNEY.rental;if(p)return `${journeyIcon(p.object.kind)} ${p.stage==='board'?'Транспорт рядом · нажмите E':'Идём к транспорту'} · ${p.dest.n}`;
+  const p=JOURNEY.rental;if(p)return `${journeyIcon(p.object.kind)} ${p.stage==='board'?'Транспорт рядом · можно сесть':'Идём к транспорту'} · ${p.dest.n}`;
   const v=player.vehicle;if(v&&v.dest)return `${journeyIcon(v.kind)} ${v.auto?'Едем':'Остановились'}: ${v.dest.n} · ${fmtDist(dist(player.x,player.y,v.dest.x,v.dest.y))}`;
   if(JOURNEY.resume)return `🚶 Поездка прервана · ${JOURNEY.resume.n}`;return null;
 }

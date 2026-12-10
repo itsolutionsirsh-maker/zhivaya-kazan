@@ -85,7 +85,7 @@ function motoMoney(n) {
 
 function buyMoto(model) {
   if (player.hasMoto) {
-    setHint("Мотик уже ваш. Он на карте — подойдите и нажмите E.");
+    setHint("Мотик уже ваш. Подойдите к нему на карте и выберите «Сесть».");
     return;
   }
   if ((player.money || 0) < model.price) {

@@ -159,7 +159,7 @@ function faRide(s,dst,fixed){const w=s.w;if(fixed&&player.money<fixed){setHint(`
   const f=faFolkOf(w),c=new Car(fixed?'car':'taxi',n);if(fixed)c.color=w.p.clothes||'#5A6B8C';c.state='scene';c.speed=0;c.ttl=0;c.taxiFor=true;cars.push(c);
   taxiCall={car:c,dest:dst,state:'here',t:0,folkDriver:f&&f.id,driver:w.p.name,fixedFare:fixed||null};endSit(s);if(f&&f.w){f.w.state='folkStay';f.w.path=null;}
   if(boardTaxi())addEvent(fixed?`🚗 Бомбила ${w.p.name} везёт: ${dst.n}, договорились на ${fmtMoney(fixed)}`:`🚕 Таксист ${w.p.name} везёт: ${dst.n}, по счётчику`,'say');
-  else if(taxiCall&&dist(player.x,player.y,c.x,c.y)>9){setHint('Машина у обочины — подойдите и нажмите E');updateTripBox();}}
+  else if(taxiCall&&dist(player.x,player.y,c.x,c.y)>9){setHint('Подойдите к машине у обочины, чтобы сесть');updateTripBox();}}
 
 // раз в 1,5–2,5 минуты кто-то из своих людей рядом подходит сам
 defWatch(dt=>{if(!world||typeof FOLK==='undefined'||!FOLK.ready)return;FA.t-=dt;if(FA.t>0)return;FA.t=3;if(!faCanStart())return;

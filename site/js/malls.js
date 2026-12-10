@@ -128,7 +128,7 @@ function mallReply(w){if(!(interior&&interior.kind==='mall')||!w||!w.p)return nu
   const line=/охран/.test(job)?pick(['Проходите. Пакеты не ставьте у эскалатора.','Камеры в галерее, я просто стою у выхода.','На втором этаж кино. В зал со своей едой не надо.']):
     /кассир/.test(job)?pick(['Сеанс через десять минут. Зал тёмный, места свободные.','Билет в кассе. Это обычный фильм, не трансляция.','Попкорн рядом, если голодные.']):
     /покупатель/.test(job)?pick(['В «'+where+'» сегодня людно, но к витринам пройти можно.','Я за книгами. Наверху тише.','Фуд-корт вон там, если проголодались.']):
-    pick(['Витрина слева — одежда, справа техника. Цены на вывеске.','Фуд-корт у эскалатора. Второй этаж — кино.','Могу подсказать отдел. Покупать — у самой витрины, клавиша E.']);
+    pick(['Витрина слева — одежда, справа техника. Цены на вывеске.','Фуд-корт у эскалатора. Второй этаж — кино.','Могу подсказать отдел. Для покупки подойдите к витрине.']);
   return {reply:line,action:'none',place:''};}
 function mallMount(){if(typeof world==='undefined'||!world||!world.pois||typeof llToXY!=='function'||mallMount.done)return;mallMount.done=true;
   for(const m of MALLS){const xy=llToXY(m.ll);let near=null,bd=80;
@@ -172,7 +172,7 @@ if(typeof spotAction==='function'){const mallSpot0=spotAction;spotAction=functio
     if(f.spot==='food')return {label:'Фуд-корт · 420 ₽',run:mallFood};
     if(f.spot==='up')return {label:'Эскалатор на 2 этаж · кино',run:()=>mallFloorGo(true)};
     if(f.spot==='down')return {label:'Эскалатор на 1 этаж · магазины',run:()=>mallFloorGo(false)};
-    if(f.spot==='info'){const m=mallHere();return {label:'Стойка справочной',run:()=>setHint(m?m.note+' Витрины — E, эскалатор — кино.':'Галерея. Витрины открываются клавишей E.')};}
+    if(f.spot==='info'){const m=mallHere();return {label:'Стойка справочной',run:()=>setHint(m?m.note+' Подойдите к витрине, чтобы открыть её. Эскалатор ведёт в кино.':'Подойдите к витрине, чтобы открыть её.')};}
   }
   return mallSpot0(f,it);};}
 if(typeof drawFurniture==='function'){const mallDraw0=drawFurniture;drawFurniture=function(f,it,t){
