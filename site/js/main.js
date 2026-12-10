@@ -33,6 +33,7 @@ setInterval(()=>{if(feedEl.childElementCount)renderFeed();},1000);
 $('#logBtn').addEventListener('click',()=>{$('#logBtn').classList.remove('ping');$('#logModal').hidden=false;player.busy=true;renderFeed();$('#logList').scrollTop=0;});
 $('#logClose').addEventListener('click',()=>{$('#logModal').hidden=true;player.busy=false;});
 function fmtTime(){const h=Math.floor(clock.minutes/60)%24,m=Math.floor(clock.minutes%60);return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0');}
+const touchControls=matchMedia('(max-width:640px), (pointer:coarse)');
 let hintTtl=0;function setHint(t,ttl){const h=$('#hint');h.textContent=t;h.hidden=false;hintTtl=ttl||5;}
 
 // ---------- старт мира ----------
@@ -89,7 +90,7 @@ function beginHomePick(){if(!player.hasCar||flags.homePinned||pickingHome)return
 function maybeAskHome(){if(!player.hasCar||flags.homePinned||pickingHome||player.flat)return;if(player.home&&ownCar){flags.homePinned=true;return;}if($('#profileModal')&&!$('#profileModal').hidden)return;if($('#howtoModal')&&!$('#howtoModal').hidden){flags.needHome=true;return;}beginHomePick();}
 
 // ---------- автобус ----------
-function boardBus(bus,stop){if(player.vehicle||player.bus||player.inside)return false;journeyHint('boarding',bus,player.x,player.y,bus.x,bus.y);player.fare=null;player.bus=bus;startSit('fare');player.waitingStop=null;player.exitNext=false;if(window.citySaveShot)citySaveShot(/трамва/i.test(busWord(bus.route.type))?'Трамвай':'Автобус');addEvent(`Вы сели в ${busWord(bus.route.type).toLowerCase()} ${bus.route.ref} на «${stop.n}»`);const nx=bus.upcoming();setHint(`Следующая: «${nx?nx.n:'конечная'}» · E — выйти`);}
+function boardBus(bus,stop){if(player.vehicle||player.bus||player.inside)return false;journeyHint('boarding',bus,player.x,player.y,bus.x,bus.y);player.fare=null;player.bus=bus;startSit('fare');player.waitingStop=null;player.exitNext=false;if(window.citySaveShot)citySaveShot(/трамва/i.test(busWord(bus.route.type))?'Трамвай':'Автобус');addEvent(`Вы сели в ${busWord(bus.route.type).toLowerCase()} ${bus.route.ref} на «${stop.n}»`);const nx=bus.upcoming();setHint(`Следующая: «${nx?nx.n:'конечная'}». Выход — на следующей остановке.`);}
 function leaveBus(stop){const b=player.bus;if(player.busPlan&&!busPlanExit(b,stop))player.busPlan=null;player.bus=null;player.fare=null;player.exitNext=false;player.x=b.x-b.hy*4;player.y=b.y+b.hx*4;journeyHint('exiting',b,b.x,b.y,player.x,player.y);addEvent(`Вы вышли на «${stop.n}»`);}
 
 // ---------- действия ----------
@@ -107,7 +108,7 @@ function findAction(){
   {const ja=journeyAction();if(ja)return ja;}
   if(taxiCall&&taxiCall.state==='here'&&dist(taxiCall.car.x,taxiCall.car.y,player.x,player.y)<9)return actTarget({label:`Сесть в такси и ехать ${typeof taxiRideWhere==='function'?taxiRideWhere(taxiCall.dest):'по адресу'}`,run:boardTaxi},taxiCall.car,'taxi');
   if(taxiCall&&taxiCall.car&&!player.vehicle){const d=dist(taxiCall.car.x,taxiCall.car.y,player.x,player.y),where=typeof taxiRideWhere==='function'?taxiRideWhere(taxiCall.dest):'по адресу';
-    if(taxiCall.state==='here')return {label:`Такси ждёт в ${fmtDist(d)}. Подойдите и нажмите E — поедете ${where}`,run:()=>setHint('Жёлтая метка — ваше такси. Подойдите и нажмите E')};
+    if(taxiCall.state==='here')return {label:`Такси ждёт · ${fmtDist(d)} · ${where}`,run:()=>setHint('Подойдите к жёлтой метке. Появится действие «Сесть в такси».')};
     return {label:`Ждём ваше такси · ${typeof taxiEta==='function'?taxiEta(d):''} · ${fmtDist(d)}. Как подъедет, сядете сами и поедете ${where}`,run:()=>setHint('Машина остановится рядом и вы сядете сами')};}
   if(player.vehicle){const v=player.vehicle;if(v.damaged>0)return {label:`Ждём ГИБДД… ${Math.ceil(v.damaged)} с`,run:()=>{}};
     if(v.kind==='own'&&v.speed<1&&typeof ECON!=='undefined'&&ECON.carCond<95&&world.pois.some(p=>p.t==='fuel'&&dist(p.x,p.y,v.x,v.y)<18))return repairAction(false);
@@ -336,14 +337,16 @@ function findMe(){
   clampCam();
 }
 function clampCam(){const bb=world.bbox;cam.x=clamp(cam.x,bb[0],bb[2]);cam.y=clamp(cam.y,bb[1],bb[3]);}
-canvas.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'&&e.clientX<180&&e.clientY>innerHeight-200)return;try{canvas.setPointerCapture(e.pointerId);}catch(_){}ptrs.set(e.pointerId,[e.clientX,e.clientY]);
+canvas.addEventListener('pointerdown',e=>{try{canvas.setPointerCapture(e.pointerId);}catch(_){}ptrs.set(e.pointerId,[e.clientX,e.clientY]);
   if(ptrs.size===2){const [a,b]=[...ptrs.values()];pinch={d:Math.hypot(a[0]-b[0],a[1]-b[1])||1,z:cam.zt};pdown=null;dragging=false;return;}
   pdown={x:e.clientX,y:e.clientY,lx:e.clientX,ly:e.clientY,t:performance.now()};dragging=false;});
 canvas.addEventListener('pointermove',e=>{if(!ptrs.has(e.pointerId))return;ptrs.set(e.pointerId,[e.clientX,e.clientY]);
   if(pinch&&ptrs.size>=2){const [a,b]=[...ptrs.values()];cam.zt=cam.z=clamp(pinch.z*Math.hypot(a[0]-b[0],a[1]-b[1])/pinch.d,zMin(),16);return;}
   if(!pdown||scene!=='city')return;if(!dragging&&Math.hypot(e.clientX-pdown.x,e.clientY-pdown.y)>6){dragging=true;cam.free=true;canvas.style.cursor='grabbing';hideLook();}
   if(dragging){cam.x-=(e.clientX-pdown.lx)/cam.z;cam.y-=(e.clientY-pdown.ly)/cam.z;pdown.lx=e.clientX;pdown.ly=e.clientY;clampCam();}});
-canvas.addEventListener('pointercancel',e=>{ptrs.delete(e.pointerId);pinch=null;pdown=null;dragging=false;canvas.style.cursor='';});
+function cancelMapGesture(){pinch=null;pdown=null;dragging=false;canvas.style.cursor='';}
+canvas.addEventListener('pointercancel',e=>{ptrs.delete(e.pointerId);cancelMapGesture();});
+canvas.addEventListener('lostpointercapture',e=>{if(ptrs.delete(e.pointerId))cancelMapGesture();});
 canvas.addEventListener('pointerup',e=>{ptrs.delete(e.pointerId);if(pinch){if(ptrs.size<2)pinch=null;pdown=null;return;}if(!pdown)return;if(dragging){dragging=false;pdown=null;canvas.style.cursor='';return;}const moved=Math.hypot(e.clientX-pdown.x,e.clientY-pdown.y);pdown=null;if(moved>8||player.busy||player.bus||player.state==='hurt')return;
   if(scene==='interior'){const it=interior,x=(e.clientX-it.ox)/it.iz,y=(e.clientY-it.oy)/it.iz,pr=sharedPeerAt(x,y,.8);if(pr){openChatPanel('dm',pr.key);return;}player.iwp=[x,y];return;}
   const wx=cam.x+(e.clientX-innerWidth/2)/cam.z,wy=cam.y+(e.clientY-innerHeight/2)/cam.z;
@@ -456,9 +459,17 @@ function cutCorners(wps,px,py){if(wps.length<3)return wps;const far=(a,b)=>Math.
   for(let j=0;j<wps.length-2;j++){const d=far(wps[j],end);if(d>400||tot-run2[j]<d*1.3)continue;if(clearLine(wps[j][0],wps[j][1],end[0],end[1])){wps=wps.slice(0,j+1).concat([end]);break;}}
   return wps;}
 const joy=$('#joy'),joyKnob=joy.querySelector('i');let joyVec=[0,0],joyId=null,joyOrigin=null;
-joy.addEventListener('pointerdown',e=>{joyId=e.pointerId;joyOrigin=[e.clientX,e.clientY];joy.setPointerCapture(e.pointerId);});
-joy.addEventListener('pointermove',e=>{if(e.pointerId!==joyId)return;let dx=e.clientX-joyOrigin[0],dy=e.clientY-joyOrigin[1];const m=Math.hypot(dx,dy);if(m>44){dx*=44/m;dy*=44/m;}joyVec=[dx/44,dy/44];joyKnob.style.transform=`translate(${dx}px,${dy}px)`;});
-const joyEnd=e=>{if(e.pointerId!==joyId)return;joyId=null;joyVec=[0,0];joyKnob.style.transform='';};joy.addEventListener('pointerup',joyEnd);joy.addEventListener('pointercancel',joyEnd);
+joy.addEventListener('pointerdown',e=>{if(joyId!==null)return;joyId=e.pointerId;joyOrigin=[e.clientX,e.clientY];joy.setPointerCapture(e.pointerId);});
+joy.addEventListener('pointermove',e=>{if(e.pointerId!==joyId)return;let dx=e.clientX-joyOrigin[0],dy=e.clientY-joyOrigin[1];const m=Math.hypot(dx,dy);const radius=joy.clientWidth*.37;if(!radius)return;if(m>radius){dx*=radius/m;dy*=radius/m;}joyVec=[dx/radius,dy/radius];joyKnob.style.transform=`translate(${dx}px,${dy}px)`;});
+function clearJoy(){joyId=null;joyOrigin=null;joyVec=[0,0];joyKnob.style.transform='';}
+const joyEnd=e=>{if(e.pointerId===joyId)clearJoy();};
+for(const event of ['pointerup','pointercancel','lostpointercapture'])joy.addEventListener(event,joyEnd);
+function clearHeldInput(){
+  for(const key in keys)keys[key]=false;
+  clearJoy();ptrs.clear();cancelMapGesture();
+}
+window.addEventListener('blur',clearHeldInput);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)clearHeldInput();});
 
 // ---------- обновление игрока ----------
 function updatePlayer(dt){routeTick();player.stepping=false;
@@ -508,15 +519,17 @@ let last=performance.now(),hudTimer=0,saveTimer=0,presTimer=0;
 const FRAME_ERR=new Set();
 function frame(now){requestAnimationFrame(frame);if(now-last<15.5)return;   // не чаще ~60 кадров: на экранах 120 Гц вдвое меньше работы и батареи
   try{frameBody(now);}catch(e){const k=String(e&&e.message);if(!FRAME_ERR.has(k)){FRAME_ERR.add(k);console.error('кадр:',e);}}
-  // Сторож: если busy стоит, а ни одного модального окна не открыто — сбрасываем, чтобы не зависало.
-  try{
-    if(player.busy){
-      const modals=['#chatModal','#bankModal','#menuModal','#howtoModal','#rallyModal','#speechModal','#logModal','#routeModal','#orderModal','#jobsModal','#questModal','#seasonModal','#profileModal'];
-      let any=false;
-      for(const s of modals){const el=document.querySelector(s);if(el&&!el.hidden){any=true;break;}}
-      if(!any)player.busy=false;
-    }
-  }catch(e){}
+  recoverIdleInput(now);
+}
+let idleBusySince=null;
+function recoverIdleInput(now){
+  const occupied=player.busy&&(cine || (typeof METRO!=='undefined'&&METRO.ride?.phase==='go') ||
+    document.querySelector('.modal:not([hidden]), #zkTodayPanel:not([hidden])') ||
+    SIT.active.some(s=>!s.done&&(s.aiding||s.busk>0)));
+  if(!player.busy||occupied){idleBusySince=null;return;}
+  // Give scene transitions time to open their next card before releasing a stale input lock.
+  idleBusySince??=now;
+  if(now-idleBusySince>=1600){player.busy=false;idleBusySince=null;}
 }
 function frameBody(now){
   const rdt=Math.min(0.05,(now-last)/1000);last=now;
@@ -541,7 +554,7 @@ function updateHud(){$('#clock').textContent=fmtTime();$('#dayLbl').textContent=
   setBar('#bEnergy',player.energy);setBar('#bFood',player.food);setBar('#bMood',player.mood);{const dr=player.drunk||0;const on=dr>1;$('#lDrunk').hidden=!on;$('#bDrunk').hidden=!on;if(on){setBar('#bDrunk',dr);$('#lDrunk').textContent='🍺 '+(drunkLabel()||'хмель');}}$('#moneyLbl').textContent=fmtMoney(player.money);{const r=player.rep||0;const nl=$('#nameLbl');const t=player.name+(r?` · ⭐ ${r>0?'+':''}${r}`:'');if(nl.textContent!==t){nl.textContent=t;nl.title='Репутация в городе: '+r;}}
   if(typeof window.uiUpdateHud==='function')window.uiUpdateHud();
   const v=player.vehicle;const vb=$('#vehBox');if(v){vb.hidden=false;const kmh=Math.round(Math.abs(v.speed)*3.6);const mins=Math.max(0,playMinutesNow()-v.startMin);$('#vehLbl').textContent=`${journeyIcon(v.kind)} ${v.spec.label} · ${kmh} км/ч${v.spec.perMin?' · '+Math.round(mins)+' мин · '+Math.round(v.spec.start+mins*v.spec.perMin)+' ₽':''}${v.onRoad===false&&!isLightVehicle(v.kind)?' · вне дороги':''}${v.auto?' · автопилот':''}`;}else vb.hidden=true;
-  currentAction=player.busy?null:findAction();const ab=$('#actBtn');if(currentAction){ab.hidden=false;ab.innerHTML='';const k=document.createElement('kbd');k.textContent='E';ab.append(k,document.createTextNode(currentAction.label));}else ab.hidden=true;}
+  currentAction=player.busy?null:findAction();const ab=$('#actBtn');ab.hidden=!currentAction;if(currentAction&&ab.lastElementChild.textContent!==currentAction.label)ab.lastElementChild.textContent=currentAction.label;}
 function setBar(sel,v){const b=$(sel),n=Math.round(clamp(v,0,100));b.querySelector('i').style.width=clamp(v,0,100)+'%';b.classList.toggle('low',v<22);b.setAttribute('aria-valuenow',String(n));b.title=b.getAttribute('aria-label')+': '+n+'%';const value=b.parentElement.querySelector('.need-value');if(value&&value.textContent!==n+'%')value.textContent=n+'%';}
 
 // ---------- мультиплеер ----------

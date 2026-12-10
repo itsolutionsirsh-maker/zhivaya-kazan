@@ -262,6 +262,7 @@ function drawActionTarget(toS,z,nameBox){
     ctx.moveTo(sx+dx*(r-5),sy+dy*r);ctx.lineTo(sx+dx*r,sy+dy*r);ctx.lineTo(sx+dx*r,sy+dy*(r-5));
   }
   ctx.strokeStyle='#142B27';ctx.lineWidth=5;ctx.stroke();ctx.strokeStyle='#FFDA69';ctx.lineWidth=2.5;ctx.stroke();
+  if(typeof touchControls!=='undefined'&&touchControls.matches){ctx.restore();return;}
   // Значок с внешней стороны цели, дальше от игрока. Координаты читаем с живого at, без таймеров и пульсации.
   const dx=x-player.x,dy=y-player.y,L=Math.hypot(dx,dy);
   // Ограничиваем всегда, в том числе когда имя далеко и не было столкновения с ним.

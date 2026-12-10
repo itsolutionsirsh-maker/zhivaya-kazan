@@ -66,7 +66,7 @@ defSit('sick',{title:'Человеку плохо',auto:true,weight:2,cool:700,
   start(s){const w=findWalker(10,45);if(!w)return false;takeActor(s,w,'hurt');w.ttl=9999;s.w=w;
     mark(s,'sick',w.x,w.y,'🆘','Человеку плохо',{color:'#D64545',arrow:true});addEvent(`🆘 Прохожему плохо — ${placeName(w.x,w.y)}`,'alert');
     sitCard({s,icon:'🆘',tone:'alert',title:'Человеку плохо',text:`${w.p.name}, ${w.p.age} лет, упал${heShe(w,'','а')} на тротуаре ${placeName(w.x,w.y)} и не встаёт.`,ttl:15,
-      choices:[{t:'Вызвать скорую (112)',primary:true,run:()=>sickCall(s,true)},{t:'Подбежать помочь',run:()=>{walkTo(w.x+0.8,w.y+0.8,true);setHint('Подойдите вплотную и нажмите E — первая помощь');}},{t:'Пройти мимо',run:()=>{sitRep(-3,'прошли мимо человека, которому плохо');s.autoT=20;}}],
+      choices:[{t:'Вызвать скорую (112)',primary:true,run:()=>sickCall(s,true)},{t:'Подбежать помочь',run:()=>{walkTo(w.x+0.8,w.y+0.8,true);setHint('Подойдите вплотную. Появится кнопка «Оказать первую помощь».');}},{t:'Пройти мимо',run:()=>{sitRep(-3,'прошли мимо человека, которому плохо');s.autoT=20;}}],
       onTimeout:()=>{s.autoT=20;}});return true;},
   update(s,dt){const w=s.w;
     if(s.autoT!=null&&!s.ac&&!s.aided){s.autoT-=dt;if(s.autoT<=0){addEvent('Кто-то из прохожих вызвал скорую');sickCall(s,false);}}
@@ -118,7 +118,7 @@ defSit('dog',{title:'Пропала собака',auto:true,weight:1.5,cool:900,
   start(s){const q=spotNear(80,180);if(!q)return false;const o=findWalker(60,220);if(!o)return false;takeActor(s,o);s.o=o;const b=pick(DOGS);
     s.dog={x:q[0],y:q[1],hx:1,hy:0,ph:0,tx:q[0],ty:q[1],home:q,T:0,name:pick(['Бублик','Чак-чак','Рыжик','Тузик','Сэм','Лаки']),breed:b.n,c:b.c};s.reward=pick([1000,1500,2000]);s.maxT=720;
     sitCard({s,icon:'🐕',title:`Пропала собака: ${s.dog.name}`,text:`Объявление на столбе: «Пропал ${b.n} ${s.dog.name}. Последний раз видели ${placeName(q[0],q[1])}. Вознаграждение ${fmtMoney(s.reward)}. Звонить: ${o.p.name}».`,ttl:16,
-      choices:[{t:'Поискать',primary:true,run:()=>{mark(s,'dogarea',s.dog.home[0],s.dog.home[1],'🔍','Видели здесь',{arrow:true});setHint(`Ищите ${s.dog.name} рядом с меткой 🔍 и нажмите E`);}},{t:'Не до этого',run:()=>{}}]});return true;},
+      choices:[{t:'Поискать',primary:true,run:()=>{mark(s,'dogarea',s.dog.home[0],s.dog.home[1],'🔍','Видели здесь',{arrow:true});setHint(`Ищите ${s.dog.name} рядом с меткой 🔍. Подойдите ближе и выберите действие.`);}},{t:'Не до этого',run:()=>{}}]});return true;},
   update(s,dt){const d=s.dog;d.ph+=dt*8;let tx,ty,spd;
     if(s.follow){const tgt=s.give?[s.o.x+1,s.o.y]:[player.x,player.y];const dd=dist(d.x,d.y,tgt[0],tgt[1]);if(dd>1.6){tx=tgt[0];ty=tgt[1];spd=Math.min(WALK_SPEED*1.2,1.5+dd*0.8);}else{tx=d.x;ty=d.y;spd=0;}if(dd>60){d.x=tgt[0]+1;d.y=tgt[1];}}
     else{d.T-=dt;if(d.T<=0){d.T=rnd(2,5);const an=Math.random()*TAU,R=rnd(2,9);const nx=d.home[0]+Math.cos(an)*R,ny=d.home[1]+Math.sin(an)*R;if(!inBuilding(nx,ny)){d.tx=nx;d.ty=ny;}}tx=d.tx;ty=d.ty;spd=1.3;}

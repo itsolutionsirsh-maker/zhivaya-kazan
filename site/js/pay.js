@@ -3,27 +3,17 @@
   const RATE=100,MIN=100,MAX=10000;
   const TOPS=[100,300,500,1000];
   function money(n){return (n||0).toLocaleString('ru-RU');}
-  function ensure(){
-    let m=document.getElementById('shopModal');if(m)return m;
-    m=document.createElement('div');m.className='modal';m.id='shopModal';m.hidden=true;
-    m.innerHTML='<div class="box"><h2>Пополнить карту</h2><p class="hint" id="shopBal"></p><div class="field" id="shopMailRow"><label for="shopMail">Почта для оплаты</label><input id="shopMail" type="email" maxlength="80" autocomplete="email" placeholder="name@mail.ru"></div><p class="hint" id="shopMailNote">Почта нужна платёжному сервису: один адрес на аккаунт. На сайт номер карты не попадает.</p><div class="field"><label for="shopSum">Сумма, ₽</label><input id="shopSum" type="number" inputmode="numeric" min="100" max="10000" step="1" value="500" placeholder="От 100 до 10 000"></div><p class="hint" id="shopGet">500 ₽ → 50 000 игровых</p><div class="stack" id="shopTops"></div><p class="hint" id="shopAfter" hidden></p><p class="legal"><a href="pay.html" target="_blank" rel="noopener">Раздел оплаты</a> · <a href="prices.html" target="_blank" rel="noopener">цены</a> · <a href="terms.html" target="_blank" rel="noopener">соглашение</a> · <a href="privacy.html" target="_blank" rel="noopener">конфиденциальность</a> · <a href="mailto:support@lifegorod.com">support@lifegorod.com</a></p><div class="row"><button class="btn primary" id="shopGo" type="button">Пополнить</button><button class="btn" id="shopClose" type="button">Закрыть</button></div></div>';
-    m.querySelector('#shopClose').addEventListener('click',()=>{m.hidden=true;if(typeof player!=='undefined')player.busy=false;});
-    m.querySelector('#shopSum').addEventListener('input',paintGet);
-    m.querySelector('#shopGo').addEventListener('click',()=>topup(amount(),m.querySelector('#shopGo')));
-    document.body.append(m);m.querySelector('#shopClose').addEventListener('click',()=>{m.hidden=true;if(typeof player!=='undefined')player.busy=false;});
-    return m;
-  }
+  const shop=()=>document.getElementById('shopModal');
   function paint(){
-    const m=ensure();const note=m.querySelector('#shopBal');
+    const m=shop();const note=m.querySelector('#shopBal');
     const have=typeof player!=='undefined'&&player?player.money||0:0;
     note.textContent=acct
-      ?'На карте '+money(have)+' ₽. Карта одна на аккаунт: в Телеграме это ваш Телеграм, на сайте — тот же вход. 1 ₽ = '+RATE+' в игре. Вывести нельзя.'
-      :'Пополнить можно только после входа. Карта привязана к аккаунту: в Телеграме это ваш Телеграм, на сайте — тот же аккаунт. Без входа деньги остаются только в этом браузере.';
-    const mailRow=m.querySelector('#shopMailRow'),mailNote=m.querySelector('#shopMailNote');
-    if(mailRow)mailRow.hidden=!acct;
-    if(mailNote)mailNote.hidden=!acct;
+      ?'Баланс '+money(have)+' игровых ₽. Деньги зачислятся на ваш аккаунт. Вывода нет.'
+      :'Войдите в аккаунт, чтобы пополнять игровую карту и пользоваться ей с любого устройства.';
+    for(const id of ['shopMailRow','shopMailNote','shopSumRow','shopGet','shopGo'])document.getElementById(id).hidden=!acct;
     const tops=m.querySelector('#shopTops');tops.innerHTML='';
     const after=m.querySelector('#shopAfter');if(after){after.hidden=true;after.textContent='';}
+    syncAvailability();
     if(!acct){const b=document.createElement('button');b.className='btn primary';b.type='button';b.textContent='Войти';b.addEventListener('click',openLogin);tops.append(b);return;}
     const mail=m.querySelector('#shopMail');
     if(mail&&!mail.value){try{const saved=localStorage.getItem('zkMail');if(saved)mail.value=saved;}catch(e){}}
@@ -47,23 +37,24 @@
     const email=mailOf();
     if(!email){setHint('Укажите почту: она нужна для оплаты');const el=document.getElementById('shopMail');if(el)el.focus();return;}
     try{localStorage.setItem('zkMail',email);}catch(e){}
-    if(typeof Net!=='undefined'&&!Net.pay){if(after){after.hidden=false;after.textContent='Сумма '+money(n)+' ₽ принята. Оплата на сервере ещё не включена — ссылка появится на следующем этапе.';}return;}
+    if(!Net.pay){syncAvailability();return;}
     btn.disabled=true;
     let j;try{j=await acctCall('pay',{token:acct.token,top:n,email});}catch(e){j={err:'net'};}
     btn.disabled=false;
-    if(!j||!j.url){const msg=j&&j.err==='off'?'Сумма принята. Оплата ещё не включена — ссылка появится на следующем этапе.':j&&j.err==='email'?'Почта не похожа на адрес':'Не удалось открыть оплату';if(after){after.hidden=false;after.textContent=msg;}setHint(msg);return;}
+    if(!j||!j.url){const msg=j&&j.err==='off'?'Пополнение сейчас недоступно.':j&&j.err==='email'?'Почта не похожа на адрес':'Не удалось открыть оплату';if(after){after.hidden=false;after.textContent=msg;}setHint(msg);return;}
     go(j.url);
   }
   function openLogin(){
     const shop=document.getElementById('shopModal');if(shop)shop.hidden=true;
-    const menu=document.getElementById('menuModal');if(menu)menu.hidden=false;
+    document.getElementById('menuBtn').click();
     const box=document.getElementById('acctBox');if(box)box.scrollIntoView({block:'center'});
-    const n=document.getElementById('acctName');if(n)n.focus();
+    const n=document.getElementById('acctName');if(n)requestAnimationFrame(()=>n.focus());
     if(typeof player!=='undefined')player.busy=true;
   }
   function openShop(){
-    ensure();paint();
-    const m=document.getElementById('shopModal');m.hidden=false;if(typeof player!=='undefined')player.busy=true;
+    const menu=document.getElementById('menuModal');if(!menu.hidden)document.getElementById('menuClose').click();
+    paint();
+    shop().hidden=false;if(typeof player!=='undefined')player.busy=true;
     if(!acct)return;
     claim();
   }
@@ -80,7 +71,13 @@
     if(/pay=back/.test(location.search)&&typeof acctSave==='function')await acctSave();
     const m=document.getElementById('shopModal');if(m&&!m.hidden)paint();
   }
+  function syncAvailability(){
+    const notice=document.getElementById('shopAvailability');
+    notice.hidden=!!Net.pay;notice.textContent=Net.pay?'':'Приём платежей сейчас выключен.';
+    document.getElementById('shopGo').disabled=!Net.pay;
+  }
   function paySync(){
+    syncAvailability();
     const on=!!(Net.pay&&window.cityPlatform&&(cityPlatform.id==='web'||cityPlatform.id==='tg'));
     if(window.cityPlatform)cityPlatform.canPay=on;
     const b=document.getElementById('shopBtn');if(b)b.hidden=false;
@@ -89,7 +86,11 @@
   function boot(){
     const wear=document.getElementById('wearBtn');if(!wear||document.getElementById('shopBtn'))return;
     const b=document.createElement('button');b.className='btn';b.id='shopBtn';b.type='button';b.textContent='Пополнить';
-    b.addEventListener('click',()=>{const menu=document.getElementById('menuModal');if(menu)menu.hidden=true;openShop();});
+    b.addEventListener('click',openShop);
+    document.getElementById('balanceTopUp').addEventListener('click',openShop);
+    document.getElementById('shopClose').addEventListener('click',()=>{shop().hidden=true;player.busy=false;});
+    document.getElementById('shopSum').addEventListener('input',paintGet);
+    document.getElementById('shopGo').addEventListener('click',e=>{if(acct)topup(amount(),e.currentTarget);});
     wear.after(b);paySync();
   }
   window.paySync=paySync;

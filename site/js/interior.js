@@ -94,7 +94,7 @@ function makeInterior(kind,name,key,room){
   return it;}
 function enterInterior(src){if(window.citySaveShot&&src&&src.kind==='metro')citySaveShot('Метро');const key=src.key,room=sharedVenueKey(src),cacheKey=room||key;let it=interiorCache.get(cacheKey);if(!it){it=makeInterior(src.kind,src.name,key,room);interiorCache.set(cacheKey,it);}it.room=room;window.socialEvenings?.prepareRoom(it,room);refreshCrowd(it);folkInterior(it);homeItemsSync(it);
   interior=it;scene='interior';player.inside=true;it.st=src&&src.st||it.st||'';it.place=src&&src.place||it.place||'';companionEnter(it);if(src.together)seatHomeTogether(it);sitOnEnter(it);it.ret={x:player.x,y:player.y,hx:player.hx,hy:player.hy};if(!src.together){player.ix=it.spawn?it.spawn.x:it.w/2;player.iy=it.spawn?it.spawn.y:it.h-1.1;player.ihx=it.spawn?it.spawn.hx:0;player.ihy=it.spawn?it.spawn.hy:-1;}player.iwp=null;player.waypoints=null;player.talkTarget=null;sharedTransition();
-  addEvent(`Вы зашли в ${qName(src.name)}`);if(!flags.enteredOnce){flags.enteredOnce=true;setHint('Внутри: подойдите к столику, стойке или человеку и нажмите E. Выход — внизу');}}
+  addEvent(`Вы зашли в ${qName(src.name)}`);if(!flags.enteredOnce){flags.enteredOnce=true;setHint('Подойдите к столику, стойке или человеку и выберите действие. Выход — внизу');}}
 function seatHomeTogether(it){if(!companion)return;const npc=it.npcs.find(n=>n.companionOf===companion.w);if(!npc)return;
   const table=it.furn.find(f=>f.spot==='table'),sofa=it.furn.find(f=>f.t==='sofa');
   const onSofa=it.kind==='home'&&sofa;
@@ -374,7 +374,7 @@ function placeOrder(m,treat){if(!orderCtx)return;const {f,it,cn}=orderCtx;const 
     const t=treat?pick(TREAT_THX):pick(SELF_LINES).replace('сам(а)',pp.female?'сама':'сам').replace('давно тут не была... то есть не был',pp.female?'давно тут не была':'давно тут не был');
     cn.say={t,ttl:6};nearLine(pp.name,t,false);pp.memory.push({role:'user',content:`[${player.name} ${treat?'угощает тебя':'сел(а) с тобой за столик, каждый платит за себя'}: ${m.n}, «${it.name}»]`});pp.memory.push({role:'assistant',content:t});
     addEvent(`«${it.name}», вы и ${pp.name}: ${m.n}${treat?' (вы угостили)':''}. Сытость +${m.food}, настроение +${m.mood+5}`,'say');
-    closeOrder();setHint('Сидите вместе. E — поговорить');return;}
+    closeOrder();setHint('Сидите вместе. Выберите «Поговорить».');return;}
   addEvent(`«${it.name}»: ${m.n}. Сытость +${m.food}, настроение +${m.mood}`);closeOrder();}
 $('#orderTreat').addEventListener('change',renderOrder);
 $('#orderClose').addEventListener('click',closeOrder);

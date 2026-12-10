@@ -21,6 +21,25 @@ test('only a deliberate downward drag closes a sheet',()=>{
   assert.equal(context.uiSwipeCloses(10,100),true);
   for(const [x,y] of [[0,30],[0,-100],[80,100],[40,72]])assert.equal(context.uiSwipeCloses(x,y),false);
 });
+test('stale input recovers, but open overlays and active scenes keep control',()=>{
+  let overlay=false;
+  const state={player:{busy:true},cine:null,METRO:{ride:null},SIT:{active:[]},
+    document:{querySelector:()=>overlay?{}:null}};
+  const main=fs.readFileSync(path.join(__dirname,'../../site/js/main.js'),'utf8');
+  vm.runInNewContext(main.slice(main.indexOf('let idleBusySince'),main.indexOf('function frameBody')),state);
+  const step=state.recoverIdleInput;
+  for(const kind of ['overlay','metro','firstAid','cinematic']){
+    state.player.busy=true;
+    overlay=kind==='overlay';
+    state.METRO.ride=kind==='metro'?{phase:'go'}:null;
+    state.SIT.active=kind==='firstAid'?[{aiding:true}]:[];
+    state.cine=kind==='cinematic'?{}:null;
+    step(1000);step(3000);assert.equal(state.player.busy,true,kind);
+  }
+  state.cine=null;
+  step(4000);step(5599);assert.equal(state.player.busy,true);
+  step(5600);assert.equal(state.player.busy,false);
+});
 test('rebuilding the feed does not restart the event lifetime',()=>{
   assert.equal(context.uiFeedRemaining(1000,1000),5500);
   assert.equal(context.uiFeedRemaining(1000,6000),500);
