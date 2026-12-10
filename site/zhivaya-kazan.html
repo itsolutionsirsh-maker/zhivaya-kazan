@@ -514,16 +514,18 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
   #actBtn{width:calc(100% - 104px);max-width:236px;min-height:54px;max-height:70px;font-size:14px;padding:8px 12px;font-weight:650;touch-action:manipulation}
   #actBtn kbd,#scBtns kbd,.keyboard-instruction{display:none}
   .side{bottom:62px}
-  #hint{bottom:116px;left:0;right:0;width:fit-content;max-width:100%;margin-inline:auto}
+  #hint{bottom:calc(180px + var(--ui-trip-space,0px));left:0;right:0;width:fit-content;max-width:100%;margin-inline:auto}
+  #hud:has(#sitCard:not([hidden])) #hint{display:none}
   .ui-trip-stack{bottom:168px}
   #sitCard{bottom:calc(168px + var(--ui-trip-space,0px));max-height:calc(var(--ui-visible-height) - var(--ui-top) - var(--ui-bottom) - 198px - var(--ui-trip-space,0px))}
   html body #zkToday{bottom:calc(var(--ui-bottom) + 108px)!important;min-height:44px}
-  #hud .zoom .btn{appearance:none;-webkit-appearance:none;color:#eef7ef}
+  #hud .zoom .btn{appearance:none;-webkit-appearance:none;color:#eef7ef;border:1px solid #5b736d;border-radius:12px;background:#1f3633}
+  #hud .zoom #centerBtn{color:#dcffea;background:#2c5748}
 }
 @media (pointer:coarse) and (max-height:500px){
   #hud .clock{width:min(100%,380px)}
   #hud .needs[aria-expanded=true]{left:0;right:auto}
-  #hint{bottom:112px}
+  #hint{bottom:calc(160px + var(--ui-trip-space,0px))}
   .ui-trip-stack{bottom:112px;left:104px;right:min(34%,238px)}
   #sitCard{bottom:calc(112px + var(--ui-trip-space,0px));max-height:calc(var(--ui-visible-height) - var(--ui-top) - var(--ui-bottom) - 150px - var(--ui-trip-space,0px))}
 }
