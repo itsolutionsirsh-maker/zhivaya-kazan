@@ -182,16 +182,8 @@
       run.barkTtl=2.5;
     }
     if(run.barkTtl>0)run.barkTtl-=dt;
-    const light=player.vehicle&&typeof isLightVehicle==='function'&&isLightVehicle(player.vehicle.kind);
-    if(player.vehicle&&!light){
-      if(close<7){
-        player.vehicle.holdT=(player.vehicle.holdT||0)+dt;
-        // Даже для своей машины не держим дольше 3 секунд — иначе кажется, что игра зависла.
-        if(player.vehicle.holdT>3){run.speed=Math.max(run.speed,13);player.vehicle.cortegeBrake=0;player.vehicle.holdT=0;setHint('Кортеж проехал. Можно ехать.');}
-        else{player.vehicle.cortegeBrake=2;player.vehicle.speed=0;setHint('Кортеж рядом. Несколько секунд стоим, потом едем.');}
-      }
-      else{player.vehicle.holdT=0;if(close>=18)player.vehicle.cortegeBrake=0;else player.vehicle.cortegeBrake=1;}
-    }
+    // Кортеж больше не тормозит машины игрока — только подсказка. Иначе игра зависает.
+    if(player.vehicle){player.vehicle.cortegeBrake=0;player.vehicle.holdT=0;}
     if(typeof cars!=='undefined'){
       for(const c of cars){
         if(!c||c.crashed||c.kind==='amb')continue;
@@ -209,11 +201,7 @@
         if(!ns||ns.d>ns.seg.r.hw+0.35)return null;
         return toSidewalk(x,y);
       };
-      // Не дёргаем игрока, если он идёт со спутником — иначе путь и эскорт могут зависнуть.
-      if(!player.vehicle&&!player.bus&&player.state!=='hurt'&&close<11&&!player.escort&&!(typeof companion!=='undefined'&&companion)){
-        const p=shove(player.x,player.y);
-        if(p){player.x=p[0];player.y=p[1];setHint('ГАИ машет на тротуар. Вас чуть подвинули — вы целы.');}
-      }
+      // Игрока больше не подвигаем — только подсказка. Подвиг ломал путь и вешал игру.
       if(typeof walkers!=='undefined'){
         for(const w of walkers){
           if(!w||w.bus||w.state==='hurt'||w.inside)continue;
