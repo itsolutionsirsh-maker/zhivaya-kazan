@@ -17,11 +17,21 @@ let outSeq=0;const outbox=[];        // последние исходящие (�
 const lastSeen=new Map();             // peer → последний прочитанный номер сообщения
 const httpContacts=[];
 let httpOut=[],httpSince=0,httpFirst=true;
+let publishedPhoto=null,photoRev=null,httpPhotoRev=null,wsPhotoRev=null;
+function presencePhoto(){
+  const photo=player.thumb&&validPeerPhoto(player.avatar,8000)?player.avatar:null;
+  if(photo!==publishedPhoto){
+    publishedPhoto=photo;
+    photoRev=photo?Array.from(crypto.getRandomValues(new Uint8Array(8)),n=>n.toString(16).padStart(2,'0')).join(''):null;
+  }
+  return photoRev;
+}
 
 function buildPresence(){const p={x:Math.round(player.x*10)/10,y:Math.round(player.y*10)/10,n:player.name.slice(0,24),r:player.role,hx:Math.round(player.hx*100)/100,hy:Math.round(player.hy*100)/100,b:(player.bus||player.inside)?1:0,c:myClothes(),w:wornIds(),v:player.vehicle?player.vehicle.kind:null,vc:player.vehicle?player.vehicle.color:null};
   sharedPresence(p);p.sy=saySent;p.g=player.rally?{s:player.rally.sq.i,k:player.rally.kind,t:player.rally.title}:null;
   if(Net.mode==='room')p.m=outbox.slice(-4);
-  p.a=player.thumb&&player.thumb.length<2600?player.thumb:null;
+  p.a=validPeerPhoto(player.thumb,2600);
+  if(Net.peerPhotos)p.av=presencePhoto();
   p.mp=!!(p.a&&player.mapPortrait&&ownsMapPortrait());
   if(Net.mode==='room'){let s=JSON.stringify(p);while(s.length>3900&&p.m&&p.m.length){p.m.shift();s=JSON.stringify(p);}if(s.length>3900){delete p.a;}}
   return p;}
@@ -42,8 +52,10 @@ function readRoomMsgs(list){for(const p of list){const m=p.presence.m;if(!Array.
 
 async function httpLoop(){for(;;){
   try{const body={a:'sync',id:myCid,p:buildPresence(),out:httpOut.splice(0),since:httpSince,src:netSrc()};if(acct)body.token=acct.token;if(httpContacts.length)body.contacts=httpContacts.splice(0);
+    if(Net.peerPhotos&&body.p.av!==httpPhotoRev)body.p.photo=publishedPhoto;
     const r=await fetch('api.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store'});const j=await r.json();
     if(Array.isArray(j.players)){Net.peers=j.players.filter(pl=>pl&&pl.p&&typeof pl.p.x==='number').map(pl=>({peer:pl.id,presence:pl.p}));syncPeers(Net.peers);}
+    httpPhotoRev=j.av||null;
     if(j.pid)Net.pid=j.pid;if(Array.isArray(j.msgs)){for(const m of j.msgs){if(m.from===myPid()){if(httpFirst||(m.to&&Net.contacts))chatDeliver('me',player.name,m.to?'dm':'city',m.t,true,m.to);continue;}if(m.to&&m.to!==myPid())continue;chatDeliver(m.from,m.n||'Игрок',m.to?'dm':'city',m.t,httpFirst);}}
     for(const event of j.contacts||[])window.contactControls?.receive(event);
     if(typeof j.seq==='number')httpSince=j.seq;httpFirst=false;setNetStatus(true);
@@ -68,12 +80,16 @@ let wsSock=null,wsFails=0,wsLastPush=0,wsLastMeta='';const wsPeers=new Map();
 let wsLastP=null;
 // координаты — только если сдвинулся или повернулся, а стоя на месте — раз в 3 секунды (раньше ~7 раз в секунду всегда: трафик и батарея)
 function wsPush(){const t=performance.now();if(!wsSock||wsSock.readyState!==1||t-wsLastPush<140)return;const p=buildPresence();
-  const m={n:p.n,r:p.r,c:p.c,w:p.w,v:p.v,vc:p.vc,sy:p.sy,g:p.g,a:p.a,mp:p.mp,hk:p.hk,ho:p.ho,hn:p.hn},ms=JSON.stringify(m);
+  const m={n:p.n,r:p.r,c:p.c,w:p.w,v:p.v,vc:p.vc,sy:p.sy,g:p.g,a:p.a,av:p.av,mp:p.mp,hk:p.hk,ho:p.ho,hn:p.hn},ms=JSON.stringify(m);
   const pos={x:p.x,y:p.y,hx:p.hx,hy:p.hy,b:p.b,room:p.room,ix:p.ix,iy:p.iy,ihx:p.ihx,ihy:p.ihy},ps=JSON.stringify(pos);
   if(ps===wsLastP&&ms===wsLastMeta&&t-wsLastPush<3000)return;wsLastPush=t;
   // Position first: the server must know the room before accepting its speech.
   if(ps!==wsLastP||ms===wsLastMeta){wsSock.send(JSON.stringify(Object.assign({t:'p'},pos)));wsLastP=ps;}
-  if(ms!==wsLastMeta){wsLastMeta=ms;wsSock.send(JSON.stringify({t:'m',m}));}}
+  if(ms!==wsLastMeta){
+    wsLastMeta=ms;
+    if(Net.peerPhotos&&p.av!==wsPhotoRev){m.photo=publishedPhoto;wsPhotoRev=p.av;}
+    wsSock.send(JSON.stringify({t:'m',m}));
+  }}
 function wsApply(d){
   if(d.m)for(const [sid,id,meta] of d.m){let e=wsPeers.get(sid);if(!e){e={peer:id,presence:{x:0,y:0,hx:0,hy:1,b:0}};wsPeers.set(sid,e);}e.peer=id;Object.assign(e.presence,meta);}
   if(d.p)for(const [sid,x,y,hx,hy,b,room,ix,iy,ihx,ihy,seated] of d.p){const e=wsPeers.get(sid);if(!e)continue;e.presence.x=x/10;e.presence.y=y/10;e.presence.hx=hx/100;e.presence.hy=hy/100;e.presence.b=b;e.presence.room=room||null;e.presence.ix=ix/100;e.presence.iy=iy/100;e.presence.ihx=ihx/100;e.presence.ihy=ihy/100;e.presence.seated=!!seated;}
@@ -83,7 +99,7 @@ function wsApply(d){
   Net.peers=[...wsPeers.values()];syncPeers(Net.peers);setNetStatus(true);}
 function wsConnect(){const url=(location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws';let opened=false;
   try{wsSock=new WebSocket(url);}catch(e){wsFallback();return;}
-  wsSock.onopen=()=>{opened=true;wsFails=0;Net.mode='ws';wsPeers.clear();wsLastMeta='';wsLastP=null;wsLastPush=0;Net.peers=[];syncPeers([]);const p=buildPresence();wsSock.send(JSON.stringify({t:'hello',id:myCid,p,tok:acct?.token,src:netSrc()}));wsLastMeta=JSON.stringify({n:p.n,r:p.r,c:p.c,v:p.v,vc:p.vc,sy:p.sy,g:p.g,a:p.a});setNetStatus(true);};
+  wsSock.onopen=()=>{opened=true;wsFails=0;Net.mode='ws';wsPeers.clear();wsLastMeta='';wsLastP=null;wsLastPush=0;Net.peers=[];syncPeers([]);const p=buildPresence();wsPhotoRev=p.av||null;if(wsPhotoRev)p.photo=publishedPhoto;wsSock.send(JSON.stringify({t:'hello',id:myCid,p,tok:acct?.token,src:netSrc()}));wsLastMeta=JSON.stringify({n:p.n,r:p.r,c:p.c,v:p.v,vc:p.vc,sy:p.sy,g:p.g,a:p.a});setNetStatus(true);};
   wsSock.onmessage=ev=>{let d;try{d=JSON.parse(ev.data);}catch(e){return;}
     if(d.t==='w')wsApply(d);
     else if(d.t==='city'){if(typeof rwApply==='function')rwApply(d);}
@@ -278,5 +294,5 @@ async function netInit(){
     if(r){roomNs=r;Net.mode='room';r.onPeers(()=>{const list=roomPeers();Net.peers=list;syncPeers(list);readRoomMsgs(list);setNetStatus(true);},()=>{roomNs=null;Net.mode='off';peerRender.clear();setNetStatus(false);});pushPresence();setNetStatus(true);return;}}
   if(location.protocol.startsWith('http')&&!/claude\.ai|claudeusercontent/.test(location.hostname)){
     try{const t0=Date.now();const r=await fetch('api.php?a=ping',{cache:'no-store'});if(r.ok){const j=await r.json();if(j&&j.ok){if(j.now>1e12){const off=j.now-(t0+Date.now())/2;if(Math.abs(off)>2000)clockOff=off;}   // часы игры у всех по серверу, даже если на телефоне время сбито
-      Net.llm=!!j.llm;Net.acct=!!j.acct;Net.tg=!!j.tg;Net.wallet=!!j.wallet;Net.territories=!!j.territories;Net.yardStory=!!j.yardStory;Net.yardReunion=!!j.yardReunion;Net.courtGame=!!j.courtGame;Net.roles=!!j.roles;Net.taxi=!!j.taxi;Net.contacts=!!j.contacts;Net.socialTables=!!j.socialTables;Net.pay=!!j.pay;if(typeof paySync==='function')paySync();renderAcct();if(Net.acct)acctSyncOnBoot();if(j.llm)sampleFn=makeHttpSample();if(j.ws&&'WebSocket' in window){Net.mode='ws';wsConnect();}else{Net.mode='http';setNetStatus(true);httpLoop();}return;}}}catch(e){}}
+      Net.llm=!!j.llm;Net.acct=!!j.acct;Net.tg=!!j.tg;Net.wallet=!!j.wallet;Net.territories=!!j.territories;Net.yardStory=!!j.yardStory;Net.yardReunion=!!j.yardReunion;Net.courtGame=!!j.courtGame;Net.roles=!!j.roles;Net.taxi=!!j.taxi;Net.contacts=!!j.contacts;Net.peerPhotos=!!j.peerPhotos;Net.socialTables=!!j.socialTables;Net.pay=!!j.pay;if(typeof paySync==='function')paySync();renderAcct();if(Net.acct)acctSyncOnBoot();if(j.llm)sampleFn=makeHttpSample();if(j.ws&&'WebSocket' in window){Net.mode='ws';wsConnect();}else{Net.mode='http';setNetStatus(true);httpLoop();}return;}}}catch(e){}}
   Net.mode='off';setNetStatus(false);}

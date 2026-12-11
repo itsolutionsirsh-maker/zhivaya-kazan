@@ -6,7 +6,7 @@ function modSaveIgnore(){try{localStorage.setItem('zk.ignore',JSON.stringify([..
 function modClean(t){t=String(t==null?'':t);return window.ModCore?ModCore.clean(t):t;}
 function modName(n){n=String(n==null?'':n).slice(0,24);return window.ModCore?ModCore.name(n,'Игрок'):(n||'Игрок');}
 function modIgnored(k){return !!k&&k!=='me'&&MOD.ignore.has(k);}
-function modIgnore(k,name){if(!k||k==='me')return;MOD.ignore.set(k,modName(name));modSaveIgnore();addEvent(`Игрок «${modName(name)}» скрыт: его сообщения и реплики вам больше не видны. Вернуть — в меню ☰ → «Скрытые игроки»`);if(typeof renderChat==='function')renderChat();}
+function modIgnore(k,name){if(!k||k==='me')return;MOD.ignore.set(k,modName(name));modSaveIgnore();window.playerPhotos?.refresh();addEvent(`Игрок «${modName(name)}» скрыт: его сообщения и реплики вам больше не видны. Вернуть — в меню ☰ → «Скрытые игроки»`);if(typeof renderChat==='function')renderChat();}
 function modUnignore(k){MOD.ignore.delete(k);modSaveIgnore();if(typeof renderChat==='function')renderChat();}
 // своё сообщение: чистим и не даём слать одно и то же подряд
 function modOutgoing(t){t=modClean(String(t||'').trim()).slice(0,240);if(!t)return null;const now=Date.now();

@@ -33,14 +33,21 @@ function sharedPeerAt(x,y,r){
 function sharedPeerAction(){
   const pr=sharedPeerAt(player.ix,player.iy,1.8);if(!pr)return null;
   const bar=typeof barPeerAction==='function'?barPeerAction(pr):null;if(bar)return bar;   // игрок за стойкой — заказ (barista.js); написать — нажатием на него
-  return {label:`Написать игроку: ${pr.name}`,run:()=>{if(sharedPeerHere(pr))openChatPanel('dm',pr.key);}};
+  return {label:`Написать игроку: ${pr.name}`,run:()=>{if(sharedPeerHere(pr))openChatPanel('dm',pr.key,false);}};
 }
 function drawSharedPeople(){
   for(const pr of peerRender.values()){if(!sharedPeerHere(pr))continue;
     const home=interior&&interior.kind==='home'&&Math.hypot(pr.ix-3.2,pr.iy-(interior.h-1.9))<1.7;
     drawPerson(pr.ix,pr.iy,pr.ihx,pr.ihy,Object.assign({clothes:pr.c,skin:'#F1D3B5',hair:'#2B1B12',role:'player'},pr.look),pr.iphase||0,{scale:.55,seated:home||pr.socialSeat,moving:!home&&!pr.socialSeat&&Math.hypot((pr.itx??pr.ix)-pr.ix,(pr.ity??pr.iy)-pr.iy)>0.03,time:cityAnimT});}
 }
+function sharedTappedPeer(it,x,y){
+  for(const {b,pr} of it.peerLabels||[]){
+    if(sharedPeerHere(pr)&&peerRender.get(pr.key)===pr&&Math.abs(x-b.x)<=b.w/2&&Math.abs(y-b.y)<=b.h/2)return pr;
+  }
+  return null;
+}
 function drawSharedLabels(it){
+  const hits=it.peerLabels=[];
   // In a crowd keep the closest names readable; every avatar remains selectable.
   ctx.save();ctx.font='600 12px "IBM Plex Sans",system-ui';
   const box=(x,y,name,img)=>({x,y:y-15,w:ctx.measureText(name).width+18+(img?22:0),h:26});
@@ -50,7 +57,7 @@ function drawSharedLabels(it){
     const name=(pr.rl==='barista'?'☕ ':'')+(pr.name.length>20?pr.name.slice(0,19)+'…':pr.name),sy=it.oy+(pr.iy-.55)*it.iz;
     const b=box(it.ox+pr.ix*it.iz,sy,name,pr.img);b.x=clamp(b.x,b.w/2+4,W-b.w/2-4);
     if(placed.some(a=>Math.abs(a.x-b.x)<(a.w+b.w)/2+3&&Math.abs(a.y-b.y)<(a.h+b.h)/2+3))continue;
-    placed.push(b);count++;labelPlayer(b.x,sy,name,false,pr.img,pr.look&&pr.look.frame);
+    placed.push(b);hits.push({b,pr});count++;labelPlayer(b.x,sy,name,false,pr.img,pr.look&&pr.look.frame);
   }ctx.restore();
 }
 function sharedCanHear(pr,s){

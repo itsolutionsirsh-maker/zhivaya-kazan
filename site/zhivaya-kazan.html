@@ -123,6 +123,23 @@ body.chat-open #joy{display:none!important}
 #contactInvite strong{display:block;margin-bottom:8px}#contactTools .btn,.contact-actions .btn{font-size:12px;min-height:32px;padding:5px 9px}
 #contactInvite[hidden],#contactTools[hidden]{display:none!important}
 #cpHead{display:flex;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid var(--line);font-size:12.5px}#cpHead[hidden]{display:none!important}#cpHead span{color:var(--muted);font-size:11px}
+#cpHeadName{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#cpHeadSt{white-space:nowrap}
+#cpHeadPhoto{display:flex;flex:none;--peer-photo-size:46px}
+.peer-photo{--peer-color:#547e77;position:relative;display:grid;place-items:center;flex:none;width:var(--peer-photo-size,30px);height:var(--peer-photo-size,30px);overflow:hidden;border:1px solid #799991;border-radius:50%;box-sizing:border-box;background:#283f3a}
+.peer-photo::before,.peer-photo::after{content:"";position:absolute;background:var(--peer-color)}
+.peer-photo::before{width:29%;height:29%;top:20%;border-radius:50%}
+.peer-photo::after{width:63%;height:47%;bottom:-1%;border-radius:50% 50% 0 0}
+.peer-photo img{width:100%;height:100%;object-fit:cover;position:absolute;inset:0;z-index:1}
+.peer-photo img[hidden]{display:none}
+.peer-photo-button{background:none;border:0;padding:2px;display:grid;place-items:center;min-width:44px;min-height:44px;flex:none;cursor:pointer;border-radius:10px;touch-action:manipulation}
+.peer-photo-button:focus-visible,#peerPhotoDialog button:focus-visible{outline:2px solid #ffda69;outline-offset:2px}
+#peerPhotoDialog{margin:auto;padding:16px;width:min(278px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;border:1px solid #567068;border-radius:18px;background:#1a2e28;color:#f8f6e8;box-sizing:border-box}
+#peerPhotoDialog::backdrop{background:#07120dcc}
+.peer-photo-heading,.contact-invite-head{display:flex;align-items:center;gap:8px}
+.peer-photo-heading{justify-content:space-between;margin-bottom:12px}
+#peerPhotoName{font-size:18px;margin:0;overflow-wrap:anywhere}
+#peerPhotoDialog .btn{min-width:44px;min-height:44px;font-size:21px;padding:4px 8px}
+#peerPhotoPortrait{display:grid;place-items:center;--peer-photo-size:min(176px,calc(100vw - 72px),46dvh)}
 #cpList{flex:1;overflow:auto;padding:8px 10px;display:flex;flex-direction:column;gap:5px;min-height:0}
 .cl{font-size:12.5px;line-height:1.35;display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}.cl b{color:var(--sky);font-weight:600}.cl.me b{color:var(--accent)}.cl i{font-style:normal;font-family:var(--font-mono);font-size:10px;color:var(--muted)}.cl span{min-width:0;overflow-wrap:anywhere}
 .cp-empty{color:var(--muted);font-size:12px;margin:4px 0}
@@ -131,7 +148,7 @@ body.chat-open #joy{display:none!important}
 .mod-menu{display:flex;gap:6px;margin:2px 0 6px 0}.mod-menu button,.cp-mod button{font:inherit;font-size:11.5px;color:var(--fg);background:rgba(255,255,255,.07);border:1px solid var(--line);border-radius:8px;padding:4px 8px;cursor:pointer}
 .cp-mod{display:flex;gap:6px;margin-left:auto}
 .mod-ign{display:flex;flex-direction:column;gap:6px;font-size:12.5px;color:var(--muted)}.mod-ign>div{display:flex;align-items:center;gap:8px;justify-content:space-between;color:var(--fg)}.mod-ign .btn{padding:4px 10px}
-.cp-person{display:flex;flex-direction:column;align-items:flex-start;gap:2px;font:inherit;color:var(--fg);background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:9px;padding:7px 10px;cursor:pointer;text-align:left}.cp-person span{font-size:11px;color:var(--muted)}
+.cp-person{display:flex;align-items:center;gap:9px;font:inherit;color:var(--fg);background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:9px;padding:7px 10px;cursor:pointer;text-align:left}.cp-person > div{display:grid;gap:2px}.cp-person span{font-size:11px;color:var(--muted)}
 .cp-in{display:flex;gap:6px;padding:8px;border-top:1px solid var(--line)}.cp-in input{flex:1;min-width:0;padding:7px 10px}
 #sayBtn{position:relative}#sayBtn.has::after{content:attr(data-n);position:absolute;top:-6px;right:-6px;background:var(--alert);color:#fff;font-size:10px;border-radius:9px;padding:1px 5px}
 #feed .ev.old{opacity:.55}
@@ -177,7 +194,7 @@ select{color-scheme:dark}select option,select optgroup{background:#16211C;color:
 input[type=color]{width:36px;height:28px;border:1px solid var(--line);border-radius:7px;background:none;padding:0;cursor:pointer}
 textarea{resize:vertical;min-height:64px}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-.avatarPick{display:flex;gap:12px;align-items:center}
+.avatarPick{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .avatarPick .pv{width:64px;height:64px;border-radius:50%;background:#2a3b33 center/cover;border:2px solid var(--accent);flex:none;display:grid;place-items:center;font-family:var(--font-display);font-size:22px}
 .avatarPick input{display:none}
 #clothes{display:flex;gap:7px;flex-wrap:wrap}
@@ -440,7 +457,11 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
 @media(max-width:640px),(pointer:coarse) and (max-height:500px){
   #socialInsideBtn{position:absolute;right:0;bottom:114px;width:max-content;max-width:calc(100% - 104px);margin:0;padding:0 12px;border:1px solid #5b736d;border-radius:12px;background:#1f3633;color:#eef7ef}
 }
-.social-people{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.social-people{display:grid;gap:6px;margin:8px 0}
+.social-person,.social-message{display:flex;align-items:center;gap:8px}
+.social-person > div{min-width:0}.social-person b,.social-message p{overflow-wrap:anywhere}
+.social-person{padding:5px 8px;border:1px solid #416253;border-radius:10px;--peer-photo-size:40px}
+.social-person .social-actions{margin-top:4px}.social-message p{margin:0}
 .social-card{border:1px solid var(--line);border-radius:12px;padding:12px;margin:0 0 8px;background:#1a2a27}
 .social-card strong{color:#f3dec2}.social-card p{margin:5px 0 9px}
 .social-actions{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
@@ -597,8 +618,8 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
     <details id="profileExtras">
       <summary>Фото, одежда и другие настройки</summary>
       <div class="profile-extra-fields">
-        <p>Фото и описание видят другие игроки и жители города.</p>
-        <div class="avatarPick"><div class="pv" id="avPreview">?</div><label class="btn" for="avFile">Загрузить фото</label><input type="file" id="avFile" accept="image/*"></div>
+        <p>Фото видно другим игрокам в профиле, чатах и за общим столом. Его можно удалить в любой момент.</p>
+        <div class="avatarPick"><div class="pv" id="avPreview">?</div><label class="btn" for="avFile">Загрузить фото</label><input type="file" id="avFile" accept="image/*"><button type="button" class="btn" id="avRemove" hidden>Удалить фото</button></div>
         <div class="field" id="portraitField">
           <button type="button" class="btn" id="portraitBuy" disabled>Фото вместо фигурки · 1 000 игровых ₽</button>
           <label id="portraitOption" hidden><input type="checkbox" id="pMapPortrait"> Показывать фото вместо фигурки на карте</label>
@@ -708,7 +729,7 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
 <section id="contactInvite" class="card" aria-live="polite" aria-label="Личное приглашение" hidden></section>
 <div id="chatPanel" class="card" hidden>
   <div class="cp-top"><div id="cpTabs"><button data-t="near" class="on">Рядом<em></em></button><button data-t="city">Город<em></em></button><button data-t="dm">Личные<em></em></button></div><span id="netLbl"></span><button class="btn" id="cpClose" title="Закрыть">✕</button></div>
-  <div id="cpHead" hidden><button class="btn" id="cpBack">←</button><b id="cpHeadName"></b><span id="cpHeadSt"></span></div>
+  <div id="cpHead" hidden><button class="btn" id="cpBack" aria-label="К списку диалогов">←</button><span id="cpHeadPhoto"></span><b id="cpHeadName"></b><span id="cpHeadSt"></span></div>
   <div id="contactTools" hidden></div>
   <div id="cpList"></div>
   <div class="cp-in"><input type="text" id="cpInput" maxlength="240" placeholder="Сказать вслух" aria-label="Сообщение"><button class="btn primary" id="cpSend" aria-label="Отправить сообщение">➤</button></div>
@@ -933,6 +954,11 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
 <script src="js/rally.js?v=3"></script>
 <script src="js/modcore.js"></script>
 <script src="js/moderation.js"></script>
+<dialog id="peerPhotoDialog" aria-labelledby="peerPhotoName">
+  <div class="peer-photo-heading"><h2 id="peerPhotoName"></h2><button class="btn" type="button" id="peerPhotoClose" aria-label="Закрыть фото" autofocus>×</button></div>
+  <div id="peerPhotoPortrait"></div>
+</dialog>
+<script src="js/player-photos.js"></script>
 <script src="js/net.js?v=4"></script>
 <script src="js/tg.js"></script>
 <script src="js/wallet.js"></script>

@@ -21,10 +21,12 @@ function client(){
   let time=1000;const sent=[],heard=[];
   const s={VenueRoom,Map,Math,JSON,Number,scene:'interior',interior:{room,w:16,h:11},player:{x:101,y:201,ix:4,iy:5,ihx:0,ihy:-1,name:'Я',hx:0,hy:1,inside:true},peerRender:new Map(),HEAR_R:45,
     modIgnored:()=>false,modClean:s=>s,nearLine:(...a)=>heard.push(a),dist:Math.hypot,lerp:(a,b,k)=>a+(b-a)*k,performance:{now:()=>time},setNetStatus(){},syncPeers(list){s.lastPeers=list;},Net:{},
-    myClothes:()=> '#123456',wornIds:()=>({}),saySent:null,outbox:[],sayCounter:0,pushPresence(){},playerLook:{}};
+    crypto:require('node:crypto').webcrypto,myClothes:()=> '#123456',wornIds:()=>({}),saySent:null,outbox:[],sayCounter:0,pushPresence(){},playerLook:{}};
   s.dist=(x,y,a,b)=>Math.hypot(x-a,y-b);vm.createContext(s);
   vm.runInContext(read('site/js/shared-venues.js'),s);
-  const net=read('site/js/net.js');vm.runInContext(net.slice(net.indexOf('function buildPresence()'),net.indexOf('function pushPresence()')),s);
+  const photos=read('site/js/player-photos.js');
+  vm.runInContext(photos.slice(0,photos.indexOf('const playerPhotos=')),s);
+  const net=read('site/js/net.js');vm.runInContext(net.slice(net.indexOf('let publishedPhoto='),net.indexOf('function pushPresence()')),s);
   vm.runInContext("let wsSock={readyState:1,send:s=>sent.push(JSON.parse(s))},wsLastP=null,wsLastPush=0,wsLastMeta='';const wsPeers=new Map();",vm.createContext(Object.assign(s,{sent})));
   vm.runInContext(net.slice(net.indexOf('function wsPush()'),net.indexOf('function wsConnect()')),s);
   const talk=read('site/js/talk.js');vm.runInContext(talk.slice(talk.indexOf('function onPeerSay('),talk.indexOf('function updateSay(')),s);
@@ -102,6 +104,41 @@ test('client sends movement and speech without having to move outdoors',()=>{
   const {s,sent,advance}=client();s.wsPush();sent.length=0;advance(200);s.player.ix=6;s.wsPush();
   assert.equal(sent[0].t,'p');assert.equal(sent[0].ix,6);sent.length=0;advance(200);s.saySent={t:'Привет',i:1,room};s.wsPush();
   assert.equal(sent[0].t,'m');assert.equal(sent[0].m.sy.t,'Привет');
+});
+test('larger portrait is sent once per change and stays out of neighbour metadata',()=>{
+  const {s,sent,advance}=client(),{s:backend,add}=server(),p=add('a',pose());
+  const thumb='data:image/jpeg;base64,YQ==',photo='data:image/jpeg;base64,YWI=';
+  s.Net.peerPhotos=true;s.player.thumb=thumb;s.player.avatar=photo;
+  s.wsPush();
+  const first=sent.find(d=>d.t==='m').m;
+  assert.equal(first.a,thumb);assert.equal(first.photo,photo);
+  backend.setPresence(p,first);
+  assert.equal(backend.visibleMeta(p).av,first.av);
+  assert.equal(backend.visibleMeta(p).photo,undefined);
+  assert.equal(p.photo.photo,photo);
+
+  sent.length=0;advance(200);s.player.name='Новое имя';s.wsPush();
+  const update=sent.find(d=>d.t==='m').m;
+  assert.equal(update.photo,undefined);assert.equal(update.av,first.av);
+  backend.setPresence(p,update);assert.equal(p.photo.photo,photo);
+
+  sent.length=0;advance(200);s.player.avatar=s.player.thumb=null;s.wsPush();
+  backend.setPresence(p,sent.find(d=>d.t==='m').m);
+  assert.equal(backend.visibleMeta(p).a,null);
+  assert.equal(backend.visibleMeta(p).av,null);
+  assert.equal(p.photo,null);
+});
+test('unsafe image types are dropped and an old client can replace a full portrait',()=>{
+  const {s,add}=server(),p=add('a',pose());
+  const thumb='data:image/jpeg;base64,YQ==';
+  s.setPresence(p,{a:thumb,av:'ab'.repeat(8),photo:'data:image/svg+xml;base64,YQ=='});
+  assert.equal(s.visibleMeta(p).av,null);
+  s.setPresence(p,{a:thumb,av:'ab'.repeat(8),photo:thumb});
+  assert.equal(s.visibleMeta(p).av,'ab'.repeat(8));
+  s.setPresence(p,{a:'data:image/jpeg;base64,YWI='});
+  assert.equal(s.visibleMeta(p).av,null);
+  s.setPresence(p,{a:{url:'https://example.com/image.jpg'}});
+  assert.equal(s.visibleMeta(p).a,null);
 });
 test('stationary clients keep the heartbeat, but do not send every frame',()=>{
   const {s,sent,advance}=client();s.wsPush();sent.length=0;advance(200);s.wsPush();assert.equal(sent.length,0);advance(3000);s.wsPush();assert.equal(sent[0].t,'p');

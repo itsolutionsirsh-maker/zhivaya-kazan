@@ -258,7 +258,7 @@ function tooMuchTatar(s){const words=String(s||'').split(/[^\p{L}]+/u).filter(w=
 // ---------- профиль ----------
 function loadProfile(){try{return JSON.parse(localStorage.getItem('zk.profile')||'null');}catch(e){return null;}}
 function saveProfile(p){try{localStorage.setItem('zk.profile',JSON.stringify(p));}catch(e){}}
-function applyProfile(p){player.name=p.name||'Гость';player.desc=p.desc||'';player.role=p.role||'resident';player.mapPortrait=p.mapPortrait===true;player.avatar=p.avatar||null;player.thumb=p.thumb||null;player.clothes=p.clothes||'#2F9E6B';player.hasCar=p.hasCar!==false;player.carColor=p.carColor||'#C62828';player.district=p.district||'';player.avatarImg=null;if(player.avatar){const im=new Image();im.onload=()=>{if(player.avatar===p.avatar)player.avatarImg=im;};im.src=player.avatar;}$('#nameLbl').textContent=player.name;
+function applyProfile(p){player.name=p.name||'Гость';player.desc=p.desc||'';player.role=p.role||'resident';player.mapPortrait=p.mapPortrait===true;player.avatar=p.avatar||null;player.thumb=p.thumb||null;player.clothes=p.clothes||'#2F9E6B';player.hasCar=p.hasCar!==false;player.carColor=p.carColor||'#C62828';player.district=p.district||'';player.avatarImg=null;if(player.avatar){const im=new Image();im.onload=()=>{if(player.avatar!==p.avatar)return;player.avatarImg=im;if(!player.thumb)player.thumb=fitProfilePhoto(im,36,.65,2350);};im.src=player.avatar;}$('#nameLbl').textContent=player.name;playerPhotos.refresh();
   if(ownCar){ownCar.color=wornCarColor()||player.carColor;if(!player.hasCar){ownCar=null;}}else if(player.hasCar&&world)placeOwnCar();}
 let pendingAvatar=null,pendingThumb=null,portraitBusy=false,photoRequest=0;
 function updatePortraitControls(message){
@@ -286,22 +286,33 @@ $('#avFile').addEventListener('change',e=>{const f=e.target.files[0];if(!f)retur
   rd.onerror=failed;rd.onload=()=>{const im=new Image();im.onerror=failed;im.onload=()=>{
     if(request!==photoRequest)return;
     pendingAvatar=fitProfilePhoto(im,128,.86,7750);pendingThumb=fitProfilePhoto(im,36,.65,2350);
-    const pv=$('#avPreview');pv.style.backgroundImage=`url(${pendingAvatar})`;pv.textContent='';updatePortraitControls();
+    updateProfilePhoto();updatePortraitControls();
   };im.src=rd.result;};rd.readAsDataURL(f);});
+function updateProfilePhoto(){
+  const pv=$('#avPreview');
+  pv.style.backgroundImage=pendingAvatar?'url("'+pendingAvatar+'")':'';
+  pv.textContent=pendingAvatar?'':'?';
+  $('#avRemove').hidden=!pendingAvatar;
+}
+$('#avRemove').addEventListener('click',()=>{
+  photoRequest++;pendingAvatar=pendingThumb=null;
+  $('#avFile').value='';$('#pMapPortrait').checked=false;
+  updateProfilePhoto();updatePortraitControls();
+});
 function fitProfilePhoto(im,size,q,max){
   let data=cropSquare(im,size,q);
   while(data.length>max){size=Math.max(12,Math.floor(size*.8));q=Math.max(.35,q-.1);data=cropSquare(im,size,q);}
   return data;
 }
 function cropSquare(im,size,q){const c=document.createElement('canvas');c.width=c.height=size;const x=c.getContext('2d');const s=Math.min(im.width,im.height);x.drawImage(im,(im.width-s)/2,(im.height-s)/2,s,s,0,0,size,size);return c.toDataURL('image/jpeg',q);}
-function showProfile(){const saved=loadProfile(),p=saved||{};$('#profileExtras').open=!!saved;$('#pName').value=p.name||(typeof tgDefaultName==='function'?tgDefaultName():'');$('#pDesc').value=p.desc||'';$('#pRole').value=p.role||'resident';$('#pCar').checked=p.hasCar!==false;$('#pCarColor').value=p.carColor||'#C62828';fillDistricts(p.district);pendingAvatar=p.avatar||null;pendingThumb=p.thumb||null;photoRequest++;$('#avFile').value='';$('#pMapPortrait').checked=p.mapPortrait===true;updatePortraitControls();if(acct&&Net.portraitToken!==acct.token)acctSave();const pv=$('#avPreview');if(pendingAvatar){pv.style.backgroundImage=`url(${pendingAvatar})`;pv.textContent='';}else{pv.style.backgroundImage='';pv.textContent='?';}
+function showProfile(){const saved=loadProfile(),p=saved||{};$('#profileExtras').open=!!saved;$('#pName').value=p.name||(typeof tgDefaultName==='function'?tgDefaultName():'');$('#pDesc').value=p.desc||'';$('#pRole').value=p.role||'resident';$('#pCar').checked=p.hasCar!==false;$('#pCarColor').value=p.carColor||'#C62828';fillDistricts(p.district);pendingAvatar=p.avatar||null;pendingThumb=p.thumb||null;photoRequest++;$('#avFile').value='';$('#pMapPortrait').checked=p.mapPortrait===true;updatePortraitControls();if(acct&&Net.portraitToken!==acct.token)acctSave();updateProfilePhoto();
   document.querySelectorAll('#clothes .sw').forEach(el=>el.classList.toggle('on',el.dataset.c===(p.clothes||'#2F9E6B')));$('#profileModal').hidden=false;player.busy=true;
   if(matchMedia('(min-width: 700px) and (hover: hover) and (pointer: fine)').matches){
     setTimeout(()=>{if(!$('#profileModal').hidden)$('#pName').focus();},50);
   }
 }
 document.querySelectorAll('#clothes .sw').forEach(el=>el.addEventListener('click',()=>{document.querySelectorAll('#clothes .sw').forEach(q=>q.classList.remove('on'));el.classList.add('on');}));
-$('#startBtn').addEventListener('click',()=>{const nm0=$('#pName').value.trim();if(nm0&&window.ModCore&&ModCore.bad(nm0)){setHint('Такое имя не подойдёт: без мата и ссылок');$('#pName').focus();return;}const sw=document.querySelector('#clothes .sw.on');const prev=loadProfile();const first=!prev;const ds=$('#pDistrict');const p={name:(nm0||'Гость').slice(0,24),desc:modClean($('#pDesc').value.trim()).slice(0,160),role:$('#pRole').value,avatar:pendingAvatar,thumb:pendingThumb,mapPortrait:$('#pMapPortrait').checked&&!!pendingAvatar,clothes:sw?sw.dataset.c:'#2F9E6B',hasCar:$('#pCar').checked,carColor:$('#pCarColor').value,district:ds?ds.value:''};saveProfile(p);applyProfile(p);if(p.mapPortrait||prev?.mapPortrait)acctSave();$('#profileModal').hidden=true;player.busy=false;
+$('#startBtn').addEventListener('click',()=>{const nm0=$('#pName').value.trim();if(nm0&&window.ModCore&&ModCore.bad(nm0)){setHint('Такое имя не подойдёт: без мата и ссылок');$('#pName').focus();return;}const sw=document.querySelector('#clothes .sw.on');const prev=loadProfile();const first=!prev;const ds=$('#pDistrict');const p={name:(nm0||'Гость').slice(0,24),desc:modClean($('#pDesc').value.trim()).slice(0,160),role:$('#pRole').value,avatar:pendingAvatar,thumb:pendingThumb,mapPortrait:$('#pMapPortrait').checked&&!!pendingAvatar,clothes:sw?sw.dataset.c:'#2F9E6B',hasCar:$('#pCar').checked,carColor:$('#pCarColor').value,district:ds?ds.value:''};saveProfile(p);applyProfile(p);if(p.avatar!==prev?.avatar||p.mapPortrait||prev?.mapPortrait)acctSave();pushPresence();$('#profileModal').hidden=true;player.busy=false;
   const askHome=!!p.hasCar&&!flags.homePinned;
   const ask=()=>{if(askHome){flags.needHome=true;if($('#howtoModal').hidden)beginHomePick();}};
   // новый игрок из района или сменил район — переезжает во двор там (и обратно к Баумана, если выбрал центр)
@@ -372,7 +383,7 @@ function cancelMapGesture(){pinch=null;pdown=null;dragging=false;canvas.style.cu
 canvas.addEventListener('pointercancel',e=>{ptrs.delete(e.pointerId);cancelMapGesture();});
 canvas.addEventListener('lostpointercapture',e=>{if(ptrs.delete(e.pointerId))cancelMapGesture();});
 canvas.addEventListener('pointerup',e=>{ptrs.delete(e.pointerId);if(pinch){if(ptrs.size<2)pinch=null;pdown=null;return;}if(!pdown)return;if(dragging){dragging=false;pdown=null;canvas.style.cursor='';return;}const moved=Math.hypot(e.clientX-pdown.x,e.clientY-pdown.y);pdown=null;if(moved>8||player.busy||player.bus||player.state==='hurt')return;
-  if(scene==='interior'){const it=interior,x=(e.clientX-it.ox)/it.iz,y=(e.clientY-it.oy)/it.iz,pr=sharedPeerAt(x,y,.8);if(pr){openChatPanel('dm',pr.key);return;}player.iwp=[x,y];return;}
+  if(scene==='interior'){const it=interior,x=(e.clientX-it.ox)/it.iz,y=(e.clientY-it.oy)/it.iz,pr=sharedTappedPeer(it,e.clientX,e.clientY)||sharedPeerAt(x,y,.8);if(pr){openChatPanel('dm',pr.key,false);return;}player.iwp=[x,y];return;}
   const wx=cam.x+(e.clientX-innerWidth/2)/cam.z,wy=cam.y+(e.clientY-innerHeight/2)/cam.z;
   if(scene==='city'&&window.cityStatues?.tap(wx,wy))return;
   if(scene==='city')showLook(e.clientX,e.clientY,1600);
@@ -380,7 +391,7 @@ canvas.addEventListener('pointerup',e=>{ptrs.delete(e.pointerId);if(pinch){if(pt
   if(typeof pickingHome!=='undefined'&&pickingHome){claimHomeAt(wx,wy);return;}
   followPlayer();
   if(player.vehicle){if(player.vehicle.kind==='taxi')return;if(driveTo(wx,wy)){player.vehicle.dest=journeyDest({x:wx,y:wy,n:'Точка на карте'});updateTripBox();}return;}
-  for(const [key,pr] of peerRender){if(pr.b)continue;if(dist(pr.x,pr.y,wx,wy)<Math.max(2.5,16/cam.z)){openChatPanel('dm',key);setHint(`Личные сообщения: ${pr.name}. Подойдите ближе — сможете говорить вслух`);return;}}
+  for(const [key,pr] of peerRender){if(pr.b||pr.room||modIgnored(key))continue;if(dist(pr.x,pr.y,wx,wy)<Math.max(2.5,16/cam.z)){openChatPanel('dm',key,false);setHint(`Личные сообщения: ${pr.name}. Подойдите ближе — сможете говорить вслух`);return;}}
   let hitW=null,hd=Math.max(2.2,14/cam.z);for(const w of walkers){if(w.bus||w.state==='hurt')continue;const d=dist(w.x,w.y,wx,wy);if(d<hd){hd=d;hitW=w;}}
   if(hitW){player.talkTarget=hitW;hitW.state='idle';hitW.ttl=Math.max(hitW.ttl,dist(hitW.x,hitW.y,player.x,player.y)/2.5+4);hitW.path=null;setHint(`Идём к ${hitW.p.name}`);walkTo(hitW.x,hitW.y,true);return;}
   player.talkTarget=null;
@@ -582,13 +593,20 @@ function updateHud(){$('#clock').textContent=fmtTime();$('#dayLbl').textContent=
 function setBar(sel,v){const b=$(sel),n=Math.round(clamp(v,0,100));b.querySelector('i').style.width=clamp(v,0,100)+'%';b.classList.toggle('low',v<22);b.setAttribute('aria-valuenow',String(n));b.title=b.getAttribute('aria-label')+': '+n+'%';const value=b.parentElement.querySelector('.need-value');if(value&&value.textContent!==n+'%')value.textContent=n+'%';}
 
 // ---------- мультиплеер ----------
-function syncPeers(list){peers=list;const seen=new Set();
-  for(const p of peers){seen.add(p.peer);let pr=peerRender.get(p.peer);if(!pr){pr={key:p.peer,x:p.presence.x,y:p.presence.y,tx:0,ty:0,name:'',img:null,imgSrc:null,hx:0,hy:1,b:0,c:'#4A90E2',veh:null};peerRender.set(p.peer,pr);}
+function syncPeers(list){peers=list;const seen=new Set();let facesChanged=false;
+  for(const p of peers){seen.add(p.peer);let pr=peerRender.get(p.peer);if(!pr){facesChanged=true;pr={key:p.peer,x:p.presence.x,y:p.presence.y,tx:0,ty:0,name:'',img:null,imgSrc:null,hx:0,hy:1,b:0,c:'#4A90E2',veh:null};peerRender.set(p.peer,pr);}
     pr.mapPortrait=p.presence.mp===true;pr.tx=p.presence.x;pr.ty=p.presence.y;if(Math.abs(pr.x-pr.tx)+Math.abs(pr.y-pr.ty)>40){pr.x=pr.tx;pr.y=pr.ty;}pr.name=modName(p.presence.n);pr.rl=p.presence.rl==='barista'?'barista':null;pr.hx=+p.presence.hx||0;pr.hy=+p.presence.hy||0;pr.b=p.presence.b?1:0;pr.c=/^#[0-9A-Fa-f]{6}$/.test(p.presence.c||'')?p.presence.c:'#4A90E2';{const w=p.presence.w&&typeof p.presence.w==='object'?p.presence.w:{};const wk=JSON.stringify(w);if(pr.wk!==wk){pr.wk=wk;pr.look=lookFromIds(w);}}pr.veh=p.presence.v?{kind:String(p.presence.v),color:/^#[0-9A-Fa-f]{6}$/.test(p.presence.vc||'')?p.presence.vc:'#2E9BD6'}:null;
     syncSharedPeer(pr,p.presence);onPeerSay(pr,p.presence.sy);
     const g=p.presence.g;if(g&&typeof g==='object'&&world.squares[g.s]&&RALLY_KIND[g.k]){const sq=world.squares[g.s];let r=rallyAt(sq);if(!r)r=startRally(sq,g.k,modClean(String(g.t||'').slice(0,60)),'peer');if(r&&r.by==='peer')r.seen=performance.now();}
-    const a=typeof p.presence.a==='string'&&p.presence.a.startsWith('data:image/')?p.presence.a:null;if(a&&a!==pr.imgSrc){pr.imgSrc=a;pr.img=null;const im=new Image();im.onload=()=>{if(pr.imgSrc===a)pr.img=im;};im.src=a;}if(!a){pr.img=null;pr.imgSrc=null;}}
-  for(const k of peerRender.keys())if(!seen.has(k))peerRender.delete(k);}
+    const a=validPeerPhoto(p.presence.a,2600),rev=p.presence.av||null;
+    if(rev!==pr.photoRev){pr.photoRev=rev;facesChanged=true;}
+    if(a!==pr.imgSrc){
+      facesChanged=true;pr.imgSrc=a;pr.img=null;
+      if(a){const im=new Image();im.onload=()=>{if(pr.imgSrc===a)pr.img=im;};im.src=a;}
+    }}
+  for(const k of peerRender.keys())if(!seen.has(k)){peerRender.delete(k);facesChanged=true;}
+  if(facesChanged)playerPhotos.refresh();
+}
 function tickPeers(){for(const pr of peerRender.values()){pr.x=lerp(pr.x,pr.tx,0.25);pr.y=lerp(pr.y,pr.ty,0.25);tickSharedPeer(pr);}}
 setInterval(tickPeers,33);
 function initCaps(){netInit();}
