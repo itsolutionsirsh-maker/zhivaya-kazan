@@ -41,7 +41,9 @@
         for(const b of actions.children)b.disabled=true;
       }}));
     }
-    card.append(title,actions);
+    const head=document.createElement('div');head.className='contact-invite-head';
+    head.append(playerPhotos.button(q.peer,modName(q.name)),title);
+    card.append(head,actions);
   }
   function drawList(rows){
     if(!listBox?.isConnected)return;

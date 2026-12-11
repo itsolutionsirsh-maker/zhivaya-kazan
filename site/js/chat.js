@@ -16,7 +16,7 @@ function chatDeliver(fromKey,fromName,kind,text,quiet,toKey){
 function nearLine(who,t,me,k){chatPush('near',{who,me,k:k||null,t,tm:fmtNow()});if(!(chatOpen()&&chatTab==='near')&&!me)unread.near++;renderChat();}
 function peerName(key){for(const p of Net.peers)if(p.peer===key)return modName(p.presence.n);return null;}
 function chatOpen(){return !$('#chatPanel').hidden;}
-function openChatPanel(tab,target){$('#chatPanel').hidden=false;document.body.classList.add('chat-open');if(tab)chatTab=tab;if(target!==undefined)dmTarget=target;renderChat();setTimeout(()=>{const i=$('#cpInput');if(!i.disabled)i.focus();},30);}
+function openChatPanel(tab,target,focus=true){$('#chatPanel').hidden=false;document.body.classList.add('chat-open');if(tab)chatTab=tab;if(target!==undefined)dmTarget=target;renderChat();if(focus)setTimeout(()=>{const i=$('#cpInput');if(chatOpen()&&!i.disabled)i.focus();},30);}
 function closeChatPanel(){$('#chatPanel').hidden=true;document.body.classList.remove('chat-open');$('#cpInput').blur();renderChat();}
 $('#sayBtn').addEventListener('click',()=>chatOpen()?closeChatPanel():openChatPanel());
 $('#cpClose').addEventListener('click',closeChatPanel);
@@ -29,8 +29,9 @@ function chatSend(){const i=$('#cpInput');let t=i.value.trim().slice(0,240);if(!
   if(chatTab==='city'){if(!netSend(null,t)){setHint('Общий чат работает, когда в игре есть другие игроки');return;}i.value='';chatPush('city',{who:player.name,me:true,t,tm:fmtNow()});renderChat();return;}
   if(chatTab==='dm'&&dmTarget){if(!netSend(dmTarget,t)){setHint('Игрок не в сети');return;}i.value='';if(!Net.contacts)chatDeliver('me',player.name,'dm',t,true,dmTarget);}}
 function lineEl(l,kind){const d=document.createElement('div');d.className='cl'+(l.me?' me':'');const w=document.createElement('b');w.textContent=l.who;
-  if(!l.me&&l.k){w.className='who';w.title='Скрыть или пожаловаться';w.addEventListener('click',e=>{e.stopPropagation();modMenu(d,l.k,l.who,l.t,kind||'chat');});}const s=document.createElement('span');s.textContent=l.t;const tm=document.createElement('i');tm.textContent=l.tm;d.append(tm,w,s);return d;}
+  if(!l.me&&l.k){w.className='who';w.title='Скрыть или пожаловаться';w.addEventListener('click',e=>{e.stopPropagation();modMenu(d,l.k,l.who,l.t,kind||'chat');});}const s=document.createElement('span');s.textContent=l.t;const tm=document.createElement('i');tm.textContent=l.tm;if(l.k||l.me)d.append(l.me?playerPhotos.avatar('me'):playerPhotos.button(l.k,l.who));d.append(tm,w,s);return d;}
 function renderChat(){
+  if(dmTarget&&modIgnored(dmTarget))dmTarget=null;
   let dmUnread=0;for(const c of chatStore.dm.values())dmUnread+=c.unread;unread.dm=dmUnread;
   if(chatOpen()){if(chatTab==='near')unread.near=0;if(chatTab==='city')unread.city=0;}
   const total=unread.near+unread.city+unread.dm;const sb=$('#sayBtn');sb.dataset.n=total>0?String(Math.min(99,total)):'';sb.classList.toggle('has',total>0);
@@ -47,6 +48,7 @@ function renderChat(){
     {const ru=document.createElement('p');ru.className='cp-rules';ru.textContent=MOD_RULES;list.prepend(ru);}
     chatStore.city.forEach(l=>list.append(lineEl(l,'city')));}
   else{if(dmTarget){const c=chatStore.dm.get(dmTarget);c&&(c.unread=0);const head=$('#cpHead');head.hidden=false;$('#cpHeadName').textContent=(c&&c.name)||peerName(dmTarget)||'Игрок';const on=!!peerName(dmTarget);$('#cpHeadSt').textContent=on?'в сети':'не в сети';
+      const portrait=$('#cpHeadPhoto');if(portrait.firstChild?.dataset.peer!==dmTarget)portrait.replaceChildren(playerPhotos.button(dmTarget,$('#cpHeadName').textContent));
       input.placeholder='Личное сообщение';input.disabled=!on;
       {let mb=head.querySelector('.cp-mod');if(!mb){mb=document.createElement('span');mb.className='cp-mod';head.append(mb);}mb.innerHTML='';const tgt=dmTarget,nm=(c&&c.name)||peerName(dmTarget)||'Игрок';
        const b1=document.createElement('button');b1.textContent='🙈';b1.title='Скрыть игрока';b1.addEventListener('click',()=>{modIgnore(tgt,nm);dmTarget=null;renderChat();});
@@ -56,8 +58,8 @@ function renderChat(){
     else{input.placeholder='Выберите, кому написать';input.disabled=true;const keys=new Set([...chatStore.dm.keys(),...Net.peers.map(p=>p.peer)].filter(k=>!modIgnored(k)));
       if(!keys.size){const e=document.createElement('p');e.className='cp-empty';e.textContent=online?'Других игроков пока нет.':'Вы играете одни. Личные сообщения — когда в игре есть другие люди.';list.append(e);}
       for(const k of keys){const c=chatStore.dm.get(k);const nm=(c&&c.name)||peerName(k)||'Игрок';const on=!!peerName(k);const pr=peerRender.get(k);const d=document.createElement('button');d.className='cp-person';
-        const dist0=pr?Math.round(dist(pr.x,pr.y,player.x,player.y)):null;d.innerHTML='';const b=document.createElement('b');b.textContent=nm;const s=document.createElement('span');s.textContent=(on?'в сети':'не в сети')+(sharedPeerHere(pr||{})?' · в этом заведении':dist0!=null?` · ${dist0} м`:'')+(c&&c.unread?` · новых: ${c.unread}`:'');d.append(b,s);
-        d.addEventListener('click',()=>{dmTarget=k;renderChat();$('#cpInput').focus();});list.append(d);}}}
+        const dist0=pr?Math.round(dist(pr.x,pr.y,player.x,player.y)):null;d.innerHTML='';const b=document.createElement('b');b.textContent=nm;const s=document.createElement('span');s.textContent=(on?'в сети':'не в сети')+(sharedPeerHere(pr||{})?' · в этом заведении':dist0!=null?` · ${dist0} м`:'')+(c&&c.unread?` · новых: ${c.unread}`:'');const label=document.createElement('div');label.append(b,s);d.append(playerPhotos.avatar(k),label);
+        d.addEventListener('click',()=>{dmTarget=k;renderChat();});list.append(d);}}}
   list.scrollTop=list.scrollHeight;}
 $('#cpBack').addEventListener('click',()=>{dmTarget=null;renderChat();});
 setInterval(()=>{if(chatOpen()&&chatTab==='dm'&&!dmTarget)renderChat();},2000);

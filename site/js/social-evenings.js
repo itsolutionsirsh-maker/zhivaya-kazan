@@ -135,17 +135,22 @@
     const c=document.createElement('section');c.className='social-card';body.append(c);
     line('strong',table.name,c);
     const members=table.people.filter(p=>p.id===myPid()||!modIgnored(p.id));
-    line('p',members.map(p=>p.id===myPid()?'Вы':modName(p.name)).join(' · ')+' · '+table.count+' из '+table.cap,c);
-    if(members.length>1){
+    line('p',table.count+' из '+table.cap+' за столом',c);
+    if(members.length){
       const people=document.createElement('div');people.className='social-people';c.append(people);
-      for(const p of members.filter(person=>person.id!==myPid())){
-        const name=modName(p.name);
-        if(Net.contacts)people.append(button('Лично · '+name,()=>{close();openChatPanel('dm',p.id);}));
-        if(table.mutual.includes(p.id))people.append(button('Написать: '+name,()=>{close();openChatPanel('dm',p.id);},true));
+      for(const p of members){
+        const self=p.id===myPid(),name=self?'Вы':modName(p.name);
+        const row=document.createElement('div');row.className='social-person';people.append(row);
+        row.append(self?playerPhotos.avatar('me'):playerPhotos.button(p.id,name));
+        const identity=document.createElement('div');row.append(identity);line('b',name,identity);
+        if(self)continue;
+        const buttons=actions(identity);
+        if(Net.contacts&&!table.mutual.includes(p.id))buttons.append(button('Лично',()=>{close();openChatPanel('dm',p.id,false);}));
+        if(table.mutual.includes(p.id))buttons.append(button('Написать: '+name,()=>{close();openChatPanel('dm',p.id,false);},true));
         else{
           const active=table.wants.includes(p.id);
           const b=button((active?'✓ ':'')+'Пообщаться: '+name,()=>send('contact',{to:p.id}));
-          b.setAttribute('aria-pressed',String(active));people.append(b);
+          b.setAttribute('aria-pressed',String(active));buttons.append(b);
         }
       }
       if(members.some(p=>p.id!==myPid()&&!table.mutual.includes(p.id)))line('p','Личный чат откроется, если оба захотят пообщаться.',c);
@@ -165,7 +170,13 @@
     const log=document.createElement('div');log.className='social-log';log.setAttribute('role','log');log.setAttribute('aria-label','Разговор за столом');c.append(log);
     const messages=table.messages.filter(m=>m.from===myPid()||!modIgnored(m.from));
     if(!messages.length)line('p','За столом пока тихо. Поздоровайтесь или начните разговор.',log);
-    for(const m of messages)line('p',(m.from===myPid()?'Вы':modName(m.name))+' · '+messageText(m),log);
+    for(const m of messages){
+      const self=m.from===myPid(),name=self?'Вы':modName(m.name);
+      const entry=document.createElement('div');entry.className='social-message';log.append(entry);
+      entry.append(self?playerPhotos.avatar('me'):playerPhotos.button(m.from,name));
+      const text=document.createElement('p');entry.append(text);line('b',name,text);
+      text.append(document.createTextNode(' · '+messageText(m)));
+    }
     log.scrollTop=log.scrollHeight;
   }
   function showRendezvous(place,hours){
