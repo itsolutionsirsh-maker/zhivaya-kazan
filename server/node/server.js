@@ -415,7 +415,7 @@ function venueMove(p,d){const v=VenueRoom.read(d),id=v?v.room:null,was=p.room;
 function venueNear(p){const near=[];if(!p||p.room)return near;
   for(const [id,members] of venueMembers){const m=/^v1:[a-z]+:(-?\d+):(-?\d+):/.exec(id);if(!m)continue;const x=+m[1]/10,y=+m[2]/10,d=Math.hypot(x-p.x,y-p.y);if(d>90)continue;near.push([d,id,members.size]);}
   near.sort((a,b)=>a[0]-b[0]);return near.slice(0,8).map(x=>[x[1],x[2]]);}
-function visibleMeta(p){return Object.assign({},p.meta,{mp:p.meta.mp===true&&(p.ws?!!p.acc?.portrait:!!p.httpPortrait),sy:p.meta.sy&&now()-(p.sayAt||0)<6?p.meta.sy:null,rl:roles.onShift(rolePl(p))?'barista':null});}
+function visibleMeta(p){return Object.assign({},p.meta,{av:p.photo?.rev||null,mp:p.meta.mp===true&&(p.ws?!!p.acc?.portrait:!!p.httpPortrait),sy:p.meta.sy&&now()-(p.sayAt||0)<6?p.meta.sy:null,rl:roles.onShift(rolePl(p))?'barista':null});}
 function venueStamp(p){return p.room?[p.room,p.ix,p.iy,p.ihx,p.ihy,socialTables.seated(p.id)].join('|'):'';}
 function positionPacket(p){const packet=[p.sid,Math.round(p.x*10),Math.round(p.y*10),Math.round(p.hx*100),Math.round(p.hy*100),p.b,p.room||null,Math.round((p.ix||0)*100),Math.round((p.iy||0)*100),Math.round((p.ihx||0)*100),Math.round((p.ihy||0)*100)];if(socialTables.seated(p.id))packet.push(1);return packet;}
 // две сетки: крупная (50 м) — быстро понять, сколько людей вокруг; мелкая (10 м) — найти ближайших в толпе и посчитать её по клеткам
@@ -442,15 +442,27 @@ function nearest(p,R,K,out){out.length=0;
 function crowdCells(p,R){const res=[];const c0=Math.floor((p.x-R)/CELL),c1=Math.floor((p.x+R)/CELL),r0=Math.floor((p.y-R)/CELL),r1=Math.floor((p.y+R)/CELL);
   for(let cx=c0;cx<=c1;cx++)for(let cy=r0;cy<=r1;cy++){const c=coarse.get(gkey(cx,cy));if(!c)continue;for(const [fk,n] of c.fine){res.push([Math.floor(fk/20000)-5000,fk%20000-5000,n]);if(res.length>=800)return res;}}return res;}
 const META_KEYS=['n','r','c','v','vc','sy','g','a','w','mp'];
+function portraitData(value,max){
+  return typeof value==='string'&&value.length<=max&&/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value)?value:null;
+}
 function setPresence(p,d){if(!d||typeof d!=='object')return;
   if(typeof d.x==='number'&&typeof d.y==='number'&&isFinite(d.x)&&isFinite(d.y)){p.x=Math.max(-45000,Math.min(45000,d.x));p.y=Math.max(-45000,Math.min(45000,d.y));p.positionAt=now();p.hx=+d.hx||0;p.hy=+d.hy||0;p.b=d.b?1:0;venueMove(p,d);if(p.room)gridDel(p);else gridMove(p);}
+  const oldThumb=p.meta.a;
   const m={};let has=false;for(const k of META_KEYS)if(k in d){m[k]=d[k];has=true;}
   if(has){if(typeof m.n==='string')m.n=Mod.name(clean(m.n,24),'Игрок');
     if('sy' in m){const sy=m.sy;if(!sy||typeof sy!=='object'||typeof sy.t!=='string'||!Number.isSafeInteger(sy.i)||modBlocked(p)||modMuted(p)||(p.b&&!p.room)||(sy.room||null)!==(p.room||null))m.sy=null;
       else{m.sy={t:Mod.clean(clean(sy.t,140)),i:sy.i,room:p.room||null};
         if(!p.meta.sy||p.meta.sy.i!==sy.i){if(allow('say:'+p.id,6,10))p.sayAt=now();else m.sy=null;}}}
     if('w' in m){const w=m.w,o={};if(w&&typeof w==='object')for(const k of ['h','s','g','b','f'])if(typeof w[k]==='string'&&/^[a-z0-9-]{1,24}$/.test(w[k]))o[k]=w[k];m.w=o;}   // надетые вещи — только номера вещей витрины
-    if(m.g&&typeof m.g==='object'&&typeof m.g.t==='string')m.g=Object.assign({},m.g,{t:Mod.clean(clean(m.g.t,60))});if(typeof m.a==='string'&&(m.a.length>2600||!m.a.startsWith('data:image/')))delete m.a;const s=JSON.stringify(m);if(s.length<=4000&&s!==p.metaS){const v0=p.meta&&p.meta.v;p.meta=Object.assign(p.meta||{},m);p.metaS=s;p.metaV++;if('v' in m&&m.v!==v0)taxiSend(taxi.moved(taxiPl(p)));}}
+    if(m.g&&typeof m.g==='object'&&typeof m.g.t==='string')m.g=Object.assign({},m.g,{t:Mod.clean(clean(m.g.t,60))});if('a' in m)m.a=portraitData(m.a,2600);const s=JSON.stringify(m);if(s.length<=4000&&s!==p.metaS){const v0=p.meta&&p.meta.v;p.meta=Object.assign(p.meta||{},m);p.metaS=s;p.metaV++;if('v' in m&&m.v!==v0)taxiSend(taxi.moved(taxiPl(p)));}}
+  if('av' in d){
+    const rev=typeof d.av==='string'&&/^[a-f0-9]{16}$/.test(d.av)?d.av:null;
+    const photo=rev&&p.meta.a&&portraitData(d.photo,8000);
+    const previous=p.photo;
+    if(photo)p.photo={rev,photo};
+    else if(!p.meta.a||rev!==previous?.rev||'photo' in d)p.photo=null;
+    if(previous?.rev!==p.photo?.rev)p.metaV++;
+  }else if(p.meta.a!==oldThumb&&p.photo){p.photo=null;p.metaV++;}
   p.t=now();}
 function addPlayer(id,ws){let p=players.get(id);if(p){if(p.ws&&ws&&p.ws!==ws)try{p.ws.close(4000,'replaced');}catch(e){}p.ws=ws||p.ws;return p;}
   p={sid:nextSid++,id,x:0,y:0,hx:0,hy:1,b:0,room:null,ix:0,iy:0,ihx:0,ihy:0,meta:{n:'Игрок'},metaS:'',metaV:1,ws,t:now(),cell:null,view:new Map(),crowdT:0};players.set(id,p);bySid.set(p.sid,p);return p;}
@@ -470,6 +482,20 @@ function postMsg(p,toRaw,textRaw){if(!allow('msg:'+p.id,6,10))return 'rate';if(m
   if(to&&contacts.denied(Contacts.identity(p),contactIdentity(to)))return 'contact';
   if(!to&&modMuted(p))return 'muted';if(text===p.lastMsg&&now()-(p.lastMsgT||0)<20)return 'dup';p.lastMsg=text;p.lastMsgT=now();
   if(!to&&players.size>300&&!allow('city:'+p.id,1,3))return 'rate';if(!to&&cityLimited())return 'busy';deliver(addMsg(p.id,(p.meta&&p.meta.n)||'Игрок',to,text,p.x,p.y));return null;}
+
+function apiPeerPhoto(body){
+  const priv=idstr(body.id);
+  const viewer=priv.length>=8&&players.get(pubOf(priv));
+  const target=players.get(idstr(body.to));
+  if(!viewer||!target||viewer===target||hiddenPeers(viewer.id,target.id)||
+      modBlocked(viewer)||modBlocked(target)||!allow('peer_photo:'+viewer.id,24,30))return {photo:null};
+  const nearby=viewer.room?viewer.room===target.room:
+    !target.room&&Math.hypot(viewer.x-target.x,viewer.y-target.y)<=VIEW_R;
+  const inChat=!nearby&&msgs.some(m=>m.from===target.id&&readable(m,viewer)&&
+    (m.to===viewer.id||(!m.to&&(players.size<=1000||Math.hypot(viewer.x-m.x,viewer.y-m.y)<=1500))));
+  if(!nearby&&!inChat)return {photo:null};
+  return {photo:target.photo?.photo||target.meta.a||null};
+}
 
 // ---------- модерация: жалобы, временное отключение чата, баны ----------
 // Жалобы пишутся в DATA/reports.jsonl. Три жалобы от разных игроков за час — общий чат нарушителю отключается на час.
@@ -549,7 +575,7 @@ function apiSync(body,ip){const priv=idstr(body.id);if(priv.length<8)return {err
   }
   const since=parseInt(body.since,10)||0;let mine=msgs.filter(m=>m.i>since&&readable(m,p)&&(m.to===null||m.to===id||m.from===id)).map(m=>({i:m.i,from:m.from,n:m.n,to:m.to,t:m.t,ts:m.ts}));if(since===0)mine=mine.slice(-30);
   const nearby=[];nearest(p,VIEW_R,VIEW_K,nearby);const list=nearby.map(([,o])=>({id:o.id,p:Object.assign(visibleMeta(o),{x:o.x,y:o.y,hx:o.hx,hy:o.hy,b:o.b,room:o.room,ix:o.ix,iy:o.iy,ihx:o.ihx,ihy:o.ihy})}));
-  const out={players:list,msgs:mine,seq,online:players.size,pid:id};
+  const out={players:list,msgs:mine,seq,online:players.size,pid:id,av:p.photo?.rev||null};
   if(!p.ws&&p.contactEvents?.length)out.contacts=p.contactEvents.splice(0);
   if(!p.room)out.rooms=venueNear(p);
   if(p.fullRoom&&now()-(p.fullAt||0)<3)out.full={room:p.fullRoom,cap:VenueRoom.capacity(p.fullRoom)};
@@ -726,7 +752,8 @@ async function handleReq(req,res){
   if(u.pathname==='/api.php'||u.pathname==='/api'){
     let body={};if(req.method==='POST'){try{body=await readBody(req,600000);}catch(e){return send(res,413,{err:'too_big'});}}
     const a=u.searchParams.get('a')||body.a||'';
-    if(a==='ping')return send(res,200,{ok:1,llm:!!npcProvider,llmProvider:npcProvider,ws:true,acct:true,wallet:true,territories:true,yardStory:1,yardReunion:1,courtGame:1,roles:1,taxi:1,socialTables:1,contacts:1,tg:!!TG_TOKEN,pay:platega.on(),online:players.size,now:Date.now()});
+    if(a==='ping')return send(res,200,{ok:1,llm:!!npcProvider,llmProvider:npcProvider,ws:true,acct:true,wallet:true,territories:true,yardStory:1,yardReunion:1,courtGame:1,roles:1,taxi:1,socialTables:1,contacts:1,peerPhotos:1,tg:!!TG_TOKEN,pay:platega.on(),online:players.size,now:Date.now()});
+    if(a==='peer_photo')return req.method==='POST'?send(res,200,apiPeerPhoto(body)):send(res,405,{err:'method'});
     if(a==='mapstatus')return send(res,200,mapStatus());
     if(a==='court')return send(res,req.method==='POST'?200:405,req.method==='POST'?apiCourt(body,ip):{err:'method'});
     if(a==='courtyard'){const [status,result]=courtyard.handle(req,body,ip);return send(res,status,result);}
