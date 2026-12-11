@@ -88,6 +88,41 @@ function ferzCard(){const on=ferzOn();const left=on?Math.max(1,Math.round((playe
     :'1 000 ₽ в сутки. Свой чёрный Урус, номера ХАН 999, пробки не ваши. Девушки сами просят прокатить — или вы зовёте. Оплата откроется вместе с пополнением баланса. Пока так ездит только Ферзь.';
   if(typeof sitCard==='function')sitCard({icon:'👑',title:'Статус Ферзя',text,ttl:0,choices:[{t:'Понятно',primary:true,run:()=>{}}]});
   else setHint(text);}
+function ferzAction(){
+  if(!FERZ.car||typeof scene==='undefined'||scene!=='city'||player.inside||player.busy)return null;
+  const c=FERZ.car;
+  const d=dist(c.x,c.y,player.x,player.y);
+  if(d>18)return null;
+  return {d,label:'Ферзь',run:ferzOpen};
+}
+function ferzOpen(){
+  const female=player&&player.p&&player.p.female;
+  const text='Сегодня по городу едет Ферзь — самый крутой житель. Чёрный Урус, номера ХАН 999. Для него полный безлимит во всех заведениях, пробки не его, делает что хочет. Девушки могут подойти и попросить прокатить.';
+  const choices=[{t:'Понятно',primary:true,run:()=>{}}];
+  if(!FERZ.guest&&!FERZ.man){
+    choices.unshift({t:'Познакомиться и покататься',primary:true,run:()=>{
+      if(typeof sitCard==='function')sitCard({icon:'👑',title:'Ферзь',text:'Ферзь улыбается: «Садись, покатаемся. Номера те же — ХАН 999».',ttl:0,choices:[
+        {t:'Сесть',primary:true,run:()=>{
+          addEvent('Вы сели к Ферзю. Чёрный Урус, номера ХАН 999. Он делает что хочет.','say');
+          setHint('Вы с Ферзем. Через пару минут он высадит.');
+          // Короткая прокатка: камера следует за машиной
+          if(FERZ.car&&typeof cam!=='undefined'){cam.free=true;const t0=performance.now();
+            const follow=()=>{if(!FERZ.car||performance.now()-t0>12000){cam.free=false;addEvent('Ферзь высадил у обочины.','say');return;}
+              cam.x=FERZ.car.x;cam.y=FERZ.car.y;requestAnimationFrame(follow);};
+            follow();}
+        }},
+        {t:'Не сейчас',run:()=>{}}
+      ]});
+    }});
+  }
+  if(typeof sitCard==='function')sitCard({icon:'👑',title:'Ферзь · ХАН 999',text,ttl:0,choices});
+  else setHint(text);
+}
+if(typeof findAction==='function'&&!findAction._ferz){
+  const prev=findAction;
+  function wrapped(){const mine=ferzAction();const a=prev();if(mine&&(!a||mine.d<=(a.d==null?99:a.d)))return mine;return a||mine;}
+  wrapped._ferz=1;findAction=wrapped;window.findAction=wrapped;
+}
 setInterval(()=>{try{ferzTick();}catch(e){}},1000);
 if(typeof enterVehicle==='function'){const ferzIn0=enterVehicle;enterVehicle=function(obj){const r=ferzIn0.apply(this,arguments);
   if(player.vehicle&&player.vehicle.kind==='own'&&ferzOn()){player.vehicle.ferz=true;player.vehicle.color='#141414';player.vehicle.plate='ХАН 999';player.vehicle.spec=Object.assign({},player.vehicle.spec,{len:5.15,wid:2.15,vmax:20});addEvent('Вы за рулём Уруса. Номера ХАН 999. Пробки не ваши.');}
