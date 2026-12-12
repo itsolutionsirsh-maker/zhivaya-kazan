@@ -244,6 +244,7 @@ function clubListHtml(){
       document.getElementById('clubModal').hidden=true;if(player)player.busy=false;
       if(!c.x&&c.x!==0){setHint('Карта ещё собирается. Секунду.');return;}
       if(typeof scene!=='undefined'&&(scene!=='city'||player.inside||player.vehicle||player.bus)){setHint('Сначала на улицу, пешком.');return;}
+      if(window.cityNearbyPlaces?.showDestination({n:c.n,t:'club',x:c.x,y:c.y}))return;
       if(typeof startWalkNav==='function')startWalkNav({n:c.n,x:c.x,y:c.y});
       else setHint(c.addr);
     };

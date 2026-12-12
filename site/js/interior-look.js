@@ -63,6 +63,21 @@ function visualForVenue(it){
   const profile=it.restaurant||(typeof Nightlife==='object'&&Nightlife.get(it.kind,it.name));
   return profile?venueVisuals.get(it.kind+'|'+profile.name)||null:null;
 }
+const TUGAN_COURT_PHOTO={file:'tugan-avylym-2022.webp',author:'Вячеслав Кириллин',license:'4.0',
+  title:'Двор комплекса «Туган авылым», июль 2022',
+  source:'https://commons.wikimedia.org/wiki/File:Tugan_avylym_(2022-07-05)_09.jpg'};
+// Тот же образ зала в карточке места и внутри. Географические фото сохраняют авторство.
+function venuePreviewData(place){
+  const kind=place.t,name=place.n;
+  const photo=kind==='cafe'&&/^туган авылым$/i.test(name)?TUGAN_COURT_PHOTO:VENUE_PHOTOS.find(p=>p.kind===kind&&p.name.test(name));
+  if(photo)return {url:'img/venue-photos/'+photo.file,photo};
+  const cell=visualForVenue({kind,name,restaurant:window.Restaurants?.get(kind,name)});
+  if(cell)return {url:'img/venue-photos/'+cell.sheet.file,cell:cell.index};
+  if(kind==='club')return {url:CLUB_STILL[clubStyleOf(name)]||CLUB_STILL.neon};
+  if(kind==='bar')return {url:BAR_STILL[barStyleOf(name)]||BAR_STILL.pub};
+  if(kind==='cafe')return {url:CAFE_STILL[cafeByName(name)?.style]||CAFE_STILL.day};
+  return null;
+}
 function loadVenueVisual(photo){
   const {sheet}=photo;
   if(!sheet.requested){

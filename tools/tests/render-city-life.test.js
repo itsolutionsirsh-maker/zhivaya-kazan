@@ -105,14 +105,14 @@ test('facade detail has both a per-building and a per-frame cap, and no distant 
   run('facadeWallsLeft=16');s.LOD=0;s.drawBuilding(b,2.5,0);assert.equal(details,16);
 });
 
-test('facade ornament uses one stroke and doors reuse four vector paths without changing their geometry',()=>{
+test('facade ornament uses one stroke and doors reuse four facade paths and two projecting canopy faces',()=>{
   const {s,calls,paths,created}=setup(),b=building(),p={t:'cafe',x:8,y:8,_b:b};
   s.drawFacadeDetail(0,0,20,0,-3,-5,2);assert.equal(calls.filter(c=>c[0]==='stroke').length,1);
-  calls.length=0;s.drawCafeEntrances([p]);assert.equal(paths.length,4);assert.equal(calls.length,7);
+  calls.length=0;s.drawCafeEntrances([p]);assert.equal(paths.length,6);assert.equal(calls.length,9);
   const e=s.cafeEntry(p,b),tr=calls.find(c=>c[0]==='transform');
   [e.ux,e.uy,-.9,-1.5,e.x,e.y].forEach((v,i)=>assert.ok(Math.abs(tr[i+1]-v)<1e-10));
-  assert.deepEqual(paths.map(p=>p.rectArgs),[[-.75,0,1.5,.85],[-.54,.15,1.08,.55],[-1.25,.84,2.5,.26],[-1.25,.84,2.5,.07]]);
-  for(let i=0;i<100;i++)s.drawCafeEntrances([p]);assert.equal(paths.length,4);assert.equal(created.length,0);
+  assert.deepEqual(paths.slice(0,4).map(p=>p.rectArgs),[[-.75,0,1.5,.85],[-.54,.15,1.08,.55],[-1.25,.84,2.5,.26],[-1.25,.84,2.5,.07]]);
+  for(let i=0;i<100;i++)s.drawCafeEntrances([p]);assert.equal(paths.length,6);assert.equal(created.length,0);
 });
 test('rectangular low homes get a cached pitched roof; landmarks keep their own geometry',()=>{
   const {s,paths}=setup(),home={...building(),p:[0,0,20,0,20,11,0,11],h:2,hm:2.6,area:220,t:'house'};

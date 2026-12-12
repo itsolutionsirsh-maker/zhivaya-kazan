@@ -1,7 +1,7 @@
 // One place picker for the map and the mobile HUD. The normal door action still decides entry.
 (function(){
   const extraKinds=new Set(['arena','bath','bazaar','club','mall','spa']);
-  const publicBuilding=/^(cafe|bar|restaurant|fast_food|retail|shop|commercial|mall|supermarket|museum|theatre|cinema|library|hotel|marketplace|sports_centre|stadium|church|cathedral|mosque|place_of_worship|station|train_station|bank|pharmacy|school|university|hospital)$/;
+  const publicBuilding=/^(cafe|bar|pub|biergarten|nightclub|club|restaurant|fast_food|retail|shop|commercial|mall|supermarket|museum|theatre|cinema|library|hotel|marketplace|sports_centre|stadium|church|cathedral|mosque|place_of_worship|station|train_station|bank|pharmacy|school|university|hospital)$/;
   const $=id=>document.getElementById(id);
   const modal=$('nearbyPlacesModal'), list=$('nearbyPlacesList');
   let wasBusy=false;
@@ -29,10 +29,19 @@
     }
     return (typeof stayDoor==='function'&&stayDoor(place.n,player.x,player.y))||poiAction(place);
   }
-  function routeTo(place){
-    const target={x:place.x,y:place.y,n:place.n,kind:kindName(place),door:true};
+  function destination(place){
+    const venue={x:place.x,y:place.y,t:place.t,n:place.n};
+    const target={x:place.x,y:place.y,n:place.n,kind:kindName(place),door:true,venue};
     const b=place.building||poiBuilding(place);
     if(b&&inBuilding(target.x,target.y)){
+      if(/^(cafe|bar|club)$/.test(place.t)&&typeof cafeEntry==='function'){
+        const e=cafeEntry(place,b);
+        if(!e.missing){
+          const x=e.x+b.sgn*e.uy*1.6,y=e.y-b.sgn*e.ux*1.6;
+          if(!inBuilding(x,y)&&doorDistance(place,x,y)<11&&
+             (dist(player.x,player.y,x,y)>120||clearLine(player.x,player.y,x,y)))return {...target,x,y};
+        }
+      }
       const candidates=[],poly=b.p;
       for(let i=0;i<poly.length;i+=2){
         const ax=poly[i],ay=poly[i+1],dx=poly[(i+2)%poly.length]-ax,dy=poly[(i+3)%poly.length]-ay;
@@ -41,7 +50,7 @@
         const t=clamp(((player.x-ax)*dx+(player.y-ay)*dy)/(len*len),.05,.95);
         for(const side of [-2,2]){
           const x=ax+t*dx-side*dy/len,y=ay+t*dy+side*dx/len;
-          if(inBuilding(x,y)||doorDistance(place,x,y)>=9)continue;
+          if(inBuilding(x,y)||doorDistance(place,x,y)>=11)continue;
           const distance=dist(player.x,player.y,x,y),direct=distance<=120&&clearLine(player.x,player.y,x,y);
           candidates.push({x,y,score:distance+(direct?0:100)});
         }
@@ -50,7 +59,31 @@
       if(approach){target.x=approach.x;target.y=approach.y;}
       else delete target.door;
     }
-    openRouteModal(target);
+    return target;
+  }
+  function routeTo(place){openRouteModal(destination(place));}
+  function localPlace(v){
+    const pin=placesAround(v.x,v.y,2).find(p=>p.t===v.t&&norm(p.n)===norm(v.n));
+    if(pin)return pin;
+    const place=fromBuilding(inBuilding(v.x,v.y));
+    return place&&place.t===v.t&&norm(place.n)===norm(v.n)?place:null;
+  }
+  function showDestination(v,beforeOpen){
+    if(!v||!isVenue(v)||!onFoot())return false;
+    const place=localPlace(v)||v;
+    if(beforeOpen)beforeOpen();
+    showPlaces([place],false);return true;
+  }
+  function arrived(d){
+    if(!d.venue||!onFoot()||player.busy)return false;
+    const place=localPlace(d.venue);
+    if(!place||!doorAction(place))return false;
+    showPlaces([place],false);return true;
+  }
+  function approach(d){
+    if(!d.venue)return d;
+    const place=localPlace(d.venue);
+    return place?destination(place):d;
   }
   function close(){
     if(modal.hidden)return;
@@ -85,7 +118,26 @@
     parent.append(el);
     return el;
   }
-  function placeCard(place,title,parent=list){
+  function venueFigure(data,name){
+    const figure=document.createElement('figure'),scene=document.createElement('div'),caption=document.createElement('figcaption');
+    figure.className='venue-preview';scene.className='venue-preview-image';
+    scene.style.backgroundImage='url("'+data.url+'")';
+    scene.setAttribute('role','img');scene.setAttribute('aria-label',data.photo?.title||'Интерьер · '+name);
+    if(data.cell!==undefined){
+      scene.style.backgroundSize='300% 400%';
+      scene.style.backgroundPosition=(data.cell%3)*50+'% '+Math.floor(data.cell/3)*100/3+'%';
+    }
+    if(data.photo){
+      const author=document.createElement('a'),license=document.createElement('a');
+      author.href=data.photo.source;author.textContent='Фото: '+data.photo.author;
+      license.href='https://creativecommons.org/licenses/by-sa/'+data.photo.license+'/';license.textContent='CC BY-SA '+data.photo.license;
+      for(const link of [author,license]){link.target='_blank';link.rel='noopener noreferrer';}
+      if(data.photo.title)caption.append(data.photo.title+' · ');
+      caption.append(author,' · ',license,' · уменьшенная копия');
+    }else caption.textContent=data.cell!==undefined?'Игровой интерьер · '+name:'Атмосфера зала в игре';
+    figure.append(scene,caption);return figure;
+  }
+  function placeCard(place,title,parent=list,selected=false){
       const action=doorAction(place);
       const status=poiOpen(place)?'Открыто':opensText(place);
       const detail=kindName(place)+' · '+Math.max(1,Math.round(doorDistance(place)))+' м · '+status;
@@ -109,6 +161,7 @@
           close();
           const current=doorAction(place);
           if(current)current.run();
+          else if(onFoot())showPlaces([place],false);
           else setHint('Подойдите ближе ко входу');
         },true));
       }else{
@@ -118,11 +171,24 @@
       if(window.socialEvenings?.canMeetAt(place)){
         item.append(button('Встречи здесь',()=>{close();window.socialEvenings.openVenue(place);}));
       }
+      if(typeof venuePreviewData==='function'){
+        const preview=venuePreviewData(place);
+        if(preview){
+          if(selected)item.append(venueFigure(preview,place.n));
+          else{
+            const more=document.createElement('details'),caption=document.createElement('summary');
+            caption.textContent=preview.photo?.title?'Фото места':'Посмотреть интерьер';more.className='venue-preview-details';more.append(caption);
+            more.addEventListener('toggle',()=>{if(more.open&&more.childElementCount===1)more.append(venueFigure(preview,place.n));});
+            item.append(more);
+          }
+        }
+      }
   }
   function showPlaces(places,fromHud){
     heading(fromHud?'Куда сходить':places.length===1?places[0].n:'Заведения рядом с точкой',
-      fromHud?'Заведения рядом':'Можно войти, когда вы у двери.');
-    for(const place of places)placeCard(place,places.length===1&&!fromHud?null:place.n);
+      fromHud?'Заведения рядом':places.length>1?'Выберите нужное заведение.':
+      doorDistance(places[0])<11?(onFoot()?'Вы у входа':'Выйдите из транспорта, чтобы войти.'):'Выберите, как добраться до входа.');
+    for(const place of places)placeCard(place,places.length===1&&!fromHud?null:place.n,list,places.length===1&&!fromHud);
     if(fromHud){
       if(!places.length)row('Рядом пока пусто','Можно поискать место по названию в навигаторе.');
       const group=document.createElement('div'),directory=document.createElement('details'),summary=document.createElement('summary');
@@ -227,7 +293,7 @@
     const samePin=chosen?closePins.filter(p=>dist(chosen.x,chosen.y,p.x,p.y)<3):[];
     const entries=samePin.slice();
     if(building){
-      const reach=Math.min(100,Math.max(10,...building.bb.map((n,i)=>Math.abs(n-(i%2?y:x))))+1);
+      const reach=Math.min(100,Math.max(10,Math.hypot(Math.max(x-building.bb[0],building.bb[2]-x),Math.max(y-building.bb[1],building.bb[3]-y)))+1);
       for(const p of placesAround(x,y,reach))if(poiBuilding(p)===building)entries.push(p);
     }
     if(!entries.length){
@@ -279,5 +345,5 @@
     if(!place)return false;
     showPlaces([place],false);return true;
   }
-  window.cityNearbyPlaces={mapTap,eveningSuggestion,visit,visitRoom,showRestaurant};
+  window.cityNearbyPlaces={mapTap,eveningSuggestion,visit,visitRoom,showRestaurant,showDestination,arrived,approach};
 })();

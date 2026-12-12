@@ -117,3 +117,34 @@ test('the errand board distinguishes later today, tomorrow and exhausted daily q
   assert.deepEqual(nextOpening(jobs,12,()=>false,true),{hour:9,tomorrow:true});
   assert.equal(nextOpening([],12,()=>false,false),null);
 });
+
+test('a venue selected across town keeps its identity until the player reaches the door',()=>{
+  const {c,places,buttons,events,modal}=setup();
+  const cafe={n:'Чайная',t:'cafe',x:8,y:0};
+  places.push(cafe);c.player.x=-500;
+  let closedSearch=false;
+  assert.equal(c.cityNearbyPlaces.showDestination(cafe,()=>{closedSearch=true;}),true);
+  assert.equal(closedSearch,true);
+  buttons().find(b=>b.textContent==='Как добраться').click();
+  const route=events[0];
+  assert.equal(route.venue.n,cafe.n);assert.equal(c.player.x,-500);assert.equal(modal.hidden,true);
+  assert.equal(c.cityNearbyPlaces.arrived(route),false);
+  c.player.x=0;assert.equal(c.cityNearbyPlaces.arrived(route),true);
+  assert.equal(events.length,1); // Вход — только вторым, явным нажатием.
+  c.player.vehicle={};buttons().find(b=>b.textContent.includes('Зайти')).click();
+  assert.equal(events[1],'Подойдите ближе ко входу');
+  c.player.vehicle=null;assert.equal(c.cityNearbyPlaces.arrived(route),true);
+  buttons().find(b=>b.textContent.includes('Зайти')).click();assert.equal(events[2],cafe.n);
+});
+test('a ride ending near a venue continues to its door instead of stopping 28 metres away',()=>{
+  const source=fs.readFileSync(path.join(__dirname,'../../site/js/journey.js'),'utf8'),calls=[];
+  const c={player:{x:0,y:0},dist:(x,y,a,b)=>Math.hypot(x-a,y-b),window:{cityNearbyPlaces:{arrived:()=>false}},
+    startWalkNav:d=>calls.push(d)};
+  vm.runInNewContext(source.slice(source.indexOf('function journeyDest'),source.indexOf('function journeyAvailable')),c);
+  vm.runInNewContext(source.slice(source.indexOf('function journeyFinishFoot'),source.indexOf('function journeyTick')),c);
+  const target={x:22,y:0,n:'Бар',door:true,venue:{x:24,y:2,n:'Бар',t:'bar',building:{}}};
+  const saved=JSON.parse(JSON.stringify(c.journeyDest(target)));
+  assert.deepEqual(saved,{...target,venue:{x:24,y:2,n:'Бар',t:'bar'}});
+  c.journeyFinishFoot(saved);assert.deepEqual(calls,[saved]);
+  c.window.cityNearbyPlaces.arrived=()=>true;c.journeyFinishFoot(saved);assert.equal(calls.length,1);
+});

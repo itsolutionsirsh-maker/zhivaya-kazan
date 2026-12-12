@@ -141,7 +141,12 @@ function findAction(){
   const b=inBuildingNear(player.x,player.y);if(b&&b.n){const ca=closedAction({t:kindFromBuilding(b),n:b.n,i:b.i},'b'+b.i);if(ca)return actTarget(ca,{x:b.cx,y:b.cy},'building',b);}if(b&&b.n){const own=typeof stayDoor==='function'?stayDoor(b.n,player.x,player.y):null;if(own)return actTarget(own,{x:b.cx,y:b.cy},'building',b);const src={kind:kindFromBuilding(b),name:b.n,key:'b'+b.i,x:player.x,y:player.y,venueAt:{x:b.cx,y:b.cy},place:b.t||''};return actTarget(venueDoor(`Зайти в «${b.n}»`,src),{x:b.cx,y:b.cy},'building',b);}
   return null;}
 // заведение внутри здания (бар в подвале, магазин во дворе): зайти можно от любой стены этого дома, а не только с точки на карте
-function poiBuilding(poi){if(poi._b===undefined)poi._b=inBuilding(poi.x,poi.y)||null;return poi._b;}
+function poiBuilding(poi){
+  if(poi._b===undefined||poi._bVersion!==world.bseq){
+    poi._b=inBuilding(poi.x,poi.y)||null;poi._bVersion=world.bseq;
+  }
+  return poi._b;
+}
 function polyEdgeDist(p,x,y){let m=1e9;for(let k=0;k<p.length;k+=2){const ax=p[k],ay=p[k+1],bx=p[(k+2)%p.length],by=p[(k+3)%p.length];const vx=bx-ax,vy=by-ay,L2=vx*vx+vy*vy||1;const t=clamp(((x-ax)*vx+(y-ay)*vy)/L2,0,1);const d=Math.hypot(ax+vx*t-x,ay+vy*t-y);if(d<m)m=d;}return m;}
 function poiDist(poi,x,y){let d=dist(poi.x,poi.y,x,y);if(d>9&&d<45){const b=poiBuilding(poi);if(b&&b!==player.home&&!(player.home&&b.i===player.home.i)&&x>b.bb[0]-5&&x<b.bb[2]+5&&y>b.bb[1]-5&&y<b.bb[3]+5&&polyEdgeDist(b.p,x,y)<4)d=Math.min(d,9+d*0.01);}return d;}
 function kindFromBuilding(b){const t=String(b.t||''),n=String(b.n||'').toLowerCase().replace(/ё/g,'е');
@@ -161,14 +166,23 @@ function kindFromBuilding(b){const t=String(b.t||''),n=String(b.n||'').toLowerCa
   if(/courthouse/.test(t)||/(^|[^а-яё])суд([^а-яё]|$)|арбитраж/.test(n))return 'court';
   if(/townhall/.test(t)||/ратуш|мэри|госсовет|министерств|администрац|загс|консульств|казначей/.test(n))return 'townhall';
   if(/fire/.test(t)||/пожар/.test(n))return 'fire';
-  if(/bar/.test(t)||/бар\b/.test(n))return 'bar';
+  if(/^(nightclub|club)$/.test(t))return 'club';
+  if(/^(pub|biergarten)$/.test(t)||/bar/.test(t)||/бар\b/.test(n))return 'bar';
   if(/cafe|restaurant|fast_food|ice_cream/.test(t))return 'cafe';
   if(/retail|shop|commercial|mall|supermarket/.test(t))return 'shop';
   if(/dormitory|apartments|residential|house|mansion|detached/.test(t))return 'hotel';
   if(/industrial|warehouse|garages|manufacture|parking|service|fuel/.test(t))return 'workshop';
   if(/office|public|civic|community|government/.test(t))return 'townhall';
   return 'office';}
-function inBuildingNear(x,y){let hit=null;world.bgrid.query(x-6,y-6,x+6,y+6,b=>{if(hit||!b.n)return;if(dist(b.cx,b.cy,x,y)<Math.max(14,(b.bb[2]-b.bb[0])/2+6))hit=b;});return hit;}
+function inBuildingNear(x,y){
+  let hit=null,best=11;
+  world.bgrid.query(x-11,y-11,x+11,y+11,b=>{
+    if(!b.n||x<b.bb[0]-11||x>b.bb[2]+11||y<b.bb[1]-11||y>b.bb[3]+11)return;
+    const d=polyEdgeDist(b.p,x,y);
+    if(d<best){hit=b;best=d;}
+  });
+  return hit;
+}
 // Маршруты загружаются вместе с базовой картой и не меняются при подгрузке кварталов.
 const stopRoutes=new WeakMap();
 function routesAtStop(stop){
@@ -526,13 +540,16 @@ function clearHeldInput(){
 window.addEventListener('blur',clearHeldInput);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)clearHeldInput();});
 
+function walkInputX(){return joyVec[0]+Number(!!(keys.d||keys['в']||keys.ArrowRight))-Number(!!(keys.a||keys['ф']||keys.ArrowLeft));}
+function walkInputY(){return joyVec[1]+Number(!!(keys.s||keys['ы']||keys.ArrowDown))-Number(!!(keys.w||keys['ц']||keys.ArrowUp));}
+
 // ---------- обновление игрока ----------
 function updatePlayer(dt){routeTick();player.stepping=false;
   if(player.state==='hurt'){player.hurtT+=dt;if(player.hurtT>60&&!cine&&!window.ambRideOn){player.hurtT=0;addEvent('Скорая доставила вас в больницу');playerToHospital(null);}return;}
   if(player.bus){player.x=player.bus.x;player.y=player.bus.y;return;}
   if(player.vehicle){updateVehicle(dt);return;}
   if(player.talkTarget){const t=player.talkTarget;if(t.bus||player.busy||t.state==='hurt'){player.talkTarget=null;}else if(dist(t.x,t.y,player.x,player.y)<5){player.talkTarget=null;player.waypoints=null;openChat(t);return;}}
-  let mx=0,my=0;if(!player.busy){if(keys.w||keys['ц']||keys.ArrowUp)my-=1;if(keys.s||keys['ы']||keys.ArrowDown)my+=1;if(keys.a||keys['ф']||keys.ArrowLeft)mx-=1;if(keys.d||keys['в']||keys.ArrowRight)mx+=1;mx+=joyVec[0];my+=joyVec[1];}
+  let mx=player.busy?0:walkInputX(),my=player.busy?0:walkInputY();
   const m=Math.hypot(mx,my);const run=keys.shift||keys.ShiftLeft;
   if(typeof cityBenchHold==='function'&&cityBenchHold(m>0.08))return;
   if(m>0.05&&player.escort){player.escort=false;updateCompBox();}
@@ -572,10 +589,41 @@ function weatherLabel(){const k=weather.kind,t=weather.t;const ic=k==='rain'?'�
 let last=performance.now(),hudTimer=0,saveTimer=0,presTimer=0;
 // следующий кадр заказываем сразу: если в кадре что-то упадёт, игра не замрёт (раньше ошибка останавливала весь цикл — экран вставал)
 const FRAME_ERR=new Set();
-function frame(now){requestAnimationFrame(frame);if(now-last<15.5)return;   // не чаще ~60 кадров: на экранах 120 Гц вдвое меньше работы и батареи
+let walkTimer=0,lastNativeFrame=last;
+const WALK_FRAME_GAP=180;
+function wantsWalkFrames(){
+  return !document.hidden&&world?.meta&&scene==='city'&&!player.busy&&!player.inside&&!player.bus&&!player.vehicle&&
+    player.state!=='hurt'&&!cine&&(player.waypoints?.length||player.route||player.escort||Math.hypot(walkInputX(),walkInputY())>.05);
+}
+function watchWalkFrames(){
+  if(!walkTimer&&wantsWalkFrames())walkTimer=setTimeout(checkWalkFrames,WALK_FRAME_GAP);
+}
+function checkWalkFrames(){
+  walkTimer=0;
+  if(!wantsWalkFrames())return;
+  const now=performance.now(),gap=now-lastNativeFrame;
+  if(gap>=WALK_FRAME_GAP)advanceGameFrame(now);
+  // Один таймер только на время ходьбы. Дорогому кадру оставляем время на отрисовку.
+  const delay=gap>=WALK_FRAME_GAP?Math.max(45,(performance.now()-now)*3):Math.max(45,WALK_FRAME_GAP-gap);
+  walkTimer=setTimeout(checkWalkFrames,delay);
+}
+function frame(now){
+  requestAnimationFrame(frame);lastNativeFrame=performance.now();
+  advanceGameFrame(now);watchWalkFrames();
+}
+function advanceGameFrame(now){
+  // Один шаг симуляции на временную метку, в том числе при возвращении штатных кадров.
+  if(now-last<15.5)return;
   try{frameBody(now);}catch(e){const k=String(e&&e.message);if(!FRAME_ERR.has(k)){FRAME_ERR.add(k);console.error('кадр:',e);}}
   recoverIdleInput(now);
 }
+window.addEventListener('keydown',watchWalkFrames);
+joy.addEventListener('pointermove',watchWalkFrames);
+canvas.addEventListener('pointerup',watchWalkFrames);
+document.addEventListener('visibilitychange',()=>{
+  clearTimeout(walkTimer);walkTimer=0;lastNativeFrame=performance.now();
+  if(!document.hidden)watchWalkFrames();
+});
 let idleBusySince=null,lastMoveAt=0,watchedPath=null,lastWalkX=NaN,lastWalkY=NaN;
 function recoverIdleInput(now){
   const occupied=player.busy&&(cine || (typeof METRO!=='undefined'&&METRO.ride?.phase==='go') ||

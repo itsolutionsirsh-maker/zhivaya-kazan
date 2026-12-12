@@ -428,6 +428,18 @@ function drawCafeEntrances(pois){
     ctx.fillStyle='#355753';ctx.fill(paths[0]);ctx.fillStyle='#A8C9C1';ctx.fill(paths[1]);
     ctx.fillStyle=p.t==='club'?'#6E2E58':p.t==='bar'?'#9C634D':'#467D69';ctx.fill(paths[2]);
     ctx.fillStyle='#EDE0BA';ctx.fill(paths[3]);ctx.restore();
+    // Козырёк выступает над тротуаром: наружная нормаль фасада задаёт глубину.
+    if(!e.canopy){
+      const nx=e.b.sgn*e.uy,ny=-e.b.sgn*e.ux;
+      const roof=new Path2D(),lip=new Path2D();
+      const point=(along,out,height)=>[e.x+e.ux*along+nx*out+ex*height,e.y+e.uy*along+ny*out+ey*height];
+      const a=point(-1.35,0,1.10),b=point(1.35,0,1.10),c=point(1.35,1.05,.94),d=point(-1.35,1.05,.94);
+      roof.moveTo(...a);roof.lineTo(...b);roof.lineTo(...c);roof.lineTo(...d);roof.closePath();
+      lip.moveTo(...d);lip.lineTo(...c);lip.lineTo(...point(1.35,1.05,.82));lip.lineTo(...point(-1.35,1.05,.82));lip.closePath();
+      e.canopy={roof,lip};
+    }
+    ctx.fillStyle=p.t==='club'?'#845775':p.t==='bar'?'#b07658':'#5c947f';ctx.fill(e.canopy.roof);
+    ctx.fillStyle=p.t==='club'?'#543448':p.t==='bar'?'#774b38':'#365c50';ctx.fill(e.canopy.lip);
   }
 }
 const crossingPads=new WeakMap();
