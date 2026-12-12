@@ -556,15 +556,25 @@ function frame(now){requestAnimationFrame(frame);if(now-last<15.5)return;   // �
   try{frameBody(now);}catch(e){const k=String(e&&e.message);if(!FRAME_ERR.has(k)){FRAME_ERR.add(k);console.error('кадр:',e);}}
   recoverIdleInput(now);
 }
-let idleBusySince=null;
+let idleBusySince=null,lastMoveAt=0,lastPos=null;
 function recoverIdleInput(now){
   const occupied=player.busy&&(cine || (typeof METRO!=='undefined'&&METRO.ride?.phase==='go') ||
     document.querySelector('.modal:not([hidden]), #zkTodayPanel:not([hidden])') ||
     SIT.active.some(s=>!s.done&&(s.aiding||s.busk>0)));
-  if(!player.busy||occupied){idleBusySince=null;return;}
-  // Give scene transitions time to open their next card before releasing a stale input lock.
-  idleBusySince??=now;
-  if(now-idleBusySince>=1600){player.busy=false;idleBusySince=null;}
+  if(!player.busy||occupied){idleBusySince=null;}
+  else{
+    idleBusySince??=now;
+    if(now-idleBusySince>=1600){player.busy=false;idleBusySince=null;}
+  }
+  // Если персонаж стоит на месте больше 8 секунд без модалки и без машины — сбрасываем путь и флаги.
+  if(player&&!player.busy&&!player.vehicle&&!player.bus&&scene==='city'){
+    const pos=player.x+','+player.y;
+    if(pos!==lastPos){lastPos=pos;lastMoveAt=now;}
+    else if(now-lastMoveAt>8000){
+      player.waypoints=null;player.escort=false;if(player.vehicle){player.vehicle.cortegeBrake=0;player.vehicle.holdT=0;}
+      lastMoveAt=now;
+    }
+  }
 }
 function frameBody(now){
   const rdt=Math.min(0.05,(now-last)/1000);last=now;
