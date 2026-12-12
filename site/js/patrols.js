@@ -248,10 +248,36 @@
     return best?{u:best,d:bd}:null;
   }
   function talk(u){
-    if(u.kind==='gai'){setHint('Пост ДПС. Лимит '+u.lim+' км/ч. Едете спокойно — вас не останавливают.');addEvent('Инспектор: «Пост на '+(u.road||'улице')+'. Лимит '+u.lim+'. Не гоните.»');return;}
+    if(u.kind==='gai'){
+      if(typeof sitCard==='function'){
+        sitCard({icon:'🚔',title:'Пост ДПС',text:'Инспектор на '+(u.road||'улице')+'. Лимит '+u.lim+' км/ч. Едете спокойно — вас не останавливают.',ttl:0,choices:[
+          {t:'Постучать и убежать',primary:true,run:()=>chaseEscape(u)},
+          {t:'Проехать спокойно',run:()=>{setHint('Едете спокойно. Инспектор смотрит в другую сторону.');}}
+        ]});
+      }else{setHint('Пост ДПС. Лимит '+u.lim+' км/ч.');}
+      return;
+    }
     if(u.kind==='cam'){setHint('Камера фиксирует скорость. Лимит '+u.lim+' км/ч. Штраф приходит, если быстрее.');addEvent('Камера на '+(u.road||'улице')+': лимит '+u.lim+' км/ч.');return;}
     if(u.kind==='pps'){setHint('Патруль ППС дежурит по улице.');addEvent('ППС: «Дежурим по району. Если что случилось — скажите, мы на месте.»');return;}
     setHint('Росгвардия дежурит. Проходите.');addEvent('Росгвардия: «Дежурство. Площадь и улица под присмотром. Проходите спокойно.»');
+  }
+  function chaseEscape(u){
+    addEvent('Вы постучали по стеклу и рванули. Сирена.','alert');
+    const vid=document.createElement('video');
+    vid.src='img/chase/escape.mp4';vid.autoplay=true;vid.muted=true;vid.playsInline=true;
+    vid.style.cssText='position:fixed;inset:0;width:100%;height:100%;object-fit:cover;z-index:50;background:#000';
+    document.body.appendChild(vid);
+    player.busy=true;
+    const done=()=>{vid.remove();player.busy=false;
+      // Телепорт чуть подальше по направлению бегства
+      const ang=Math.random()*Math.PI*2,dist=80+Math.random()*40;
+      player.x+=Math.cos(ang)*dist;player.y+=Math.sin(ang)*dist;
+      if(typeof cam!=='undefined'){cam.x=player.x;cam.y=player.y;}
+      addEvent('Убежали. Сердце колотится, но вы на свободе.','say');
+      setHint('Можно продолжать. Только не гоните сразу.');
+    };
+    vid.onended=done;vid.onerror=done;
+    setTimeout(done,6000);
   }
   function patrolAction(){
     if(!booted||scene!=='city'||player.inside||player.busy)return null;
