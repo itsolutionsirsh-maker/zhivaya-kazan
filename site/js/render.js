@@ -91,7 +91,9 @@ function render(){
   for(const g of groups){if(g.c>8)continue;pathGroup(g);if(g.c<=4&&z>1.4){ctx.strokeStyle='#E9E6DC';ctx.lineWidth=g.w;ctx.stroke();ctx.strokeStyle=ASPHALT[g.c];ctx.lineWidth=g.w-0.7;ctx.stroke();}else{ctx.strokeStyle=ASPHALT[g.c];ctx.lineWidth=g.w;ctx.stroke();}}
   if(z>1.6){for(const g of groups){if(g.c>8||g.w<6.2)continue;const two=g.list.filter(r=>!r.o);if(!two.length)continue;ctx.beginPath();for(const r of two){const p0=world.nodes[r.p[0]];ctx.moveTo(p0[0],p0[1]);for(let i=1;i<r.p.length;i++){const p=world.nodes[r.p[i]];ctx.lineTo(p[0],p[1]);}}ctx.strokeStyle='#ECE9DF';ctx.lineWidth=0.22;if(g.c>=5)ctx.setLineDash([2.5,2.5]);ctx.stroke();ctx.setLineDash([]);}}
   // ---- зебры
-  if(z>1.4){ctx.fillStyle='#F1EFE7';world.cgrid.query(vx0,vy0,vx1,vy1,c=>{if(c.x<vx0||c.x>vx1||c.y<vy0||c.y>vy1)return;ctx.save();ctx.translate(c.x,c.y);ctx.rotate(Math.atan2(c.dy,c.dx));for(let u=-c.hw+0.5;u<c.hw-0.2;u+=1.0)ctx.fillRect(-1.4,u-0.25,2.8,0.5);ctx.restore();});}
+  if(z>1.4)world.cgrid.query(vx0,vy0,vx1,vy1,c=>{
+    if(c.x>=vx0&&c.x<=vx1&&c.y>=vy0&&c.y<=vy1)drawCrosswalk(c,night);
+  });
   // ---- парковки: машины
   if(z>1.6)for(const a of world.areas){if(a.k!=='parking'||!a.cars||a.bb[2]<vx0||a.bb[0]>vx1||a.bb[3]<vy0||a.bb[1]>vy1)continue;for(const c of a.cars)drawCarSprite(c.x,c.y,Math.cos(c.ang),Math.sin(c.ang),4.3,1.8,c.color,'car',t,null);}
   // ---- тени зданий
@@ -116,7 +118,8 @@ function render(){
   if((winLit.length||winLitB.length)&&night<=0.3){ctx.fillStyle='rgba(40,52,75,.42)';fillWin(winLit);fillWin(winLitB);}
   if(LOD>=2)drawCafeEntrances(pois);
   // ---- остановки
-  if(z>1.2)for(const s of world.stops){if(s.x<vx0||s.x>vx1||s.y<vy0||s.y>vy1)continue;drawStop(s);}
+  const visibleStops=[];
+  if(z>1.2)for(const s of world.stops){if(s.x<vx0||s.x>vx1||s.y<vy0||s.y>vy1)continue;visibleStops.push(s);drawStop(s,night);}
   // ---- прокат и своя машина
   for(const r of rentals){if(r.x<vx0||r.x>vx1||r.y<vy0||r.y>vy1)continue;if(r.kind==='scooter')drawScooter(r.x,r.y,r.hx,r.hy);else if(r.kind==='bike')drawBicycle(r.x,r.y,r.hx,r.hy);else drawCarSprite(r.x,r.y,r.hx,r.hy,4.5,1.9,r.color,'share',t,null);}
   if(ownCar&&(ownCar.parked||ownCar.towed)&&ownCar.x>vx0&&ownCar.x<vx1&&ownCar.y>vy0&&ownCar.y<vy1)drawCarSprite(ownCar.x,ownCar.y,ownCar.hx,ownCar.hy,ownCar.len||4.6,ownCar.wid||1.9,ownCar.color,'own',t,null);
@@ -143,6 +146,11 @@ function render(){
   // ---- ночь
   if(night>0.02){if(!lampSprite)makeLightSprites();ctx.setTransform(DPR,0,0,DPR,0,0);ctx.globalCompositeOperation='multiply';ctx.fillStyle=`rgba(${Math.round(255-175*night)},${Math.round(255-160*night)},${Math.round(255-95*night)},1)`;ctx.fillRect(0,0,W,H);ctx.globalCompositeOperation='screen';setWorld();ctx.globalAlpha=night;
     world.lgrid.query(vx0,vy0,vx1,vy1,l=>{if(l[0]<vx0||l[0]>vx1||l[1]<vy0||l[1]>vy1)return;ctx.drawImage(lampSprite,l[0]-13,l[1]-13,26,26);});
+    if(LOD>=1&&visibleStops.length){
+      const light=shelterLights();
+      for(const s of visibleStops){ctx.save();ctx.translate(s.x,s.y);ctx.rotate(stopAxes.get(s).angle);
+        ctx.drawImage(light,-2.75,-1.5,5.5,3);ctx.restore();}
+    }
     if(window.cityCourtyard)cityCourtyard.draw(z,vx0,vy0,vx1,vy1,night,true);
     const allv=cars.concat(buses);if(player.vehicle)allv.push(vehProxy(player.vehicle));for(const v of allv){if(v.crashed||v.x<vx0||v.x>vx1||v.y<vy0||v.y>vy1)continue;ctx.save();ctx.translate(v.x+v.hx*(v.len/2-0.5),v.y+v.hy*(v.len/2-0.5));ctx.rotate(Math.atan2(v.hy,v.hx));ctx.drawImage(beamSprite,0,-6,20,12);ctx.restore();}
     ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';
@@ -158,9 +166,10 @@ function render(){
     for(const p of pois){const [sx,sy]=toS(p.x,p.y);const k=Math.floor(sx/cell)*4096+Math.floor(sy/cell);if(occ.has(k))continue;occ.add(k);shown.push([p,sx,sy]);}
     for(const [p,sx,sy] of shown){ctx.fillStyle='rgba(255,255,255,.92)';ctx.beginPath();ctx.arc(sx,sy,9,0,TAU);ctx.fill();ctx.font='11px system-ui';ctx.fillStyle='#000';ctx.fillText(POI_GLYPH[p.t]||'•',sx,sy+0.5);}
     if(z>4.2){ctx.font='500 10px "IBM Plex Sans",system-ui';for(const [p,sx,sy] of shown){if(!p.n)continue;ctx.lineWidth=3;ctx.strokeStyle='rgba(255,255,255,.8)';ctx.strokeText(p.n,sx,sy+17);ctx.fillStyle='#3A3128';ctx.fillText(p.n,sx,sy+17);}}}
-  if(z>2.6){ctx.font='600 10px "IBM Plex Sans",system-ui';ctx.textAlign='center';for(const s of world.stops){if(s.x<vx0||s.x>vx1||s.y<vy0||s.y>vy1)continue;const [sx,sy]=toS(s.x,s.y);ctx.lineWidth=3;ctx.strokeStyle='rgba(255,255,255,.8)';ctx.strokeText(s.n,sx,sy-12);ctx.fillStyle='#24476F';ctx.fillText(s.n,sx,sy-12);}}
+  const transitBounds=[];
   ctx.font='700 11px "JetBrains Mono",monospace';ctx.textAlign='center';ctx.textBaseline='middle';
-  for(const b of buses){if(b.x<vx0||b.x>vx1||b.y<vy0||b.y>vy1)continue;const [sx,sy0]=toS(b.x,b.y);const sy=sy0-2.2*z-10;ctx.fillStyle=b.color;rrect(ctx,sx-14,sy-8,28,16,4);ctx.fill();ctx.fillStyle='#fff';ctx.fillText(b.route.ref,sx,sy+0.5);}
+  for(const b of buses){if(b.x<vx0||b.x>vx1||b.y<vy0||b.y>vy1)continue;const [sx,sy]=toS(b.x,b.y);const bounds=drawRouteBadge(b,sx,sy,z);if(bounds)transitBounds.push(bounds);}
+  if(z>2.6&&visibleStops.length)drawStopNames(toS,z,visibleStops,transitBounds,night);
   {// в толпе подписываем только ближайших, иначе имена слипаются в кашу
     const arr=[...peerRender.values()];if(arr.length>12)arr.sort((a,b)=>Math.hypot(a.x-player.x,a.y-player.y)-Math.hypot(b.x-player.x,b.y-player.y));
     for(let i=0;i<arr.length;i++){const pr=arr[i];if(i>=12&&!pr.say)continue;const [sx,sy]=toS(pr.x,pr.y);if(sx<-60||sx>W+60||sy<-60||sy>H+60)continue;labelPlayer(sx,sy-Math.max(1.2*z,pr.mapPortrait&&pr.img?15:8),pr.name,false,pr.mapPortrait&&!pr.veh?null:pr.img,pr.look&&pr.look.frame);}}
@@ -348,13 +357,126 @@ function drawCafeEntrances(pois){
     ctx.fillStyle='#EDE0BA';ctx.fill(paths[3]);ctx.restore();
   }
 }
-function drawStop(s){
-  ctx.fillStyle='rgba(0,0,0,.18)';ctx.fillRect(s.x-1.4,s.y-.5,3,1.5);ctx.fillStyle=s.k==='tram'?'#C9B3D9':'#B9CCE3';rrect(ctx,s.x-1.5,s.y-.7,3,1.4,.2);ctx.fill();
-  if(LOD>=2){ // крыша, скамейка и стойки: постоянное число штрихов, без пассажиров-декораций
-    ctx.fillStyle='#607789';ctx.fillRect(s.x-1.55,s.y-.95,3.1,.36);ctx.fillStyle='#A87950';ctx.fillRect(s.x-1.05,s.y+.05,1.6,.25);
-    ctx.strokeStyle='#56616A';ctx.lineWidth=.12;ctx.beginPath();ctx.moveTo(s.x-1.25,s.y-.65);ctx.lineTo(s.x-1.25,s.y+.5);ctx.moveTo(s.x+.65,s.y-.65);ctx.lineTo(s.x+.65,s.y+.5);ctx.stroke();
+const crossingPads=new WeakMap();
+function drawCrosswalk(c,night){
+  ctx.save();ctx.translate(c.x,c.y);ctx.rotate(Math.atan2(c.dy,c.dx));
+  if(LOD>=1){
+    // Узкая окантовка сохраняет контраст белой разметки на снегу и в свете фар.
+    ctx.fillStyle=night>.5?'#5c6166':'#96958f';
+    ctx.fillRect(-1.48,-c.hw+.17,2.96,2*c.hw-.34);
+    let pads=crossingPads.get(c);
+    if(!pads||pads.roads!==world.roads.length){
+      pads={roads:world.roads.length,ends:[]};
+      for(const side of [-1,1]){
+        const d=side*(c.hw+.7),x=c.x-c.dy*d,y=c.y+c.dx*d;
+        if(!onCarriageway(x,y)&&!inBuilding(x,y))pads.ends.push(d);
+      }
+      crossingPads.set(c,pads);
+    }
+    for(const d of pads.ends){
+      ctx.fillStyle='#b88a46';ctx.fillRect(-1.43,d-.4,2.86,.8);
+      ctx.fillStyle='#ebc779';ctx.fillRect(-1.36,d-.34,2.72,.66);
+      if(LOD>=2){ctx.fillStyle='#bc944e';for(let i=-1.05;i<1.2;i+=.42)ctx.fillRect(i,d-.18,.10,.35);}
+    }
   }
-  ctx.fillStyle=s.k==='tram'?'#8E3478':'#2F6DB5';ctx.beginPath();ctx.arc(s.x+1.1,s.y-.4,.45,0,TAU);ctx.fill();ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(s.x+1.1,s.y-.4,.2,0,TAU);ctx.fill();
+  ctx.fillStyle=night>.5?'#fff5d8':'#f1efe7';
+  for(let u=-c.hw+.5;u<c.hw-.2;u+=1)ctx.fillRect(-1.4,u-.25,2.8,.5);
+  ctx.restore();
+}
+
+const stopShelters=new Map(),stopAxes=new WeakMap();
+function shelterSprite(tram,night){
+  const key=(tram?2:0)+(night?1:0);
+  if(stopShelters.has(key))return stopShelters.get(key);
+  const tile=document.createElement('canvas');tile.width=176;tile.height=96;
+  const g=tile.getContext('2d');g.setTransform(32,0,0,32,88,48);
+  const box=(x,y,w,h,fill,r=0)=>{g.fillStyle=fill;if(r){rrect(g,x,y,w,h,r);g.fill();}else g.fillRect(x,y,w,h);};
+  const paint=tram?'#78476d':'#315c74';
+  box(-2.19,-.84,4.76,2.1,'rgba(28,38,43,.22)',.18);
+  box(-2.34,-1.03,4.7,2.02,'#979d97',.14);box(-2.26,-.96,4.54,1.81,'#d7d4be',.1);
+  // Стеклянные задние панели, спинка и деревянные планки скамейки.
+  box(-2.11,-.77,3.8,1.08,'#344e56',.05);
+  box(-2.02,-.68,1.74,.81,'#9cc0c3');box(-.17,-.68,1.75,.81,'#8fb1b3');
+  g.strokeStyle='#d5e6db';g.lineWidth=.065;g.beginPath();g.moveTo(-1.85,-.54);g.lineTo(-1.38,.05);g.moveTo(-.11,-.58);g.lineTo(.38,.01);g.stroke();
+  box(-1.77,.22,2.48,.45,'#485450',.06);box(-1.71,.19,2.36,.16,'#a8794e');box(-1.71,.39,2.36,.15,'#c39663');
+  // Неглубокий козырёк, стойки, кассета расписания у открытого края.
+  box(-2.27,-1.14,4.15,.56,paint,.08);box(-2.19,-1.08,3.97,.25,'#98aeb1',.04);
+  box(-2.17,-.70,3.96,.07,night?'#ffe7a4':'#d7e5df');
+  box(-2.12,-.64,.11,1.35,'#4e6469');box(1.63,-.64,.11,1.35,'#4e6469');
+  box(1.18,-.44,.52,.86,'#344b55',.045);box(1.24,-.36,.40,.66,night?'#ffde91':'#f3edcf');
+  box(1.29,-.23,.29,.08,paint);box(1.29,-.06,.22,.045,'#938c72');box(1.29,.07,.27,.045,'#938c72');
+  stopShelters.set(key,tile);return tile;
+}
+let shelterLightTile=null;
+function shelterLights(){
+  if(shelterLightTile)return shelterLightTile;
+  const tile=document.createElement('canvas');tile.width=176;tile.height=96;
+  const g=tile.getContext('2d');g.setTransform(32,0,0,32,88,48);
+  const light=g.createLinearGradient(0,-.7,0,.72);
+  light.addColorStop(0,'rgba(255,218,156,.46)');light.addColorStop(1,'rgba(255,218,156,0)');
+  g.fillStyle=light;g.fillRect(-2.10,-.66,3.8,1.38);
+  g.fillStyle='#ffdd9b';g.fillRect(-2.12,-.70,3.91,.07);
+  g.fillStyle='#ffdf98';g.fillRect(1.24,-.36,.40,.66);
+  g.fillStyle='#8c7657';g.fillRect(1.29,-.23,.29,.08);g.fillRect(1.29,-.06,.22,.045);
+  shelterLightTile=tile;return tile;
+}
+function drawStop(s,night=0){
+  if(LOD===0){
+    ctx.fillStyle='rgba(0,0,0,.18)';ctx.fillRect(s.x-1.4,s.y-.5,3,1.5);
+    ctx.fillStyle=s.k==='tram'?'#C9B3D9':'#B9CCE3';rrect(ctx,s.x-1.5,s.y-.7,3,1.4,.2);ctx.fill();
+    ctx.fillStyle=s.k==='tram'?'#8E3478':'#2F6DB5';ctx.beginPath();ctx.arc(s.x+1.1,s.y-.4,.45,0,TAU);ctx.fill();
+    ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(s.x+1.1,s.y-.4,.2,0,TAU);ctx.fill();return;
+  }
+  let axis=stopAxes.get(s);
+  if(!axis||axis.roads!==world.roads.length){
+    const road=nearestRoadSeg(s.x,s.y,16),seg=road?.seg;
+    let angle=0;
+    if(seg&&seg.L>0){
+      const dx=seg.bx-seg.ax,dy=seg.by-seg.ay;
+      angle=Math.atan2(dy,dx);
+      if(dx*(road.py-s.y)-dy*(road.px-s.x)<0)angle+=Math.PI;
+    }
+    axis={angle,roads:world.roads.length};stopAxes.set(s,axis);
+  }
+  ctx.save();ctx.translate(s.x,s.y);ctx.rotate(axis.angle);
+  ctx.drawImage(shelterSprite(s.k==='tram',night>=.5),-2.75,-1.5,5.5,3);ctx.restore();
+}
+function drawStopNames(toS,z,stops,vehicles,night){
+  const shown=new Map();
+  ctx.font='600 10px "IBM Plex Sans",system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
+  const label=s=>{
+    const [x,y]=toS(s.x,s.y),nearby=shown.get(s.n);
+    if(nearby?.some(p=>Math.abs(p[0]-x)<p[2]&&Math.abs(p[1]-y)<56))return;
+    const w=ctx.measureText(s.n).width+8,point=[x,y,w];
+    let sx=x,sy=y-Math.max(13,2.35*z+5);
+    // При встрече со стоящим вагоном ставим название сбоку от павильона.
+    for(const box of vehicles){
+      if(sx+w/2<=box.left||sx-w/2>=box.right||sy+6<box.top||sy-6>box.bottom)continue;
+      const left=box.left-w/2-3,right=box.right+w/2+3;
+      if(left>=w/2+2&&(x<=(box.left+box.right)/2||right>W-w/2-2))sx=left;
+      else if(right<=W-w/2-2)sx=right;
+      else sy=box.top-9;
+    }
+    if(nearby)nearby.push(point);else shown.set(s.n,[point]);
+    ctx.lineWidth=3;ctx.strokeStyle=night>.5?'#232d3b':'#f6f7ed';ctx.strokeText(s.n,sx,sy);
+    ctx.fillStyle=night>.5?'#f4eddd':'#254a5a';ctx.fillText(s.n,sx,sy);
+  };
+  const selected=currentAction?.tk==='stop'?currentAction.at:null;
+  if(selected&&stops.includes(selected))label(selected);
+  for(const s of stops)if(s!==selected)label(s);
+}
+function drawRouteBadge(b,sx,sy,z){
+  const ref=String(b.route.ref),type=b.route.type;
+  if(LOD===0){ctx.fillStyle=b.color;rrect(ctx,sx-14,sy-2.2*z-18,28,16,4);ctx.fill();ctx.fillStyle='#fff';ctx.fillText(ref,sx,sy-2.2*z-9.5);return;}
+  const symbol=type==='tram'?'Тм':type==='trolleybus'?'Тб':'А';
+  const top=(Math.abs(b.hy)*b.len+Math.abs(b.hx)*b.wid)*z/2;
+  const y=Math.max(11,sy-top-11),w=Math.max(18,Math.min(60,ref.length*7+6)),left=sx-(w+18)/2;
+  ctx.fillStyle='#1b2c33';rrect(ctx,left,y-8,w+18,16,4);ctx.fill();
+  ctx.strokeStyle='#e6e5d7';ctx.lineWidth=1;ctx.stroke();
+  ctx.fillStyle=type==='tram'?'#754868':type==='trolleybus'?'#285d4f':'#8c393f';rrect(ctx,left+1,y-7,17,14,3);ctx.fill();
+  ctx.fillStyle='#fff7e2';ctx.fillText(symbol,left+9,y+.5);ctx.fillStyle='#ffdc87';ctx.fillText(ref,left+18+w/2,y+.5,w-2);
+  const halfWidth=(Math.abs(b.hx)*b.len+Math.abs(b.hy)*b.wid)*z/2;
+  return {left:Math.min(left,sx-halfWidth),right:Math.max(left+w+18,sx+halfWidth),top:y-9,bottom:sy+top};
 }
 function drawJourneyHints(now,x0,y0,x1,y1){
   const hints=window.journeyVisualHints;if(!Array.isArray(hints))return;
@@ -560,20 +682,36 @@ function drawCarSprite(x,y,hx,hy,L,Wd,color,kind,t,ex){ctx.save();ctx.translate(
   if(kind==='share'){ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(-L*0.05,0,0.38,0,TAU);ctx.fill();ctx.fillStyle=color;ctx.beginPath();ctx.arc(-L*0.05,0,0.2,0,TAU);ctx.fill();}
   if(ex&&ex.crashed){if(!reduceMotion&&Math.floor(t*2)%2===0){ctx.fillStyle='#FFB400';ctx.fillRect(L/2-0.4,-Wd/2,0.4,0.4);ctx.fillRect(L/2-0.4,Wd/2-0.4,0.4,0.4);ctx.fillRect(-L/2,-Wd/2,0.4,0.4);ctx.fillRect(-L/2,Wd/2-0.4,0.4,0.4);}ctx.fillStyle='rgba(0,0,0,.35)';ctx.fillRect(L/2-0.9,-Wd/2+0.2,0.6,Wd-0.4);}
   ctx.restore();}
-function drawBusSprite(b){ctx.save();ctx.translate(b.x,b.y);ctx.rotate(Math.atan2(b.hy,b.hx));const L=b.len,Wd=b.wid;const hi=LOD>=2;
+function drawBusSprite(b){ctx.save();ctx.translate(b.x,b.y);ctx.rotate(Math.atan2(b.hy,b.hx));const L=b.len,Wd=b.wid,busType=b.route.type;const hi=LOD>=2;
   ctx.fillStyle='rgba(0,0,0,.28)';rrect(ctx,-L/2+0.35,-Wd/2+0.4,L,Wd,0.5);ctx.fill();
   if(hi){ctx.fillStyle='#1A1A1A';for(const sx of [-L*0.3,L*0.32]){rrect(ctx,sx-0.45,-Wd/2-0.06,0.9,0.3,0.08);ctx.fill();rrect(ctx,sx-0.45,Wd/2-0.24,0.9,0.3,0.08);ctx.fill();}}
   if(LOD>=1)drawRollingWheels(L,Wd,cityAnimT,b.speed||0,hi);
-  ctx.fillStyle=b.color;rrect(ctx,-L/2,-Wd/2,L,Wd,0.5);ctx.fill();ctx.fillStyle=shade(b.color,1.12);rrect(ctx,-L/2+0.4,-Wd/2+0.45,L-0.8,Wd-0.9,0.3);ctx.fill();
-  if(hi){ctx.fillStyle=shade(b.color,0.95);rrect(ctx,-L*0.2,-0.5,1.6,1,0.1);ctx.fill();rrect(ctx,L*0.1,-0.5,1.6,1,0.1);ctx.fill();ctx.strokeStyle='rgba(0,0,0,.35)';ctx.lineWidth=0.06;rrect(ctx,-L/2,-Wd/2,L,Wd,0.5);ctx.stroke();}
+  ctx.fillStyle=b.color;rrect(ctx,-L/2,-Wd/2,L,Wd,0.5);ctx.fill();ctx.fillStyle=LOD>=1?(busType==='tram'?'#c5b5bc':busType==='trolleybus'?'#bbcec7':'#d9d4c6'):shade(b.color,1.12);rrect(ctx,-L/2+0.4,-Wd/2+0.45,L-0.8,Wd-0.9,0.3);ctx.fill();
+  if(hi){
+    ctx.fillStyle='#70828a';rrect(ctx,-L*.25,-.53,1.75,1.06,.16);ctx.fill();
+    ctx.fillStyle='#c9d1c9';for(let i=0;i<5;i++)ctx.fillRect(-L*.25+.18+i*.29,-.37,.11,.73);
+    ctx.fillStyle='#4b6267';rrect(ctx,L*.14,-.38,1.1,.76,.10);ctx.fill();
+    ctx.fillStyle='#a7b9b6';ctx.fillRect(L*.14+.1,-.28,.9,.42);
+  }
   const busGlow=typeof nightAmount==='function'?nightAmount():0;
   ctx.fillStyle=busGlow>0.35?`rgba(255,206,120,${0.4+0.45*busGlow})`:'rgba(30,40,55,.7)';const n=Math.floor((L-2)/1.2);for(let i=0;i<n;i++){const x=-L/2+1+i*1.2;ctx.fillRect(x,-Wd/2+0.08,0.9,0.3);ctx.fillRect(x,Wd/2-0.38,0.9,0.3);}ctx.fillRect(L/2-0.7,-Wd/2+0.25,0.5,Wd-0.5);
   if(hi){ctx.strokeStyle='rgba(255,255,255,.35)';ctx.lineWidth=0.04;for(let i=0;i<n;i++){const x=-L/2+1+i*1.2;ctx.strokeRect(x,Wd/2-0.38,0.9,0.3);ctx.strokeRect(x,-Wd/2+0.08,0.9,0.3);}
     ctx.strokeStyle='rgba(0,0,0,.45)';ctx.lineWidth=0.06;for(const dx of [L*0.3,-L*0.1,-L*0.4]){ctx.beginPath();ctx.moveTo(dx,Wd/2-0.42);ctx.lineTo(dx,Wd/2);ctx.moveTo(dx+0.7,Wd/2-0.42);ctx.lineTo(dx+0.7,Wd/2);ctx.stroke();}
     ctx.fillStyle='#FFE082';ctx.fillRect(L/2-0.72,-0.6,0.12,1.2);}
   ctx.fillStyle='#FFF6D0';ctx.fillRect(L/2-0.3,-Wd/2+0.15,0.25,0.4);ctx.fillRect(L/2-0.3,Wd/2-0.55,0.25,0.4);
-  if(b.route.type==='tram'){ctx.strokeStyle='rgba(0,0,0,.5)';ctx.lineWidth=0.12;ctx.beginPath();ctx.moveTo(-1,-0.9);ctx.lineTo(1,0.9);ctx.stroke();}
-  if(b.route.type==='trolleybus'){ctx.strokeStyle='rgba(0,0,0,.5)';ctx.lineWidth=0.1;ctx.beginPath();ctx.moveTo(-1,-0.4);ctx.lineTo(-4,-0.6);ctx.moveTo(-1,0.4);ctx.lineTo(-4,0.6);ctx.stroke();}
+  if(LOD>=1){
+    ctx.fillStyle='#263e49';rrect(ctx,L/2-1.18,-Wd/2+.24,.86,Wd-.48,.16);ctx.fill();
+    ctx.fillStyle='#799fa8';ctx.fillRect(L/2-1.04,-Wd/2+.38,.19,Wd-.76);
+    if(b.dwell>0&&b.nextStop){ctx.fillStyle='#ffdb83';for(const dx of [-L*.12,L*.30])ctx.fillRect(dx,Wd/2-.15,.83,.22);}
+  }
+  if(busType==='tram'){
+    ctx.strokeStyle=LOD>=1?'#354552':'rgba(0,0,0,.5)';ctx.lineWidth=LOD>=1?.15:.12;
+    ctx.beginPath();ctx.moveTo(-1,0);ctx.lineTo(.26,-.67);ctx.lineTo(1.54,0);ctx.lineTo(.26,.67);ctx.closePath();ctx.stroke();
+    if(hi){ctx.fillStyle='#677582';ctx.fillRect(.18,-.92,.17,1.84);}
+  }else if(busType==='trolleybus'){
+    ctx.strokeStyle='#34464b';ctx.lineWidth=LOD>=1?.16:.1;
+    ctx.beginPath();ctx.moveTo(.45,-.26);ctx.lineTo(-L*.43,-.75);ctx.moveTo(.45,.26);ctx.lineTo(-L*.43,.75);ctx.stroke();
+  }
   ctx.restore();}
 function drawScooter(x,y,hx,hy){ctx.save();ctx.translate(x,y);ctx.rotate(Math.atan2(hy,hx));ctx.fillStyle='rgba(0,0,0,.2)';ctx.fillRect(-0.6,-0.05,1.3,0.35);
   // На обычном масштабе читается Т-образный силуэт; мелкие ручки и фонарь остаются только в LOD 2.
