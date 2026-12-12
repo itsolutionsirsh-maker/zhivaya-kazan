@@ -18,7 +18,7 @@ function setup() {
   const calls=[],created=[],paths=[],ctx=drawingContext(calls),map={style:{},getContext:()=>ctx},mini={getContext:()=>ctx};
   const s={console,Math,innerWidth:390,innerHeight:844,LOD:2,TAU:Math.PI*2,EXT:[-.3,-.5],reduceMotion:false,
     performance:{now:()=>1000},clamp:(v,lo,hi)=>Math.max(lo,Math.min(hi,v)),shade:c=>c,
-    Path2D:class {constructor(){paths.push(this);}rect(...r){this.rectArgs=r;}},
+    Path2D:class {constructor(){paths.push(this);}rect(...r){this.rectArgs=r;}moveTo(){}lineTo(){}closePath(){}},
     $:id=>id==='#map'?map:mini,document:{createElement(){const c={getContext:()=>drawingContext([])};created.push(c);return c;}},
     player:{x:195,y:422,hx:1,hy:0},scene:'city',currentAction:null,cam:{z:9.5},rentals:[],cars:[],ownCar:null,
     rrect:(g,...args)=>calls.push(['rrect',...args]),poiBuilding:p=>p._b};
@@ -114,6 +114,12 @@ test('facade ornament uses one stroke and doors reuse four vector paths without 
   assert.deepEqual(paths.map(p=>p.rectArgs),[[-.75,0,1.5,.85],[-.54,.15,1.08,.55],[-1.25,.84,2.5,.26],[-1.25,.84,2.5,.07]]);
   for(let i=0;i<100;i++)s.drawCafeEntrances([p]);assert.equal(paths.length,4);assert.equal(created.length,0);
 });
+test('rectangular low homes get a cached pitched roof; landmarks keep their own geometry',()=>{
+  const {s,paths}=setup(),home={...building(),p:[0,0,20,0,20,11,0,11],h:2,hm:2.6,area:220,t:'house'};
+  const roof=s.roofMesh(home);assert.equal(roof.pitched,true);
+  assert.equal(s.roofMesh(home),roof);assert.equal(paths.length,4);
+  assert.equal(s.roofMesh({...home,dome:'#268'}),null);
+});
 test('cafe geometry is bounded; cold frames resolve no more than two entrances',()=>{
   const {s,run,created}=setup();let lookups=0;const b=building();
   s.poiBuilding=p=>{lookups++;return p._b=b;};
@@ -124,9 +130,29 @@ test('cafe geometry is bounded; cold frames resolve no more than two entrances',
   for(let i=0;i<200;i++)s.cafeEntry({x:10,y:10},b);assert.equal(run('cafeEntryCache.size'),96);
   s.LOD=0;s.drawCafeEntrances([{t:'cafe',x:2,y:2}]);assert.equal(lookups,8);assert.equal(created.length,0);
 });
-test('stops retain the old distant silhouette; extra roof and bench only at LOD2',()=>{
-  const {s,calls}=setup();s.LOD=0;s.drawStop({x:1,y:1,k:'bus'});assert.equal(calls.filter(c=>c[0]==='fillRect').length,1);
-  calls.length=0;s.LOD=2;s.drawStop({x:1,y:1,k:'bus'});assert.equal(calls.filter(c=>c[0]==='fillRect').length,3);assert.ok(calls.length<40);
+test('street shelters reuse at most four sprites and follow the curb at walking zoom',()=>{
+  const {s,calls,created}=setup(),stop=Object.freeze({x:1,y:3,k:'bus'});let lookups=0;
+  s.world={roads:[]};s.nearestRoadSeg=()=>{lookups++;return {px:1,py:0,seg:{ax:0,ay:0,bx:4,by:0,L:4}};};
+  s.LOD=0;s.drawStop(stop);assert.equal(calls.filter(c=>c[0]==='fillRect').length,1);assert.equal(created.length,0);
+  s.LOD=2;calls.length=0;for(let i=0;i<60;i++)s.drawStop(stop,i%2);
+  assert.equal(lookups,1);assert.equal(created.length,2);
+  assert.equal(calls.filter(c=>c[0]==='drawImage').length,60);assert.equal(calls.find(c=>c[0]==='rotate')[1],Math.PI);
+  const tram={...stop,k:'tram'};s.drawStop(tram,0);s.drawStop(tram,1);assert.equal(created.length,4);
+  s.world.roads.push({});s.drawStop(stop);assert.equal(lookups,3);assert.equal(created.length,4);
+});
+test('opposite platforms share a nearby name and the actionable stop gets it first',()=>{
+  const {s,calls}=setup(),a={n:'Рынок',x:10,y:15},b={...a,x:24,y:51},far={...a,x:164,y:180};
+  s.world={stops:[a,b,far]};s.currentAction={tk:'stop',at:b};
+  s.drawStopNames((x,y)=>[x,y],5,s.world.stops,[],1);
+  assert.deepEqual(calls.filter(c=>c[0]==='fillText').map(c=>c[2]),[24,164]);
+});
+test('crosswalk landing pads stay off the adjoining roadway and reuse their geometry',()=>{
+  const {s,calls}=setup();s.world={roads:[]};let lookups=0;
+  s.onCarriageway=(x,y)=>{lookups++;return y<0;};s.inBuilding=()=>false;
+  const c=Object.freeze({x:0,y:0,dx:1,dy:0,hw:4.5});
+  s.LOD=0;s.drawCrosswalk(c,0);assert.equal(lookups,0);
+  s.LOD=2;calls.length=0;s.drawCrosswalk(c,1);s.drawCrosswalk(c,1);assert.equal(lookups,2);
+  const pads=calls.filter(op=>op[0]==='fillRect'&&op[3]===2.86);assert.equal(pads.length,2);assert.ok(pads.every(op=>op[2]>0));
 });
 test('cafes without buildings do not consume the cold-cache quota forever',()=>{
   const {s}=setup(),b=building();let lookups=0;

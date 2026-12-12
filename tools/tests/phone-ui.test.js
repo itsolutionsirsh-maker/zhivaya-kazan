@@ -23,7 +23,7 @@ test('only a deliberate downward drag closes a sheet',()=>{
 });
 test('stale input recovers, but open overlays and active scenes keep control',()=>{
   let overlay=false;
-  const state={player:{busy:true},cine:null,METRO:{ride:null},SIT:{active:[]},
+  const state={scene:'city',player:{busy:true,x:10,y:15},cine:null,METRO:{ride:null},SIT:{active:[]},
     document:{querySelector:()=>overlay?{}:null}};
   const main=fs.readFileSync(path.join(__dirname,'../../site/js/main.js'),'utf8');
   vm.runInNewContext(main.slice(main.indexOf('let idleBusySince'),main.indexOf('function frameBody')),state);
@@ -39,6 +39,16 @@ test('stale input recovers, but open overlays and active scenes keep control',()
   state.cine=null;
   step(4000);step(5599);assert.equal(state.player.busy,true);
   step(5600);assert.equal(state.player.busy,false);
+});
+test('a new walk after idling and a long wait at a crossing keep their route',()=>{
+  const player={busy:false,x:10,y:15},state={player,scene:'city'};
+  const main=fs.readFileSync(path.join(__dirname,'../../site/js/main.js'),'utf8');
+  vm.runInNewContext(main.slice(main.indexOf('let idleBusySince'),main.indexOf('function frameBody')),state);
+  const step=state.recoverIdleInput,route=[[15,15]];
+  step(0);player.waypoints=route;step(10000);assert.equal(player.waypoints,route);
+  player.crossWait=true;step(22000);assert.equal(player.waypoints,route);
+  player.crossWait=false;step(22100);player.x++;step(28000);assert.equal(player.waypoints,route);
+  step(36001);assert.equal(player.waypoints,null);
 });
 test('rebuilding the feed does not restart the event lifetime',()=>{
   assert.equal(context.uiFeedRemaining(1000,1000),5500);
