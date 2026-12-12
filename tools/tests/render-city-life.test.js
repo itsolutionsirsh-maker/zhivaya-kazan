@@ -18,7 +18,7 @@ function setup() {
   const calls=[],created=[],paths=[],ctx=drawingContext(calls),map={style:{},getContext:()=>ctx},mini={getContext:()=>ctx};
   const s={console,Math,innerWidth:390,innerHeight:844,LOD:2,TAU:Math.PI*2,EXT:[-.3,-.5],reduceMotion:false,
     performance:{now:()=>1000},clamp:(v,lo,hi)=>Math.max(lo,Math.min(hi,v)),shade:c=>c,
-    Path2D:class {constructor(){paths.push(this);}rect(...r){this.rectArgs=r;}},
+    Path2D:class {constructor(){paths.push(this);}rect(...r){this.rectArgs=r;}moveTo(){}lineTo(){}closePath(){}},
     $:id=>id==='#map'?map:mini,document:{createElement(){const c={getContext:()=>drawingContext([])};created.push(c);return c;}},
     player:{x:195,y:422,hx:1,hy:0},scene:'city',currentAction:null,cam:{z:9.5},rentals:[],cars:[],ownCar:null,
     rrect:(g,...args)=>calls.push(['rrect',...args]),poiBuilding:p=>p._b};
@@ -113,6 +113,12 @@ test('facade ornament uses one stroke and doors reuse four vector paths without 
   [e.ux,e.uy,-.9,-1.5,e.x,e.y].forEach((v,i)=>assert.ok(Math.abs(tr[i+1]-v)<1e-10));
   assert.deepEqual(paths.map(p=>p.rectArgs),[[-.75,0,1.5,.85],[-.54,.15,1.08,.55],[-1.25,.84,2.5,.26],[-1.25,.84,2.5,.07]]);
   for(let i=0;i<100;i++)s.drawCafeEntrances([p]);assert.equal(paths.length,4);assert.equal(created.length,0);
+});
+test('rectangular low homes get a cached pitched roof; landmarks keep their own geometry',()=>{
+  const {s,paths}=setup(),home={...building(),p:[0,0,20,0,20,11,0,11],h:2,hm:2.6,area:220,t:'house'};
+  const roof=s.roofMesh(home);assert.equal(roof.pitched,true);
+  assert.equal(s.roofMesh(home),roof);assert.equal(paths.length,4);
+  assert.equal(s.roofMesh({...home,dome:'#268'}),null);
 });
 test('cafe geometry is bounded; cold frames resolve no more than two entrances',()=>{
   const {s,run,created}=setup();let lookups=0;const b=building();

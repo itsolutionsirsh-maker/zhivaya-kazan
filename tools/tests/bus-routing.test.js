@@ -88,3 +88,16 @@ test('a slower lower-bound ETA avoids searching unrelated pedestrian approaches'
   const g=game([['P','G'],['H','D'],['A','I'],['Z','D']],[route('slow','A','Z',10000),route('quick','G','H',800)]);
   assert.equal(g.plan().route.ref,'quick');assert.equal(g.run('astarCalls'),2);
 });
+
+test('stop lookup keeps the strict boarding radius and reuses results until the map changes',()=>{
+  const text=fs.readFileSync(path.join(root,'site/js/main.js'),'utf8');
+  const route={pts:[[0,0],[0,0],[20,0],[40,0]],cum:[0,0,20,40],stops:[{s:20}]};
+  const state={world:{routes:[route]},dist:(x,y,u,v)=>Math.hypot(x-u,y-v)};
+  vm.runInNewContext(text.slice(text.indexOf('const stopRoutes='),text.indexOf('const ENTERABLE=')),state);
+  const stop={x:20,y:31.99};
+  const matches=state.routesAtStop(stop);
+  assert.equal(matches[0],route);assert.equal(state.routesAtStop(stop),matches);
+  assert.equal(state.routesAtStop({x:20,y:32}).length,0);
+  assert.deepEqual(Array.from(state.routePoint(route,30)),[30,0]);
+  state.world.routes=[];assert.equal(state.routesAtStop(stop).length,0);
+});
