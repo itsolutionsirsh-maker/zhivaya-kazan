@@ -23,7 +23,7 @@ test('only a deliberate downward drag closes a sheet',()=>{
 });
 test('stale input recovers, but open overlays and active scenes keep control',()=>{
   let overlay=false;
-  const state={player:{busy:true},cine:null,METRO:{ride:null},SIT:{active:[]},
+  const state={scene:'city',player:{busy:true,x:10,y:15},cine:null,METRO:{ride:null},SIT:{active:[]},
     document:{querySelector:()=>overlay?{}:null}};
   const main=fs.readFileSync(path.join(__dirname,'../../site/js/main.js'),'utf8');
   vm.runInNewContext(main.slice(main.indexOf('let idleBusySince'),main.indexOf('function frameBody')),state);
