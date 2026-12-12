@@ -9,7 +9,16 @@ function journeyHint(kind,vehicle,fromX,fromY,toX,toY){
   while(a.length&&(a.length>=8||now-a[0].startedAt>600))a.shift();
   a.push({kind,x:vehicle.x,y:vehicle.y,fromX,fromY,toX,toY,startedAt:now,durationMs:450});
 }
-function journeyDest(d){return d&&Number.isFinite(d.x)&&Number.isFinite(d.y)?{x:d.x,y:d.y,n:String(d.n||'Место').slice(0,100)}:null;}
+function journeyDest(d){
+  if(!d||!Number.isFinite(d.x)||!Number.isFinite(d.y))return null;
+  const dest={x:d.x,y:d.y,n:String(d.n||'Место').slice(0,100)};
+  if(d.door)dest.door=true;
+  const v=d.venue;
+  if(v&&Number.isFinite(v.x)&&Number.isFinite(v.y)&&typeof v.n==='string'&&typeof v.t==='string'){
+    dest.venue={x:v.x,y:v.y,n:v.n.slice(0,180),t:v.t.slice(0,32)};
+  }
+  return dest;
+}
 function journeyAvailable(){return scene==='city'&&!player.inside&&!player.bus&&!player.vehicle&&player.state!=='hurt';}
 function journeyRental(kind){
   if(kind==='own'){if(!ownCar||!ownCar.parked)return null;return dist(player.x,player.y,ownCar.x,ownCar.y)<=35?ownCar:null;}
@@ -68,7 +77,9 @@ function journeyOnBoard(v,o,route){
   updateTripBox();
 }
 function journeyFinishFoot(d){
-  if(!d)return;if(dist(player.x,player.y,d.x,d.y)<28){if(typeof guestEnter==='function'&&typeof companion!=='undefined'&&companion&&companion.dest&&companion.dest.guest){guestEnter();if(player.inside)return;}if(typeof maybeEnterHomeTogether==='function'&&maybeEnterHomeTogether())return;if(typeof maybeEnterHotelTogether==='function'&&maybeEnterHotelTogether())return;addEvent(`Вы на месте: ${d.n}`);setHint(`Вы на месте: ${d.n}`);return;}
+  if(!d)return;
+  if(d.venue&&window.cityNearbyPlaces?.arrived(d))return;
+  if(dist(player.x,player.y,d.x,d.y)<(d.door?3:28)){if(typeof guestEnter==='function'&&typeof companion!=='undefined'&&companion&&companion.dest&&companion.dest.guest){guestEnter();if(player.inside)return;}if(typeof maybeEnterHomeTogether==='function'&&maybeEnterHomeTogether())return;if(typeof maybeEnterHotelTogether==='function'&&maybeEnterHotelTogether())return;addEvent(`Вы на месте: ${d.n}`);setHint(`Вы на месте: ${d.n}`);return;}
   startWalkNav(d);
 }
 function journeyTick(){

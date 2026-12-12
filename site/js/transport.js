@@ -3,20 +3,20 @@ const TAXI={base:99,km:22};const BUS_FARE=40;
 let rtDest=null,pickingDest=false,taxiCall=null;
 
 function destCandidates(q){const n=norm(q);const out=[];const seen=new Set();
-  const add=(x,y,name,kind,score)=>{const k=name+'|'+Math.round(x/40)+'|'+Math.round(y/40);if(seen.has(k))return;seen.add(k);out.push({x,y,n:name,kind,score,d:dist(x,y,player.x,player.y)});};
+  const add=(x,y,name,kind,score,t)=>{const k=name+'|'+Math.round(x/40)+'|'+Math.round(y/40);if(seen.has(k))return;seen.add(k);out.push({x,y,n:name,kind,score,t,d:dist(x,y,player.x,player.y)});};
   if(player.home&&(!n||'дом'.includes(n)||n.includes('дом')))add(player.home.cx,player.home.cy,'Дом','дом',3);
   if(world.kremlin&&(!n||'казанский кремль'.includes(n)||norm('Казанский Кремль').includes(n)))add(world.kremlin.x,world.kremlin.y,'Казанский Кремль','достопримечательность',2.5);
   for(const s of world.squares){const sn=norm(s.n);if(!n||sn.includes(n))add(s.x,s.y,s.n,'площадь',sn.startsWith(n)?2:1.5);}
-  if(n.length>=2)for(const p of world.pois){if(!p.n)continue;const pn=norm(p.n);if(!pn.includes(n))continue;add(p.x,p.y,p.n,POI_RU[p.t]||'место',pn.startsWith(n)?2:1);}
+  if(n.length>=2)for(const p of world.pois){if(!p.n)continue;const pn=norm(p.n);if(!pn.includes(n))continue;add(p.x,p.y,p.n,POI_RU[p.t]||'место',pn.startsWith(n)?2:1,p.t);}
   // ориентиры, как их называют в жизни (landmarks.js): «Кольцо», «Мега», «Ак Барс Арена»…
   const LMK={mall:'торговый центр',station:'вокзал, станция',park:'парк',stadium:'стадион, арена',sight:'достопримечательность',univ:'университет',hospital:'больница',market:'рынок'};
   if(n.length>=2&&world)for(const l of window.cityLandmarks||[]){const names=[l.name].concat(l.alias||[]).map(norm);if(!names.some(x=>x.includes(n)))continue;const m=world.meta;
     add((l.ll[1]-m.lon0)*m.mlon,-(l.ll[0]-m.lat0)*m.mlat,l.name,LMK[l.kind]||'место',names.some(x=>x.startsWith(n))?2.6:2.2);}
   // места по всему городу (map/places.json): кафе и магазины в кварталах, которые сейчас не загружены
-  if(n.length>=2&&PLACES.list){let k=0;for(const p of PLACES.list){const pn=norm(p[0]);if(!pn.includes(n))continue;add(p[2]/10,p[3]/10,p[0],POI_RU[p[1]]||'место',pn.startsWith(n)?1.9:0.9);if(++k>60)break;}}
+  if(n.length>=2&&PLACES.list){let k=0;for(const p of PLACES.list){const pn=norm(p[0]);if(!pn.includes(n))continue;add(p[2]/10,p[3]/10,p[0],POI_RU[p[1]]||'место',pn.startsWith(n)?1.9:0.9,p[1]);if(++k>60)break;}}
   if(n.length>=3){const best=new Map();for(const r of world.roads){if(!r.n||r.c>8)continue;const rn=norm(r.n);if(!rn.includes(n))continue;const mid=world.nodes[r.p[r.p.length>>1]];const d=dist(mid[0],mid[1],player.x,player.y);const o=best.get(r.n);if(!o||d<o.d)best.set(r.n,{x:mid[0],y:mid[1],d});}
     for(const [name,o] of best){const sc=norm(name).startsWith(n)?1.8:1.2;add(o.x,o.y,name,'улица',sc);if(out.length>40)break;}}
-  else if(!n){for(const p of placesNear(player.x,player.y,600,8))add(p.x,p.y,p.n,POI_RU[p.t]||'место',0.5);}
+  else if(!n){for(const p of placesNear(player.x,player.y,600,8))add(p.x,p.y,p.n,POI_RU[p.t]||'место',0.5,p.t);}
   out.sort((a,b)=>(b.score-a.score)||(a.d-b.d));return out.slice(0,12);}
 function fmtDist(m){return m<1000?Math.round(m/10)*10+' м':(m/1000).toFixed(1).replace('.',',')+' км';}
 function fmtMin(sec){const m=Math.max(1,Math.round(sec/60));return m+' мин';}
@@ -39,9 +39,13 @@ function closeRouteModal(){$('#routeModal').hidden=true;player.busy=false;}
 $('#routeBtn').addEventListener('click',()=>openRouteModal());
 $('#rtClose').addEventListener('click',closeRouteModal);
 let rtSearchT=0;$('#rtSearch').addEventListener('input',()=>{rtDest=null;clearTimeout(rtSearchT);rtSearchT=setTimeout(renderRouteModal,200);});   // искать, когда перестали печатать: на каждую букву перебор всех улиц и мест
-$('#rtSearch').addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape')closeRouteModal();if(e.key==='Enter'){const c=destCandidates($('#rtSearch').value)[0];if(c){rtDest=c;renderRouteModal();}}});
+$('#rtSearch').addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape')closeRouteModal();if(e.key==='Enter'){const c=destCandidates($('#rtSearch').value)[0];if(c)selectDestination(c);}});
 $('#rtPick').addEventListener('click',()=>{closeRouteModal();pickingDest=true;setHint('Нажмите на карте, куда нужно попасть');canvas.style.cursor='crosshair';});
-function pickDestAt(wx,wy){pickingDest=false;canvas.style.cursor='';const near=placesNear(wx,wy,40,1)[0];openRouteModal(near?{x:near.x,y:near.y,n:near.n,kind:POI_RU[near.t]||'место'}:{x:wx,y:wy,n:nearestRoadName(wx,wy)||'точка на карте',kind:'точка'});}
+function selectDestination(d){
+  if(window.cityNearbyPlaces?.showDestination(d,closeRouteModal))return;
+  rtDest=d;renderRouteModal();
+}
+function pickDestAt(wx,wy){pickingDest=false;canvas.style.cursor='';if(window.cityNearbyPlaces?.mapTap(wx,wy))return;const near=placesNear(wx,wy,40,1)[0];openRouteModal(near?{x:near.x,y:near.y,n:near.n,kind:POI_RU[near.t]||'место'}:{x:wx,y:wy,n:nearestRoadName(wx,wy)||'точка на карте',kind:'точка'});}
 
 function pathLen(adj,ax,ay,bx,by,cost){const s=nearestNode(ax,ay,adj,150),g=nearestNode(bx,by,adj,150);if(s<0||g<0)return Infinity;const p=astar(adj,s,g,cost);if(!p||!p.length)return Infinity;let L=0;for(let i=0;i<p.length-1;i++){const a=world.nodes[p[i]],b=world.nodes[p[i+1]];L+=dist(a[0],a[1],b[0],b[1]);}return L+dist(ax,ay,world.nodes[s][0],world.nodes[s][1])+dist(bx,by,world.nodes[g][0],world.nodes[g][1]);}
 function planBus(dest){let best=null;const candidates=[],fromWalk=new Map(),toWalk=new Map();
@@ -62,7 +66,7 @@ function planBus(dest){let best=null;const candidates=[],fromWalk=new Map(),toWa
 function renderRouteModal(){const list=$('#rtList'),plans=$('#rtPlans');list.innerHTML='';plans.innerHTML='';
   if(!rtDest){$('#rtTitle').textContent='Куда поехать?';list.hidden=false;plans.hidden=true;$('#rtPick').hidden=false;
     const c=destCandidates($('#rtSearch').value);if(!c.length){const p=document.createElement('p');p.className='cp-empty';p.textContent='Ничего не нашлось. Попробуйте другое название или укажите точку на карте.';list.append(p);}
-    for(const d of c){const b=document.createElement('button');b.className='cp-person';const t=document.createElement('b');t.textContent=d.n;const s=document.createElement('span');s.textContent=`${d.kind} · ${fmtDist(d.d)}`;b.append(t,s);b.addEventListener('click',()=>{rtDest=d;renderRouteModal();});list.append(b);}return;}
+    for(const d of c){const b=document.createElement('button');b.className='cp-person';const t=document.createElement('b');t.textContent=d.n;const s=document.createElement('span');s.textContent=`${d.kind} · ${fmtDist(d.d)}`;b.append(t,s);b.addEventListener('click',()=>selectDestination(d));list.append(b);}return;}
   $('#rtTitle').textContent=`Как добраться: ${rtDest.n}`;list.hidden=true;plans.hidden=false;$('#rtPick').hidden=true;const d=rtDest;
   const opts=[];
   const card=(icon,title,lines,btn,fn,dis,sec)=>{const el=document.createElement('div');el.className='rt-card';const h=document.createElement('b');h.textContent=icon+' '+title;el.append(h);for(const l of lines){const s=document.createElement('span');s.textContent=l;el.append(s);}const bt=document.createElement('button');bt.className='btn primary';bt.textContent=btn;bt.disabled=!!dis;bt.addEventListener('click',fn);el.append(bt);opts.push({sec:dis||!Number.isFinite(sec)?1e15:sec,el});};
@@ -168,7 +172,7 @@ function updateTransport(dt){const p=player.busPlan;
   tripTimer-=dt;if(tripTimer<=0){tripTimer=0.5;journeyTick();navTick();updateTripBox();}}
 let tripTimer=0;
 // ---------- пешком на автопилоте: идёт сам; джойстик или WASD — пауза, идёте сами; «Продолжить» — снова ведёт ----------
-function startWalkNav(d){if(!journeyAvailable())return false;cancelTrip(true);let target=journeyDest(d);if(!target)return false;
+function startWalkNav(d){if(!journeyAvailable())return false;cancelTrip(true);if(d?.venue)d=window.cityNearbyPlaces?.approach(d)||d;let target=journeyDest(d);if(!target)return false;
   if(d.door)target.door=true;
   if(inBuilding(target.x,target.y)){const q=toSidewalk(target.x,target.y);target.x=q[0];target.y=q[1];}
   player.navDest=target;player.navPaused=false;followPlayer();const ok=walkTo(target.x,target.y,true);if(!ok)player.navPaused=true;
@@ -176,7 +180,16 @@ function startWalkNav(d){if(!journeyAvailable())return false;cancelTrip(true);le
 function navPause(){if(player.navDest&&!player.navPaused){player.navPaused=true;updateTripBox();}}
 function navResume(){const d=player.navDest;if(!d)return;player.navPaused=false;followPlayer();walkTo(d.x,d.y,true);updateTripBox();}
 function navTick(){const d=player.navDest;if(!d||player.navPaused)return;if(player.bus||player.vehicle||player.inside){player.navDest=null;updateTripBox();return;}
-  if(dist(player.x,player.y,d.x,d.y)<(d.door?3:28)){player.navDest=null;player.waypoints=null;if(typeof guestEnter==='function'&&typeof companion!=='undefined'&&companion&&companion.dest&&companion.dest.guest){guestEnter();if(player.inside){updateTripBox();return;}}if(typeof maybeEnterHomeTogether==='function'&&maybeEnterHomeTogether()){updateTripBox();return;}if(typeof maybeEnterHotelTogether==='function'&&maybeEnterHotelTogether()){updateTripBox();return;}addEvent(`Пришли: ${d.n}`);setHint(d.door?`Вы у входа: ${d.n}. Нажмите на место на карте, чтобы зайти.`:`Вы на месте: ${d.n}`);updateTripBox();return;}
+  // Карта дальнего квартала могла загрузиться уже после выбора маршрута.
+  if(d.venue&&d.doorMapVersion!==world.bseq&&dist(player.x,player.y,d.venue.x,d.venue.y)<120){
+    d.doorMapVersion=world.bseq;
+    const next=window.cityNearbyPlaces?.approach(d);
+    if(next&&dist(d.x,d.y,next.x,next.y)>1){
+      d.x=next.x;d.y=next.y;d.door=next.door;
+      if(!walkTo(d.x,d.y,true)){player.navPaused=true;updateTripBox();return;}
+    }
+  }
+  if(dist(player.x,player.y,d.x,d.y)<(d.venue?1.2:d.door?3:28)){player.navDest=null;player.waypoints=null;if(typeof guestEnter==='function'&&typeof companion!=='undefined'&&companion&&companion.dest&&companion.dest.guest){guestEnter();if(player.inside){updateTripBox();return;}}if(typeof maybeEnterHomeTogether==='function'&&maybeEnterHomeTogether()){updateTripBox();return;}if(typeof maybeEnterHotelTogether==='function'&&maybeEnterHotelTogether()){updateTripBox();return;}addEvent(`Пришли: ${d.n}`);if(d.venue&&window.cityNearbyPlaces?.arrived(d)){updateTripBox();return;}setHint(d.door?`Вы у входа: ${d.n}. Нажмите на место на карте, чтобы зайти.`:`Вы на месте: ${d.n}`);updateTripBox();return;}
   if(!player.waypoints&&!player.crossWait){player.navPaused=true;updateTripBox();}}
 function taxiRideWhere(dest){const n=dest&&dest.n?String(dest.n):'';if(/^домой/i.test(n))return 'домой';return n?`к «${n}»`:'по выбранному адресу';}
 function taxiEta(m){const sec=Math.max(0,m)/8;if(sec<45)return 'меньше минуты';const min=Math.max(1,Math.round(sec/60));return `≈ ${min} мин`;}
