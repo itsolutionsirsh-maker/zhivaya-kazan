@@ -298,6 +298,78 @@ function facadeKind(b){
   if(/public|school|museum|theatre|university|civic/.test(b.t||''))return 2;
   return (facadeSeed(b)>>>0)%2?0:2;
 }
+// Геометрия над крышей в той же проекции высоты, что и стены здания.
+const roofMeshes=new WeakMap();
+function roofMesh(b){
+  if(roofMeshes.has(b))return roofMeshes.get(b);
+  const p=b.p,n=p.length,seed=facadeSeed(b)>>>0;
+  let mesh=null;
+  if(b.h>0&&b.area>=48&&!b.dome&&!b.spire&&!b.minarets&&!b.pass&&n<=192){
+    let faces;
+    let edge=0,length=0;
+    for(let i=0;i<n;i+=2){
+      const j=(i+2)%n,l=Math.hypot(p[j]-p[i],p[j+1]-p[i+1]);
+      if(l>length){edge=i;length=l;}
+    }
+    const next=(edge+2)%n,ux=(p[next]-p[edge])/length,uy=(p[next+1]-p[edge+1])/length;
+    const vx=-uy*b.sgn,vy=ux*b.sgn;
+    const vertex=(u,v,h=0)=>[p[edge]+ux*u+vx*v+EXT[0]*(b.hm+h),p[edge+1]+uy*u+vy*v+EXT[1]*(b.hm+h)];
+    const face=(material,...points)=>{
+      faces||={light:new Path2D(),shade:new Path2D(),trim:new Path2D(),glass:new Path2D()};
+      const path=faces[material];path.moveTo(...points[0]);for(let i=1;i<points.length;i++)path.lineTo(...points[i]);path.closePath();
+    };
+    const residential=!b.t||/^(house|apartments|residential|detached|yes)$/.test(b.t);
+    const depth=b.area/length;
+    // Четыре настоящих ската только у близких к прямоугольнику небольших жилых домов.
+    const corners=n===8&&depth>=4.5&&depth<=20&&length<57&&b.h<=5&&residential;
+    const back=(next+2)%n,last=(edge+n-2)%n;
+    const square=corners&&Math.hypot(p[back]-p[next]-vx*depth,p[back+1]-p[next+1]-vy*depth)<.65&&
+      Math.hypot(p[last]-p[edge]-vx*depth,p[last+1]-p[edge+1]-vy*depth)<.65;
+    if(square){
+      const inset=Math.min(depth*.44,length*.32),height=Math.min(depth*.34,3.6);
+      const a=vertex(0,0),d=vertex(0,depth),f=vertex(length,0),g=vertex(length,depth);
+      const l=vertex(inset,depth/2,height),r=vertex(length-inset,depth/2,height);
+      const near=vx*EXT[0]+vy*EXT[1]>0;
+      face(near?'shade':'light',a,f,r,l);face(near?'light':'shade',d,l,r,g);
+      face('trim',a,l,d);face('trim',f,g,r);mesh={faces,pitched:true};
+    }else if(b.area>=210&&length>=12){
+      // Держим фонарь целиком внутри контура, включая вогнутые корпуса и внутренние выемки.
+      const half=Math.min(3.2,length*.105),span=1.35,offset=Math.min(7,Math.max(3,depth*.32));
+      for(const u of [length*.31,length*.73]){
+        const x=p[edge]+ux*u+vx*offset,y=p[edge+1]+uy*u+vy*offset;
+        if(!pointInPoly(p,x,y))continue;
+        const clearance=Math.hypot(half+.2,span+.2)+1;
+        let inside=true;
+        for(let i=0;i<n&&inside;i+=2){
+          const j=(i+2)%n,dx=p[j]-p[i],dy=p[j+1]-p[i+1];
+          const t=clamp(((x-p[i])*dx+(y-p[i+1])*dy)/(dx*dx+dy*dy||1),0,1);
+          inside=Math.hypot(x-p[i]-t*dx,y-p[i+1]-t*dy)>clearance;
+        }
+        if(!inside)continue;
+        const v=offset,lo=u-half,hi=u+half,height=1.35;
+        const a=vertex(lo,v-span),c=vertex(hi,v-span),d=vertex(hi,v+span),e=vertex(lo,v+span);
+        const A=vertex(lo,v-span,height),C=vertex(hi,v-span,height),D=vertex(hi,v+span,height),E=vertex(lo,v+span,height);
+        if(vx*EXT[0]+vy*EXT[1]>0)face('shade',a,c,C,A);else face('shade',e,E,D,d);
+        if(ux*EXT[0]+uy*EXT[1]>0)face('trim',a,A,E,e);else face('trim',c,d,D,C);
+        face('light',A,C,D,E);
+        for(let k=0;k<3;k++){
+          const start=lo+.19+k*(2*half-.24)/3,end=lo+(k+1)*(2*half-.24)/3;
+          face('glass',vertex(start,v-span+.18,height),vertex(end,v-span+.18,height),vertex(end,v+span-.18,height),vertex(start,v+span-.18,height));
+        }
+        mesh={faces,pitched:false};if(length<28||seed%3===0)break;
+      }
+    }
+  }
+  roofMeshes.set(b,mesh);return mesh;
+}
+function drawRoofMesh(b){
+  const mesh=roofMesh(b);if(!mesh)return;
+  const f=mesh.faces,snow=seasonRoofSnow();
+  ctx.fillStyle=snow?'#aab5bf':shade(b.roof,.82);ctx.fill(f.shade);
+  ctx.fillStyle=snow?'#bdc6c9':shade(b.roof,.91);ctx.fill(f.trim);
+  ctx.fillStyle=snow?'#e1e6e5':shade(b.roof,1.10);ctx.fill(f.light);
+  if(!mesh.pitched){ctx.fillStyle=snow?'#839eaa':'#65828d';ctx.fill(f.glass);}
+}
 function drawBuilding(b,z,night){const p=b.p;const n=p.length;let detailedWalls=0;
   if(z<=1.4||b.hm<0.5){ctx.fillStyle=b.roof;poly(p);ctx.fill();if(seasonRoofSnow()){ctx.fillStyle='rgba(246,250,252,.62)';ctx.fill();}if(z>1)ctx.strokeStyle='rgba(60,50,40,.35)',ctx.lineWidth=0.25,ctx.stroke();return;}
   const ex=EXT[0]*b.hm,ey=EXT[1]*b.hm;const win=z>4.2&&b.h>=1;const lit=night>0.3&&b.lit;
@@ -309,6 +381,7 @@ function drawBuilding(b,z,night){const p=b.p;const n=p.length;let detailedWalls=
     if(win&&L>3.2){const lv=Math.min(b.h,14);const ux=dx/L,uy=dy/L;const cols=Math.floor((L-1.2)/2.4);const gap=(L-1.2-cols*2.4)/2+0.6+0.7;const ws=(b.dash%1.5);for(let k=0;k<lv;k++){const v0=(k+0.3)/lv,v1=(k+0.72)/lv;const list=(lit&&((k*7+b.i)%5!==0))?(((b.i+k)&1)?winLitB:winLit):winDark;for(let c=0;c<cols;c++){const s0=gap+c*2.4+ws,s1=s0+1.0;list.push([ax+ux*s0+ex*v0,ay+uy*s0+ey*v0,ax+ux*s1+ex*v0,ay+uy*s1+ey*v0,ax+ux*s1+ex*v1,ay+uy*s1+ey*v1,ax+ux*s0+ex*v1,ay+uy*s0+ey*v1]);}}}}
   ctx.fillStyle=b.roof;ctx.beginPath();ctx.moveTo(p[0]+ex,p[1]+ey);for(let i=2;i<n;i+=2)ctx.lineTo(p[i]+ex,p[i+1]+ey);ctx.closePath();ctx.fill();if(seasonRoofSnow()){ctx.fillStyle='rgba(246,250,252,.55)';ctx.fill();}ctx.strokeStyle='rgba(50,40,30,.4)';ctx.lineWidth=0.25;ctx.stroke();
   if(z>4.8){ctx.strokeStyle='rgba(255,255,255,.22)';ctx.lineWidth=0.18;ctx.stroke();}
+  if(z>4.2&&b.area>=48)drawRoofMesh(b);
   if(z>4.5&&b.n&&b.area>400){ctx.save();ctx.font='500 1.6px "IBM Plex Sans",system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='rgba(40,30,20,.6)';ctx.fillText(b.n,b.cx+ex,b.cy+ey);ctx.restore();}}
 function drawFacadeDetail(ax,ay,bx,by,ex,ey,kind){
   // Четыре отделки, не больше 12 отрезков и одного stroke на стену.

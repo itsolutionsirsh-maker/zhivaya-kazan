@@ -169,8 +169,28 @@ function kindFromBuilding(b){const t=String(b.t||''),n=String(b.n||'').toLowerCa
   if(/office|public|civic|community|government/.test(t))return 'townhall';
   return 'office';}
 function inBuildingNear(x,y){let hit=null;world.bgrid.query(x-6,y-6,x+6,y+6,b=>{if(hit||!b.n)return;if(dist(b.cx,b.cy,x,y)<Math.max(14,(b.bb[2]-b.bb[0])/2+6))hit=b;});return hit;}
-function routesAtStop(s){return world.routes.filter(r=>r.stops.some(st=>{const p=routePoint(r,st.s);return dist(p[0],p[1],s.x,s.y)<32;}));}
-function routePoint(r,s){let i=0;while(i<r.cum.length-2&&r.cum[i+1]<s)i++;const L=r.cum[i+1]-r.cum[i]||1;const t=(s-r.cum[i])/L;return [r.pts[i][0]+(r.pts[i+1][0]-r.pts[i][0])*t,r.pts[i][1]+(r.pts[i+1][1]-r.pts[i][1])*t];}
+// Маршруты загружаются вместе с базовой картой и не меняются при подгрузке кварталов.
+const stopRoutes=new WeakMap();
+function routesAtStop(stop){
+  const cached=stopRoutes.get(stop);
+  if(cached?.source===world.routes)return cached.matches;
+  const matches=world.routes.filter(r=>r.stops.some(st=>{
+    const p=routePoint(r,st.s);
+    return dist(p[0],p[1],stop.x,stop.y)<32;
+  }));
+  stopRoutes.set(stop,{source:world.routes,matches});
+  return matches;
+}
+function routePoint(r,s){
+  let lo=0,hi=r.cum.length-2;
+  while(lo<hi){
+    const mid=(lo+hi)>>1;
+    if(r.cum[mid+1]<s)lo=mid+1;else hi=mid;
+  }
+  const a=r.pts[lo],b=r.pts[lo+1],length=r.cum[lo+1]-r.cum[lo]||1;
+  const t=(s-r.cum[lo])/length;
+  return [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
+}
 const ENTERABLE=/^(cafe|bar|shop|bank|office|theatre|museum|hotel|pharmacy|hospital|university|library|worship|police|market|school|prosecutor)$/;
 function poiAction(poi){const n=poi.n?`«${poi.n}»`:'';
   if(ENTERABLE.test(poi.t)){if(poi.t==='office'&&!poi.n)return null;const nm=poi.n||KIND_RU[poi.t];{const ca=closedAction(poi,poiKey(poi));if(ca)return poi.t==='bank'?{label:`Банкомат у «${poi.n||'банка'}»: карта и вклад (отделение ${opensText(poi)})`,run:()=>openBank('atm')}:ca;}const src={kind:poi.t,name:nm,key:poiKey(poi),x:player.x,y:player.y,venueAt:{x:poi.x,y:poi.y},st:poi.st||''};return venueDoor(`Зайти в ${poi.n?n:KIND_RU[poi.t]}`,src);}
@@ -556,7 +576,7 @@ function frame(now){requestAnimationFrame(frame);if(now-last<15.5)return;   // �
   try{frameBody(now);}catch(e){const k=String(e&&e.message);if(!FRAME_ERR.has(k)){FRAME_ERR.add(k);console.error('кадр:',e);}}
   recoverIdleInput(now);
 }
-let idleBusySince=null,lastMoveAt=0,lastPos=null;
+let idleBusySince=null,lastMoveAt=0,watchedPath=null,lastWalkX=NaN,lastWalkY=NaN;
 function recoverIdleInput(now){
   const occupied=player.busy&&(cine || (typeof METRO!=='undefined'&&METRO.ride?.phase==='go') ||
     document.querySelector('.modal:not([hidden]), #zkTodayPanel:not([hidden])') ||
@@ -566,14 +586,15 @@ function recoverIdleInput(now){
     idleBusySince??=now;
     if(now-idleBusySince>=1600){player.busy=false;idleBusySince=null;}
   }
-  // Если персонаж стоит на месте больше 8 секунд без модалки и без машины — сбрасываем путь и флаги.
-  if(player&&!player.busy&&!player.vehicle&&!player.bus&&scene==='city'){
-    const pos=player.x+','+player.y;
-    if(pos!==lastPos){lastPos=pos;lastMoveAt=now;}
-    else if(now-lastMoveAt>8000){
-      player.waypoints=null;player.escort=false;if(player.vehicle){player.vehicle.cortegeBrake=0;player.vehicle.holdT=0;}
-      lastMoveAt=now;
-    }
+  // Отсчёт начинается с команды идти. Ожидание у перехода и сопровождение — штатные остановки.
+  const path=player.waypoints;
+  if(!path?.length||scene!=='city'||player.busy||player.vehicle||player.bus||player.escort||player.crossWait){
+    watchedPath=null;return;
+  }
+  if(path!==watchedPath||player.x!==lastWalkX||player.y!==lastWalkY){
+    watchedPath=path;lastWalkX=player.x;lastWalkY=player.y;lastMoveAt=now;
+  }else if(now-lastMoveAt>8000){
+    player.waypoints=null;watchedPath=null;
   }
 }
 function frameBody(now){
