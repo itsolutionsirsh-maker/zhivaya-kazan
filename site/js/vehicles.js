@@ -136,7 +136,22 @@ function playerCrash(v,u,sp){v.speed=0;v.auto=null;v.damaged=isLightVehicle(v.ki
 function playerHitWalker(v,w){w.hit();v.speed=0;v.auto=null;v.damaged=70;v.crashedLook=true;shake=1;if(typeof econCrash==='function')econCrash(v,true,true);
   const ac=createAccident({x:w.x,y:w.y,kind:'ped',cars:[vehProxy(v)],victim:w,playerCar:true,playerFine:5000,playerMood:30,playerFineText:'ГИБДД: вы сбили пешехода. Штраф 5 000 ₽, дело передано в суд'});
   startCine('hitped',`Вы сбили ${w.p.name}!`,3);addEvent(`Вы сбили пешехода${ac.road?' — '+ac.road:''}: ${w.p.name}, ${w.p.age}. Вызвана скорая`,'alert');player.mood=clamp(player.mood-20,0,100);}
-function playerHitByCar(vehicle){if(player.state==='hurt'||cine)return;player.state='hurt';player.waypoints=null;player.talkTarget=null;player.hurtT=0;shake=1;
+function playerHitByCar(vehicle){if(player.state==='hurt'||cine)return;
+  // Ферзь: сбил и уехал. ДПС и скорая говорят, что сам упал.
+  if(vehicle&&vehicle.ferz){
+    player.state='hurt';player.waypoints=null;player.talkTarget=null;player.hurtT=0;shake=1;
+    player.energy=clamp(player.energy-15,0,100);player.mood=clamp(player.mood-10,0,100);
+    startCine('hit','Ферзь проехал. Вы упали.',2.2);
+    addEvent('Ферзь сбил и уехал. Номера ХАН 999.','alert');
+    setTimeout(()=>{
+      addEvent('ДПС: «Сам упал, будьте осторожнее.»','say');
+      addEvent('Скорая: «Ушибы. В следующий раз смотрите по сторонам.»','say');
+      setHint('Ферзю можно всё. Вы целы, просто лежите.');
+    },1800);
+    setTimeout(()=>{if(player.state==='hurt'){player.state='ok';player.hurtT=0;}},4200);
+    return;
+  }
+  player.state='hurt';player.waypoints=null;player.talkTarget=null;player.hurtT=0;shake=1;
   if(player.vehicle){const v=player.vehicle;rentals.push({kind:v.kind,x:v.x+rnd(-2,2),y:v.y+rnd(-2,2),hx:v.hx,hy:v.hy,color:v.color});player.vehicle=null;}
   if(vehicle.kind)crashCar(vehicle);else{vehicle.speed=0;vehicle.dwell=45;}
   let zebra=false;world.cgrid.query(player.x-8,player.y-8,player.x+8,player.y+8,c=>{if(onZebra(c,player.x,player.y,1.5))zebra=true;});
