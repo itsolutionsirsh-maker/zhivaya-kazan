@@ -15,9 +15,11 @@ function hallShow(mode){
   const vid=document.getElementById('hallLookVid');
   if(mode==='gif'&&hallShow.clip&&vid){
     if(img)img.style.display='none';
-    vid.style.display='block';vid.muted=true;
+    vid.style.display='block';vid.muted=true;vid.loop=true;vid.playsInline=true;
     if(vid.getAttribute('src')!==hallShow.clip)vid.src=hallShow.clip;
-    vid.play().catch(()=>{});
+    vid.load();
+    const tryPlay=()=>vid.play().catch(()=>{});
+    vid.oncanplay=tryPlay;tryPlay();
   }else if(img){
     if(vid){vid.pause();vid.style.display='none';}
     img.style.display='block';img.src=hallShow.photo||'';
@@ -46,8 +48,9 @@ function openHallCard(o){
 function closeHallCard(){
   const box=document.getElementById('hallLook');
   const vid=document.getElementById('hallLookVid');
-  if(vid)vid.pause();
+  if(vid){vid.pause();vid.oncanplay=null;}
   if(box)box.hidden=true;
+  if(typeof player!=='undefined')player.busy=false;
   if(typeof player!=='undefined'&&(typeof chatNpc==='undefined'||!chatNpc))player.busy=false;
 }
 function bathCard(pool){
