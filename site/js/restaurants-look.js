@@ -1,5 +1,5 @@
 // Decoration lives on the cached room layer. Walkable space is defined in interior.js.
-function restaurantDecor(c,it,p){
+function restaurantDecor(c,it,p,night){
   const profile=it.restaurant;
   const {decor}=Restaurants.themes[profile.theme];
   const w=it.w,h=it.h,a=profile.accent;
@@ -12,7 +12,32 @@ function restaurantDecor(c,it,p){
     venueLine(c,[[x+.2,3.37],[x+.2,h-.98]],a,.035);
     venueLine(c,[[x+3.05,3.37],[x+3.05,h-.98]],a,.035);
   }
-  for(const f of it.furn)if(f.t==='table')venueSoftLight(c,f.x,f.y,1.56,.31);
+  // Свет проходит под мебелью. Яркость вечерней лампы привязан к занятому столику.
+  c.save();c.beginPath();c.rect(.2,2.7,w-.4,h-2.9);c.clip();
+  const shade=c.createLinearGradient(0,2.7,w*.8,h);
+  shade.addColorStop(0,night?'rgba(26,22,25,.48)':'rgba(98,66,36,.04)');
+  shade.addColorStop(1,night?'rgba(26,22,25,.59)':'rgba(63,47,38,.22)');
+  venueBox(c,0,2.7,w,h-2.7,shade);
+  if(!night){
+    for(const f of it.furn)if(f.t==='window'){
+      const u=f.x-f.w/2,near=2.7,far=h*.79,shift=(far-near)*.39;
+      const sun=c.createLinearGradient(0,near,0,far);
+      sun.addColorStop(0,'rgba(255,235,184,.54)');sun.addColorStop(1,'rgba(255,225,164,.06)');
+      c.fillStyle=sun;c.beginPath();
+      for(let i=0;i<3;i++){
+        const a=u+i*f.w/3,b=a+f.w/3-.09;
+        c.moveTo(a,near);c.lineTo(b,near);c.lineTo(b+shift,far);c.lineTo(a+shift,far);c.closePath();
+      }c.fill();
+    }
+  }
+  for(const f of it.furn)if(f.t==='table'){
+    venueSoftLight(c,f.x,f.y,night?2.16:1.55,night ? ((f.taken||f.ordered) ? .80 : .55) : .24);
+    c.save();c.translate(f.x+.18,f.y+.26);c.scale(1,.65);
+    const r=f.w*.76,shadow=c.createRadialGradient(0,0,r*.31,0,0,r);
+    shadow.addColorStop(0,'rgba(36,25,24,.48)');shadow.addColorStop(1,'rgba(36,25,24,0)');
+    venueDot(c,0,0,r,shadow);c.restore();
+  }
+  c.restore();
 
   // The left side is a window. The right side carries the cuisine-specific installation.
   const x=w-5.05, y=-2.08;

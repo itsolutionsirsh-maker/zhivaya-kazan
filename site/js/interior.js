@@ -254,11 +254,13 @@ function drawInteriorFloor(it,night){
   ctx.restore();
 }
 function interiorView(it,width,height){
-  if(venueHospitality(it)){
+  if(venueHospitality(it)||it.kind==='club'){
     // Видна вся комната вместе с поднятой стеной и выходом, включая телефон боком.
     const top=116,bottom=width>height?98:height<720?276:176,pad=venueLayerTop(it),available=Math.max(40,height-top-bottom);
     const iz=Math.max(2,Math.min((width-40)/(it.w+1),available/(it.h+pad+.9),46));
-    return {iz,ox:(width-it.w*iz)/2,oy:top+pad*iz+Math.max(0,(available-(it.h+pad+.9)*iz)/2)};
+    // Правую половину низкого широкого экрана занимают действия и чат.
+    const centerX=width>=680&&height<=500&&width>height ? width*.265 : width/2;
+    return {iz,ox:centerX-it.w*iz/2,oy:top+pad*iz+Math.max(0,(available-(it.h+pad+.9)*iz)/2)};
   }
   const iz=Math.max(16,Math.min((width-40)/(it.w+1),(height-250)/(it.h+1.5),46));
   return {iz,ox:(width-it.w*iz)/2,oy:Math.max(124,(height-it.h*iz)/2-10)};
@@ -283,14 +285,20 @@ function renderInterior(){const it=interior;LOD=2;ctx.setTransform(DPR,0,0,DPR,0
   ctx.fillStyle=finish.wall;ctx.fillRect(-.2,-.38,it.w+.4,.28);ctx.fillRect(-.2,-.1,.16,it.h+.3);ctx.fillRect(it.w+.04,-.1,.16,it.h+.3);
   ctx.fillStyle='rgba(255,248,224,.6)';ctx.fillRect(-.2,-.4,it.w+.4,.06);
   // дверь
-  ctx.fillStyle=fl[0];ctx.fillRect(it.door.x-0.85,it.h-0.25,1.7,0.5);ctx.fillStyle='#6B5A4C';ctx.fillRect(it.door.x-0.85,it.h+0.2,1.7,0.08);ctx.fillStyle='rgba(255,255,255,.6)';ctx.font='0.4px "IBM Plex Sans",system-ui';ctx.textAlign='center';ctx.fillText('выход',it.door.x,it.h+0.65);
+  ctx.fillStyle=fl[0];ctx.fillRect(it.door.x-0.85,it.h-0.25,1.7,0.5);ctx.fillStyle='#6B5A4C';ctx.fillRect(it.door.x-0.85,it.h+0.2,1.7,0.08);
   // люди
   for(const n of it.npcs)drawPerson(n.x,n.y,n.hx,n.hy,n.p,n.phase,{scale:0.55,seated:n.seated,moving:!n.seated&&n.tx!=null&&Math.hypot(n.tx-n.x,n.ty-n.y)>0.12,time:t});
   drawSharedPeople();
   drawPerson(player.ix,player.iy,player.ihx,player.ihy,myLook(),player.phase,{scale:0.55,ring:true,moving:!!player.stepping,time:t,seated:window.socialEvenings?.seated(myPid(),it)||it.kind==='home'&&!player.stepping&&!player.iwp&&Math.hypot(player.ix-3.2,player.iy-(it.h-1.9))<1.7,lying:it.key==='story:ward'&&it.spawn&&dist(player.ix,player.iy,it.spawn.x,it.spawn.y)<.55});
   if(player.iwp){ctx.strokeStyle='rgba(43,176,98,.9)';ctx.lineWidth=0.06;ctx.beginPath();ctx.arc(player.iwp[0],player.iwp[1],0.35+Math.sin(t*6)*0.06,0,TAU);ctx.stroke();}
   // подпись
-  ctx.setTransform(DPR,0,0,DPR,0,0);ctx.textAlign='left';ctx.textBaseline='middle';ctx.font='700 15px "Unbounded",sans-serif';ctx.fillStyle='#EEF3EE';
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  const exitX=ox+it.door.x*iz,exitY=oy+it.h*iz+11;
+  ctx.fillStyle='#192e29';rrect(ctx,exitX-26,exitY-8,52,16,6);ctx.fill();
+  ctx.strokeStyle='#a7d6bf';ctx.lineWidth=1;ctx.stroke();
+  venueLine(ctx,[[exitX-18,exitY-2],[exitX-15,exitY+1],[exitX-12,exitY-2]],'#d6eedf',1.5);
+  ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='600 10px system-ui';ctx.fillStyle='#f3f6ef';ctx.fillText('Выход',exitX+5,exitY);
+  ctx.textAlign='left';ctx.font='700 15px "Unbounded",sans-serif';ctx.fillStyle='#EEF3EE';
   {const left=Math.max(12,ox),space=W-left-12;let title=String(it.name||'');while(title.length>1&&ctx.measureText(title).width>space)title=title.slice(0,-2)+'…';ctx.fillText(title,left,oy+it.h*iz+34);
     const nw=ctx.measureText(title).width,kr=it.restaurant?'ресторан':it.kind==='worship'&&venueStyleId(it)==='mosque'?'мечеть':KIND_RU[it.kind]||KIND_RU.default;ctx.font='500 12px "IBM Plex Sans",system-ui';ctx.fillStyle='#9BB1A4';if(kr.toLowerCase()!==String(it.name).toLowerCase()){const inline=nw+12+ctx.measureText(kr).width<=space;ctx.fillText(kr,inline?left+nw+12:left,oy+it.h*iz+(inline?35:53));}}
   const [sx,sy]=[ox+player.ix*iz,oy+player.iy*iz];drawSitInterior(it);labelPlayer(sx,sy-iz*0.55,player.name,true,player.avatarImg,myLook().frame);

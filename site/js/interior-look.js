@@ -137,7 +137,7 @@ function venueLook(it){
   it.venuePalette={style,colors};
   return colors;
 }
-const VENUE_FURNITURE=new Set(['table','chair','counter','machine','board','shelf','desk','stage','seat','painting','pedestal','sofa','bed','wardrobe','kitchen','fridge','plant','atm','pew','altar','printer','rug','wardCabinet','drip']);
+const VENUE_FURNITURE=new Set(['table','chair','counter','machine','board','shelf','desk','stage','seat','painting','pedestal','sofa','bed','wardrobe','kitchen','fridge','plant','atm','pew','altar','printer','rug','booth','wardCabinet','drip']);
 // Один слой только для текущей комнаты. Картинки не входят в сохранения.
 // Максимум 1536×1536 RGBA (9 MiB), обычный телефон ~700×550.
 let venueLayer=null;
@@ -185,7 +185,7 @@ function venueSign(it,k,id){
 function drawVenueArchitecture(c,it,p,night=0){
   if(venueHospitality(it)){
     drawHospitalityArchitecture(c,it,p,night);
-    if(it.restaurant)restaurantDecor(c,it,p);
+    if(it.restaurant)restaurantDecor(c,it,p,night);
     if(typeof nightlifeDecor==='function'&&it.kind==='bar')nightlifeDecor(c,it);
     return;
   }
@@ -494,7 +494,9 @@ function drawVenueFurniture(c,f,it,p){
         if(f.w>2){venueBox(c,x+.18,y+.17,.45,.5,'#EEE8D7',.02);venueCup(c,x+f.w-.22,y+.27,.1);}
       }break;
     }
+    case 'booth':nightlifeDeck(c,f,p.accent);break;
     case 'stage':{
+      if(k==='club'){nightlifeStage(c,f,p.accent);break;}
       venueTop(c,f,p,p.wood);venueBox(c,x,y,f.w,.45,'#9A3B3F');
       for(let i=0;i<Math.min(36,Math.ceil(f.w/.5));i++)venueBox(c,x+i*.5,y,.23,.7,'#732C35',.07);
       venueBox(c,x,y+.25,.65,f.h-.25,'#9B4242');venueBox(c,x+f.w-.65,y+.25,.65,f.h-.25,'#9B4242');
@@ -518,7 +520,7 @@ function drawVenueFurniture(c,f,it,p){
     }
     case 'rug':{
       const profile=k==='club'&&typeof Nightlife==='object'?Nightlife.get(k,it.name):null;
-      if(profile&&f.spot==='dance'&&typeof nightlifeDanceFloor==='function'){nightlifeDanceFloor(c,profile,f.x,f.y);break;}
+      if(k==='club'&&f.spot==='dance'){nightlifeDanceFloor(c,profile||p,f);break;}
       venueBox(c,x,y,f.w,f.h,'#AF8666',.12);c.strokeStyle='#E0CBA3';c.lineWidth=.07;c.strokeRect(x+.13,y+.13,f.w-.26,f.h-.26);
       for(const u of [-.25,0,.25]){const a=f.x+f.w*u;venueLine(c,[[a,f.y-.35],[a+.25,f.y],[a,f.y+.35],[a-.25,f.y],[a,f.y-.35]],'#754F3F',.055);}break;
     }
