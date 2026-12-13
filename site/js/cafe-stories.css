@@ -1,0 +1,64 @@
+#cafeStoryModal .box {
+  width: min(100%, 33rem);
+}
+.cafe-story-scene {
+  display: grid;
+  gap: .85rem;
+  min-width: 0;
+  padding-block: .4rem;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.cafe-story-scene p, .cafe-story-scene h3 { margin: 0; }
+.cafe-story-cover {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 1;
+  object-fit: cover;
+  border-radius: .6rem;
+}
+.cafe-story-scene h3 {
+  font: inherit;
+  font-weight: 700;
+}
+.cafe-story-scene .cafe-story-passage {
+  padding: .2rem .75rem;
+  border-inline-start: 3px solid #d6ad75;
+  font-family: Georgia, serif;
+  font-size: 1.05rem;
+  line-height: 1.5;
+  white-space: pre-line;
+}
+.cafe-story-note {
+  line-height: 1.45;
+}
+.cafe-story-options {
+  display: grid;
+  gap: .4rem;
+}
+.cafe-story-options .btn, .cafe-story-table summary, .cafe-story-notebook summary {
+  min-height: 44px;
+  box-sizing: border-box;
+  text-align: left;
+  white-space: normal;
+}
+.cafe-story-notebook summary, .cafe-story-table > summary {
+  cursor: pointer;
+  padding: .65rem .15rem;
+  font-weight: 650;
+}
+.cafe-story-notebook strong {
+  display: block;
+  margin: .6rem 0 .2rem;
+}
+.cafe-story-endings, .cafe-story-table {
+  border-top: 1px solid #788579;
+  padding-top: .6rem;
+}
+.cafe-story-table { margin-bottom: .5rem; }
+.cafe-story-table .cafe-story-scene { margin-bottom: .5rem; }
+.cafe-story-scene :focus-visible, .cafe-story-table > summary:focus-visible {
+  outline: 2px solid #e6ba7c;
+  outline-offset: 2px;
+}

@@ -142,6 +142,14 @@
       const status=poiOpen(place)?'Открыто':opensText(place);
       const detail=kindName(place)+' · '+Math.max(1,Math.round(doorDistance(place)))+' м · '+status;
       const item=row(title,detail,parent);
+      if(selected&&place.t==='cafe'&&window.CafeStoryData){
+        const story=Object.values(CafeStoryData).find(s=>s.venue===place.n);
+        if(story){
+          const hint=document.createElement('p');
+          hint.textContent='История в зале · '+story.title;
+          item.append(hint);
+        }
+      }
       const restaurant=window.Restaurants?.get(place.t,place.n);
       const profile=restaurant||window.Nightlife?.get(place.t,place.n);
       if(profile){
@@ -209,6 +217,7 @@
       list.prepend(directory);
       const featured=document.createElement('div');
       featured.className='nearby-featured';
+      if(window.CafeStoryData)featured.append(button('Истории на Баумана',openCafeStories));
       if(window.socialEvenings?.available())featured.append(button('☕ Вечер вместе',()=>{close();window.socialEvenings.open();},true));
       if(window.eveningMatch)featured.append(button('Совпадём в Казани?',()=>{close();window.eveningMatch.open();}));
       featured.append(button('🍽 Рестораны Казани',openRestaurants,true));
@@ -220,6 +229,27 @@
   function openRestaurants(){
     const entries=RESTS.filter(r=>r.pin).map(r=>({profile:Restaurants.get('cafe',r.n),place:r.pin}));
     openCollection(entries,'Рестораны Казани',Restaurants.themes,'Все кухни','Кухня ресторана','Найти ресторан');
+  }
+  function openCafeStories(){
+    heading('Истории на Баумана','Два кафе, два расследования. Приходите в одиночку или собирайтесь за общим столом.');
+    list.append(button('← Куда сходить',openNearby));
+    for(const [id,story] of Object.entries(CafeStoryData)){
+      const card=row(story.title,story.teaser);
+      if(scene==='interior'&&interior?.kind==='cafe'&&interior.name===story.venue){
+        card.append(button('Открыть историю в зале',()=>{close();window.cityCafeStories.openSolo(id);},true));
+        continue;
+      }
+      const pin=RESTS.find(r=>r.n===story.venue)?.pin;
+      if(!pin)continue;
+      const info=document.createElement('p');
+      info.textContent=story.venue+' · '+(poiOpen(pin)?'Открыто':opensText(pin));
+      const direction=scene==='interior'?'Выйти и показать вход':'Показать вход';
+      card.append(info,button(direction+' · '+story.venue,()=>{
+        if(scene==='interior')exitInterior();
+        showPlaces([pin],false);
+      },true));
+    }
+    open();
   }
   function openNightlife(){
     const catalogue=[...BARS.map(p=>({...p,kind:'bar'})),...CLUBS.map(p=>({...p,kind:'club'}))];

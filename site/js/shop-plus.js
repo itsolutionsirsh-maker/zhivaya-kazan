@@ -28,15 +28,7 @@
       document.body.append(m);m.querySelector('#cosX').onclick=()=>{m.hidden=true;player.busy=false;};}
     m.hidden=false;player.busy=true;paint();
   }
-  // Приглашение
-  function invite(){
-    const url=location.origin+location.pathname+'?ref='+(player.name||'друг');
-    if(navigator.clipboard)navigator.clipboard.writeText(url).then(()=>setHint('Ссылка скопирована. Отправь другу.')).catch(()=>setHint(url));
-    else setHint(url);
-    addEvent('Приглашение готово','say');
-  }
   // Известность
-  if(!player.fame)player.fame=0;
   function addFame(n,why){player.fame=(player.fame||0)+n;if(n>0)addEvent('+'+n+' известности'+(why?' · '+why:''),'say');}
   // Хуки
   if(typeof startRally==='function'&&!startRally._fame){const p=startRally;startRally=function(){const r=p.apply(this,arguments);if(r&&r.by==='player')addFame(5,'митинг');return r;};startRally._fame=1;}
@@ -45,18 +37,17 @@
   if(menu){
     const row=document.createElement('div');row.style.marginTop='8px';
     const b1=document.createElement('button');b1.className='btn';b1.textContent='Косметика';b1.onclick=()=>{menu.hidden=true;openShop();};
-    const b2=document.createElement('button');b2.className='btn';b2.textContent='Позвать друга';b2.onclick=invite;
-    row.append(b1,b2);menu.querySelector('.box')?.append(row);
+    row.append(b1);menu.querySelector('.box')?.append(row);
   }
   // Отрисовка ауры и золотого имени (простой хук)
   if(typeof drawPerson==='function'&&!drawPerson._cos){
     const prev=drawPerson;
     drawPerson=function(x,y,hx,hy,p,ph,opt){
-      if(p===myLook()&&has('aura')&&typeof ctx!=='undefined'){
+      if((opt?.ring||opt?.lying)&&has('aura')&&p===myLook()&&typeof ctx!=='undefined'){
         ctx.save();ctx.globalAlpha=0.35;ctx.fillStyle='#FFD700';ctx.beginPath();ctx.arc(x,y,1.8,0,Math.PI*2);ctx.fill();ctx.restore();
       }
       return prev.apply(this,arguments);
     };drawPerson._cos=1;
   }
-  window.openCosmetics=openShop;window.inviteFriend=invite;window.addFame=addFame;
+  window.openCosmetics=openShop;window.inviteFriend=openInvite;window.addFame=addFame;
 })();

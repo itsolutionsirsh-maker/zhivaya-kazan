@@ -38,8 +38,28 @@ class Walker{
       if(goal<0)goal=nodeNear(world.pedNodes,[this.x,this.y],R);}
     if(goal<0){this.state='idle';this.ttl=2;return;}
     this.state='routing';requestPath(this,world.pedAdj,this.node,goal,pedCost,path=>{if(this.state!=='routing')return;if(!path||path.length<2){this.state='idle';this.ttl=rnd(1,5);this.goalPoi=null;this.goalStop=null;return;}this.path=path;this.seg=0;this.t=0;this.state='walk';});}
+  giveWay(x,y){
+    // Маршрут и его обработчик прибытия могут принадлежать сюжету или расписанию.
+    if(this.state==='walk'&&this.path&&!this.folkLead){
+      if(this.sideStep?.path!==this.path)this.sideStep={path:this.path,x:this.x,y:this.y};
+      this.sideStep.wait=1.5;
+    }
+    this.x=x;this.y=y;
+  }
   update(dt){
     if(this.bus)return;
+    const side=this.sideStep;
+    if(side){
+      if(this.state==='walk'&&this.path===side.path){
+        side.wait-=dt;if(side.wait>0)return;
+        const dx=side.x-this.x,dy=side.y-this.y,d=Math.hypot(dx,dy),step=this.spd*dt;
+        if(d>step&&d>0){
+          this.hx=dx/d;this.hy=dy/d;this.x+=this.hx*step;this.y+=this.hy*step;this.phase+=dt*7;return;
+        }
+        this.x=side.x;this.y=side.y;
+      }
+      this.sideStep=null;
+    }
     switch(this.state){
       case 'idle':this.ttl-=dt*(weather.kind==='rain'?1.6:1);if(this.role==='guard'){const k=performance.now()/1000;this.x=this.gx+Math.sin(k*0.7+this.p.id)*0.5;this.y=this.gy+Math.cos(k*0.5+this.p.id)*0.4;}if(this.ttl<=0)this.newGoal();return;
       case 'companion':return;
@@ -51,6 +71,13 @@ class Walker{
       case 'approach':{const sl=this.rallySlot;if(!sl){this.state='idle';this.ttl=1;return;}const d=dist(this.x,this.y,sl[0],sl[1]);const st=this.spd*dt;if(d<=st){this.x=sl[0];this.y=sl[1];this.state='rally';rallyFace(this);return;}this.hx=(sl[0]-this.x)/d;this.hy=(sl[1]-this.y)/d;this.x+=this.hx*st;this.y+=this.hy*st;this.phase+=dt*8;return;}
       case 'walk':if(this.rallySlot){this.losT=(this.losT||0)-dt;if(this.losT<=0){this.losT=0.6;const sl=this.rallySlot;const d=dist(this.x,this.y,sl[0],sl[1]);if(d<35||(d<110&&clearLine(this.x,this.y,sl[0],sl[1]))){this.path=null;this.state='approach';return;}}}break;
       default:return;}
+    if(!this.path){
+      // Сценарий мог отменить путь между кадрами, оставив жителя в состоянии walk.
+      const start=nearestNode(this.x,this.y,world.pedAdj,120);
+      if(start>=0)this.node=start;
+      this.road=null;this.goalPoi=null;this.goalStop=null;this.seg=0;this.t=0;
+      this.state='idle';this.ttl=1;return;
+    }
     let step=this.spd*dt*(weather.kind==='rain'?1.2:weather.ice?0.8:weather.kind==='snow'?0.9:1);this.phase+=dt*7*(this.spd/2.4);let guard=0;
     while(step>0&&guard++<80){const a=this.path[this.seg],b=this.path[this.seg+1];const pa=world.nodes[a],pb=world.nodes[b];if(!pa||!pb){this.path=null;this.state='idle';this.ttl=1;return;}const L=dist(pa[0],pa[1],pb[0],pb[1]);
       if(!(L>0.05)){this.seg++;this.t=0;if(this.seg>=this.path.length-1){this.arrive();return;}continue;}

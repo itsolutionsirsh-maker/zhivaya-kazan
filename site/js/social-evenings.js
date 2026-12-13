@@ -72,6 +72,7 @@
       if(old){status.textContent='Вы вышли из-за общего стола.';seatedRoom=null;activeSeat=null;}
       leaving=false;return;
     }
+    window.cityCafeStories?.rememberTable(table);
     const first=!old||old.id!==table.id;
     if(first){
       const p=seating(interior,person.seat);
@@ -167,6 +168,7 @@
       close();requestAnimationFrame(()=>window.citySaveShot('Вечер вместе · '+interior?.name));
     }));
     row.append(button('Встать из-за стола',leave));
+    window.cityCafeStories?.renderTable(c,table,send);
     const log=document.createElement('div');log.className='social-log';log.setAttribute('role','log');log.setAttribute('aria-label','Разговор за столом');c.append(log);
     const messages=table.messages.filter(m=>m.from===myPid()||!modIgnored(m.from));
     if(!messages.length)line('p','За столом пока тихо. Поздоровайтесь или начните разговор.',log);
@@ -199,9 +201,18 @@
     const hours=place?(poiOpen(place)?'Сейчас открыто':opensText(place)):'';
     const key=JSON.stringify([currentRoom,online(),!!acct,table,here,tables,invited,focus?.room,listed,name,hours]);
     if(!force&&signature===key)return;
+    const activeStoryControl=body.contains(document.activeElement)&&document.activeElement?.dataset.cafeAction;
     signature=key;body.replaceChildren();
     if(!online()){line('p','Подключаемся к городу…',body);return;}
-    if(table){drawTable();return;}
+    if(table){
+      drawTable();
+      if(activeStoryControl){
+        const storyControl=body.querySelector('[data-cafe-action="'+CSS.escape(activeStoryControl)+'"]')||
+          body.querySelector('[data-cafe-action="passage"]')||body.querySelector('[data-cafe-action="table"]');
+        storyControl?.focus({preventScroll:true});
+      }
+      return;
+    }
     if(!listed){line('p','Ищем открытые столы…',body);return;}
     const source=here&&!tables.some(t=>t.id===here.id)?[here,...tables]:tables;
     const sorted=source.filter(t=>!focus||t.room===focus.room)
