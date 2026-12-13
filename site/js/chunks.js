@@ -9,7 +9,7 @@ function chunkKeysNear(x,y,R){const C=chunkSize(),idx=world.meta.chunks||{};cons
   out.sort((a,b)=>a[0]-b[0]);return out.map(o=>o[1]);}
 function loadChunk(k){if(CHUNKS.state.has(k))return CHUNKS.wait.get(k)||Promise.resolve();const pr=loadChunkNow(k);CHUNKS.wait.set(k,pr);pr.finally(()=>CHUNKS.wait.delete(k));return pr;}
 async function loadChunkNow(k){CHUNKS.state.set(k,'loading');CHUNKS.busy++;
-  try{const r=await fetch('map/c_'+k+'.json?v='+(world.meta.v||'1'));if(!r.ok)throw new Error(r.status);const d=await r.json();
+  try{const d=await fetchMapJson('map/c_'+k+'.json?v='+(world.meta.v||'1'));
     if(CHUNKS.state.get(k)!=='loading')return;const rec=addMapPart(d,k);CHUNKS.state.set(k,'ready');CHUNKS.fail.delete(k);onChunkAdded(rec);}
   catch(e){CHUNKS.state.delete(k);CHUNKS.fail.set(k,performance.now());}
   finally{CHUNKS.busy--;}}

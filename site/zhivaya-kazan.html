@@ -1,6 +1,17 @@
 <title>Живая Казань</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<script>window.zkBase=fetch('map/base.json',{cache:'no-cache'}).catch(function(){return null;});</script>
+<script>
+async function fetchMapJson(url,options){
+  const controller=new AbortController();
+  const deadline=setTimeout(()=>controller.abort(),20000);
+  try{
+    const response=await fetch(url,{...options,signal:controller.signal});
+    if(!response.ok)throw new Error('HTTP '+response.status);
+    return await response.json();
+  }finally{clearTimeout(deadline);}
+}
+window.zkBase=fetchMapJson('map/base.json',{cache:'no-cache'}).catch(()=>null);
+</script>
 <style>
 [hidden]{display:none!important}
 #statuePanel{position:fixed;z-index:110;right:max(12px,env(safe-area-inset-right));bottom:max(78px,env(safe-area-inset-bottom));width:min(310px,calc(100vw - 24px));max-height:55dvh;overflow:auto;box-sizing:border-box;padding:12px 14px;background:#242a27;color:#fff4db;border:1px solid #9a8058;border-radius:14px;box-shadow:0 6px 24px #0005}
@@ -213,6 +224,8 @@ textarea{resize:vertical;min-height:64px}
 #loading{position:fixed;inset:0;background:var(--bg);display:grid;place-items:center;z-index:30;text-align:center;padding:24px}
 #loading h1{font-family:var(--font-display);font-size:clamp(22px,5vw,38px);margin:0 0 6px}
 #loading p{color:var(--muted);margin:0}
+#loading.load-error{z-index:200}
+#loadRetry{margin-top:16px}
 #loading .pr{margin-top:18px;height:4px;width:min(320px,70vw);background:rgba(255,255,255,.1);border-radius:3px;overflow:hidden;margin-inline:auto}
 #loading .pr i{display:block;height:100%;width:30%;background:var(--accent);animation:slide 1.2s infinite}
 @keyframes slide{from{transform:translateX(-120%)}to{transform:translateX(400%)}}
@@ -604,7 +617,7 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
   </div>
 </div>
 
-<div id="loading"><div><h1>Живая Казань</h1><p id="loadMsg">Загружаем Казань из OpenStreetMap…</p><div class="pr"><i></i></div></div></div>
+<div id="loading"><div><h1>Живая Казань</h1><p id="loadMsg" role="status">Загружаем Казань из OpenStreetMap…</p><div class="pr"><i></i></div><button id="loadRetry" class="btn primary" type="button" hidden>Загрузить ещё раз</button></div></div>
 
 <div class="modal" id="otherDevModal" hidden style="z-index:300">
   <div class="box" style="max-width:420px">
