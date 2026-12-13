@@ -589,10 +589,11 @@ function weatherLabel(){const k=weather.kind,t=weather.t;const ic=k==='rain'?'�
 let last=performance.now(),hudTimer=0,saveTimer=0,presTimer=0;
 // следующий кадр заказываем сразу: если в кадре что-то упадёт, игра не замрёт (раньше ошибка останавливала весь цикл — экран вставал)
 const FRAME_ERR=new Set();
+let gameStarted=false;
 let walkTimer=0,lastNativeFrame=last;
 const WALK_FRAME_GAP=180;
 function wantsWalkFrames(){
-  return !document.hidden&&world?.meta&&scene==='city'&&!player.busy&&!player.inside&&!player.bus&&!player.vehicle&&
+  return gameStarted&&!document.hidden&&world?.meta&&scene==='city'&&!player.busy&&!player.inside&&!player.bus&&!player.vehicle&&
     player.state!=='hurt'&&!cine&&(player.waypoints?.length||player.route||player.escort||Math.hypot(walkInputX(),walkInputY())>.05);
 }
 function watchWalkFrames(){
@@ -700,19 +701,34 @@ async function boot(){
   try{
     // карта всей Казани кусками (map/base.json + map/c_*.json); если её нет — старый цельный kazan.json
     // base.json страница начала качать сразу (zhivaya-kazan.html), пока грузились скрипты — здесь берём готовый ответ
-    let res=window.zkBase?await window.zkBase:null;window.zkBase=null;if(!res||!res.ok)res=await fetch('map/base.json',{cache:'no-cache'});if(!res.ok)res=await fetch('kazan.json');if(!res.ok)throw new Error('нет данных карты ('+res.status+')');
-    $('#loadMsg').textContent='Строим улицы…';const data=await res.json();bt('base');
+    const base=window.zkBase||fetchMapJson('map/base.json',{cache:'no-cache'}).catch(()=>null);
+    window.zkBase=null;
+    let data=await base;
+    if(!data?.meta){
+      $('#loadMsg').textContent='Загружаем резервную карту…';
+      data=await fetchMapJson('kazan.json');
+    }
+    $('#loadMsg').textContent='Строим улицы…';bt('base');
     await new Promise(r=>setTimeout(r,30));buildWorld(data);bt('build');
     if(data.meta.chunks){$('#loadMsg').textContent='Строим дома вокруг…';const pts=[startPoint()];try{const s=JSON.parse(localStorage.getItem('zk.state')||'null');if(s&&isFinite(s.x)&&isFinite(s.y))pts.push([s.x,s.y]);if(s&&s.home&&isFinite(s.home.x)&&isFinite(s.home.y))pts.push([s.home.x,s.home.y]);}catch(e){}
       await loadChunksAround(pts,1200);bt('chunks');initLandmarks(data);}
     $('#loadMsg').textContent='Выпускаем жителей и транспорт…';await new Promise(r=>setTimeout(r,30));
     spawnAll();const prof=loadProfile();if(prof)applyProfile(prof);loadState();
     const rl=$('#routesLbl');rl.innerHTML='';for(const r of world.routes){const c=document.createElement('span');c.className='chip '+r.type;c.textContent=(r.type==='tram'?'Т':r.type==='trolleybus'?'Тб':'А')+' '+r.ref;c.title=r.name;rl.append(c);}
-    $('#loading').hidden=true;bt('shown');loadLater();
+    loadLater();
     setTimeout(()=>{if(!Net.acct)return;try{fetch('api.php',{method:'POST',headers:{'Content-Type':'application/json'},keepalive:true,body:JSON.stringify({a:'boot',ms:BT,tg:!!(typeof TG!=='undefined'&&TG.on),conn:navigator.connection&&navigator.connection.effectiveType||''})}).catch(()=>{});}catch(e){}},4000);
     if(prof){addEvent(`${player.name} снова в городе`);if(!flags.howtoSeen)showHowto();else maybeAskHome();}else showProfile();
     addEvent(world.meta.chunks?'Казань: '+Object.keys(world.meta.chunks).length+' кварталов по 2×2 км, '+world.crossings.length.toLocaleString('ru-RU')+' переходов. Дома вокруг подгружаются, пока вы идёте или едете':'Центр Казани: '+world.buildings.length.toLocaleString('ru-RU')+' зданий, '+world.roads.length.toLocaleString('ru-RU')+' улиц, '+world.crossings.length+' переходов');
-    engineInit();initCaps();requestAnimationFrame(frame);
-  }catch(e){$('#loadMsg').textContent='Не удалось загрузить карту: '+e.message;const pr=document.querySelector('#loading .pr');if(pr)pr.hidden=true;console.error(e);}
+    engineInit();initCaps();gameStarted=true;requestAnimationFrame(frame);
+    $('#loading').hidden=true;bt('shown');
+  }catch(e){
+    gameStarted=false;
+    const loading=$('#loading'),retry=$('#loadRetry');
+    loading.hidden=false;loading.classList.add('load-error');
+    $('#loadMsg').textContent='Не удалось запустить город. Попробуйте ещё раз.';
+    document.querySelector('#loading .pr').hidden=true;
+    retry.onclick=()=>window.location.reload();retry.hidden=false;retry.focus();
+    console.error(e);
+  }
 }
 boot();
