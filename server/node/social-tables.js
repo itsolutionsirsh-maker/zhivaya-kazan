@@ -1,12 +1,16 @@
 'use strict';
 const {randomBytes}=require('node:crypto');
 const VenueRoom=require('../../site/js/venue-room.js');
+const stories=require('../../site/js/cafe-stories-data.js');
+const storyRules=require('../../site/js/cafe-stories-rules.js');
 
 const kinds=new Set(['cafe','bar','club']);
 const moods=new Set(['meet','talk','dance']);
 const gestures=new Set(['hello','toast','dance','order']);
 const CAP=4;
 const TTL=45*60*1000;
+const venueName=name=>name.normalize('NFC').trim().toLowerCase();
+const storiesByVenue=new Map(Object.values(stories).map(story=>[venueName(story.venue),story]));
 
 function location(room,name){
   if(typeof name!=='string'||!name.trim()||name.length>60)return null;
@@ -21,11 +25,37 @@ function create({now=Date.now,code=()=>randomBytes(8).toString('hex'),send,clean
   const view=t=>({id:t.id,...t.place,room:t.room,mood:t.mood,count:t.people.size,cap:CAP,expires:t.expires});
   const roomState=t=>({...view(t),host:t.host,people:[...t.people.values()].map(({id,name,seat})=>({id,name,seat})),messages:t.messages});
   const dispatch=(id,data)=>send(id,{t:'social',...data});
+  const storyAt=t=>t.place.kind==='cafe'&&storiesByVenue.get(venueName(t.place.name));
+  const cannotShare=(a,b)=>a!==b&&(hidden(a,b)||hidden(b,a)||denied(a,b)||denied(b,a));
+
+  function storyRoles(t){
+    const roles=new Map();
+    if(!storyAt(t))return roles;
+    const seats=[...t.people.values()];
+    if(seats.some((person,i)=>seats.slice(i+1).some(other=>cannotShare(person.id,other.id))))return roles;
+    const active=seats.filter(person=>canTalk(person.id));
+    const counts=[0,0];
+    for(const person of active)if(person.storyRole!=null)counts[person.storyRole]++;
+    for(const person of active){
+      if(person.storyRole==null){
+        person.storyRole=counts[0]<=counts[1]?0:1;
+        counts[person.storyRole]++;
+      }
+    }
+    // Keep existing roles through seat changes unless an entire side has left.
+    const missing=counts.indexOf(0);
+    if(missing>=0&&active.length>1)active.at(-1).storyRole=missing;
+    for(const person of active)roles.set(person.id,active.length===1?null:person.storyRole);
+    return roles;
+  }
+
   const sync=t=>{
     const state=roomState(t);
+    const roles=storyRoles(t);
     for(const id of t.people.keys()){
       const wants=[...(t.waves.get(id)||[])].filter(target=>!denied(id,target)&&!denied(target,id)), mutual=wants.filter(target=>t.waves.get(target)?.has(id));
-      dispatch(id,{k:'table',table:{...state,people:state.people.filter(p=>!hidden(p.id,id)),messages:state.messages.filter(m=>!hidden(m.from,id)),wants,mutual}});
+      const story=roles.has(id)?{story:t.story||null,storyRole:roles.get(id)}:{};
+      dispatch(id,{k:'table',table:{...state,...story,people:state.people.filter(p=>!hidden(p.id,id)),messages:state.messages.filter(m=>!hidden(m.from,id)),wants,mutual}});
     }
   };
   function leave(id,notify=true){
@@ -77,6 +107,7 @@ function create({now=Date.now,code=()=>randomBytes(8).toString('hex'),send,clean
         const t=tables.get(d.id);if(!t)return err('gone');
         if(t.room!==p.room)return err('near');
         if(t.people.size>=CAP)return err('full');
+        if(t.story&&[...t.storyAuthors,...t.people.keys()].some(id=>cannotShare(id,p.id)))return err('unavailable');
         add(t,p);return;
       }
       const place=location(p.room,d.name);
@@ -89,6 +120,24 @@ function create({now=Date.now,code=()=>randomBytes(8).toString('hex'),send,clean
     }
     if(!current||current.room!==p.room)return err('near');
     if(!canTalk(p.id))return err('unavailable');
+    if(d.k==='story'){
+      if(!p.account||current.people.get(p.id).account!==p.account)return err('account');
+      if(typeof d.id!=='string'||!Object.hasOwn(stories,d.id)||stories[d.id]!==storyAt(current))return err('choice');
+      const roles=storyRoles(current);
+      if(!roles.has(p.id))return err('unavailable');
+      if(d.action==='start'){
+        if(current.story)return; // Repeated clicks cannot reset the table's choices.
+        current.story=storyRules.start(d.id);
+        current.storyAuthors=new Set();
+      }else{
+        if(current.story?.id!==d.id)return err('choice');
+        const next=storyRules.step(current.story,d.action,d.value,roles.get(p.id));
+        if(next===current.story)return;
+        current.story=next;
+      }
+      current.storyAuthors.add(p.id);
+      sync(current);return;
+    }
     if(d.k==='contact'){
       if(d.to===p.id||!current.people.has(d.to)||!canTalk(d.to))return;
       if(denied(p.id,d.to))return err('unavailable');
