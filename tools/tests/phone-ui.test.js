@@ -61,7 +61,7 @@ test('walking keeps one foreground timer and resumes native frames without doubl
   let now=0,timer=null,nextId=0,nativeRequests=0,steps=[];
   const visibility={},pointer={},player={busy:false},document={hidden:false,addEventListener:(name,fn)=>visibility[name]=fn};
   const state={document,window:{addEventListener(){}},joy:{addEventListener(){}},canvas:{addEventListener:(name,fn)=>pointer[name]=fn},
-    world:{meta:{}},scene:'city',player,cine:null,
+    world:{meta:{}},gameStarted:false,scene:'city',player,cine:null,
     keys:{},joyVec:[0,0],performance:{now:()=>now},last:0,FRAME_ERR:new Set(),
     requestAnimationFrame:()=>nativeRequests++,setTimeout:(fn,delay)=>{assert.equal(timer,null);timer={fn,delay};return ++nextId;},
     clearTimeout:()=>{timer=null;},recoverIdleInput:()=>{},frameBody:t=>{state.last=t;steps.push(t);}};
@@ -70,7 +70,8 @@ test('walking keeps one foreground timer and resumes native frames without doubl
   vm.runInNewContext(main.slice(main.indexOf('let walkTimer='),main.indexOf('let idleBusySince')),state);
   function fire(t){now=t;const fn=timer.fn;timer=null;fn();}
   state.watchWalkFrames();assert.equal(timer,null);
-  state.keys.d=true;state.watchWalkFrames();state.watchWalkFrames();assert.equal(timer.delay,180);
+  state.keys.d=true;state.watchWalkFrames();assert.equal(timer,null);
+  state.gameStarted=true;state.watchWalkFrames();state.watchWalkFrames();assert.equal(timer.delay,180);
   now=160;state.frame(now);fire(180);assert.deepEqual(steps,[160]);
   fire(340);assert.deepEqual(steps,[160,340]);assert.equal(nativeRequests,1);
   now=345;state.frame(343);assert.deepEqual(steps,[160,340]);
