@@ -62,7 +62,12 @@ function makeInterior(kind,name,key,room){
       if(it.restaurant&&Restaurants.themes[it.restaurant.theme].plan==='booths'){
         for(const x of [1.05,w-1.05])for(const y of [4.4,7.9])F('sofa',x,y,.9,1.65,{spot:'sofa'});
       }
-      plant(0.8,h-0.9);plant(w-0.8,h-0.9);if(kind==='cafe')F('window',3,0.15,3,0.3);break;}
+      plant(0.8,h-0.9);plant(w-0.8,h-0.9);if(kind==='cafe')F('window',3,0.15,3,0.3);
+      if(kind==='cafe'&&typeof CafeStoryData==='object'){
+        const story=Object.keys(CafeStoryData).find(id=>CafeStoryData[id].venue===name);
+        if(story)it.storyProp=F('storyStand',it.door.x+1.25,h-1.6,.85,.66,{spot:'cafeStory',story,walkable:true});
+      }
+      break;}
     case 'shop':case 'pharmacy':case 'market':{it.floor='tiles';const n=Math.floor((w-3.5)/2.6);for(let i=0;i<n;i++)F('shelf',2.2+i*2.6,1.4+(h-5)/2,0.9,h-5,{spot:'shelf',goods:i%3});F('counter',w-3.2,h-2.4,3.2,1,{spot:'cash'});NPC(w-3.2,h-3.1,{role:'staff',job:kind==='pharmacy'?'фармацевт':'продавец'});
       for(let i=0;i<2+Math.floor(rng()*2);i++)NPC(1.2+rng()*(w-2.4),2.5+rng()*(h-6),{wander:true});break;}
     case 'bank':{it.floor='marble';const cw=(w-3)/3;for(let i=0;i<3;i++){F('counter',1.5+i*cw+cw/2,1.1,cw-0.6,1.1,{spot:'counter'});NPC(1.5+i*cw+cw/2,0.5,{role:'staff',job:'операционист'});}
@@ -170,6 +175,7 @@ function openClass(it){
 }
 function spotAction(f,it){const n=it.name;if(f.spot==='train')return metroTrainAction();if(f.spot==='scheme')return {label:'Схема линии метро',run:metroScheme};const price=it.kind==='bar'?500:350;
   switch(f.spot){
+    case 'cafeStory':return {label:f.story==='phone'?'Подойти к старому телефону':'Взять конверт с гвоздиками',run:()=>window.cityCafeStories.openSolo(f.story)};
     case 'table':if(it.kind==='hotelroom'){const s=typeof stayLive==='function'?stayLive():null;if(!s)return {label:'Номер уже сдан',run:()=>setHint('Ключ до 12:00 кончился')};if(!s.plate)return {label:'Поесть — входит в номер',run:()=>{s.plate=1;player.food=clamp(player.food+38,0,100);player.mood=clamp(player.mood+8,0,100);spendTime(20);addEvent('Поели в номере. Входит в стоимость.','say');if(typeof saveState==='function')saveState();}};return {label:s.tea?'Чайник пуст до утра':'Чай в номер',run:()=>{if(s.tea){setHint('Чайник пуст. Можно лечь или посидеть на диване.');return;}s.tea=1;player.mood=clamp(player.mood+4,0,100);player.energy=clamp(player.energy+4,0,100);if(typeof saveState==='function')saveState();setHint('Чай горячий. Кухня до утра больше не готовит.');}};}
       if(it.kind==='home')return {label:player.pantry>0?'Поесть (есть продукты)':'Поесть — продуктов нет, нужно купить',run:()=>{if(player.pantry>0){player.pantry--;player.food=clamp(player.food+35,0,100);spendTime(25);addEvent('Перекусили дома. Сытость +35');}else setHint('Холодильник пуст. Продукты — в магазине');}};
       if(f.comp&&!f.ordered)return {label:`Сесть за столик (там ${f.comp.p.name}) и заказать`,run:()=>openOrder(f,it)};
@@ -306,6 +312,24 @@ function renderInterior(){const it=interior;LOD=2;ctx.setTransform(DPR,0,0,DPR,0
   else if(privateTogether()&&!player.avatar&&!flags.askedFace){flags.askedFace=true;setHint('Загрузите своё фото в анкете или в шкафу — дома и наедине будет видно именно вас');}
   drawSharedLabels(it);drawInteriorBubbles(it);if(it.kind==='metro'&&typeof drawMetroOverlay==='function')drawMetroOverlay(it);}
 function drawFurniture(f,it,t){const x=f.x-f.w/2,y=f.y-f.h/2;
+  if(f.t==='storyStand'){
+    ctx.save();ctx.translate(f.x,f.y);
+    ctx.fillStyle='#775439';ctx.fillRect(-.44,-.28,.88,.62);
+    ctx.fillStyle='#c9a677';ctx.fillRect(-.44,-.34,.88,.57);
+    if(f.story==='phone'){
+      ctx.fillStyle='#19423f';ctx.fillRect(-.26,-.17,.52,.33);
+      ctx.fillStyle='#ead5ae';ctx.beginPath();ctx.arc(0,0,.1,0,Math.PI*2);ctx.fill();
+      ctx.strokeStyle='#234d49';ctx.lineWidth=.11;ctx.lineCap='round';ctx.beginPath();
+      ctx.moveTo(-.29,-.16);ctx.quadraticCurveTo(0,-.32,.29,-.16);ctx.stroke();
+    }else{
+      ctx.fillStyle='#faf0d5';ctx.fillRect(-.29,-.15,.53,.30);
+      ctx.strokeStyle='#557450';ctx.lineWidth=.035;ctx.beginPath();
+      for(let i=0;i<3;i++){ctx.moveTo(-.24,.15);ctx.lineTo(i*.14,-.2+i*.05);}ctx.stroke();
+      ctx.fillStyle='#ad3340';
+      for(let i=0;i<3;i++){ctx.beginPath();ctx.arc(i*.14,-.2+i*.05,.075,0,Math.PI*2);ctx.fill();}
+    }
+    ctx.restore();return;
+  }
   if(f.t==='rails'){ctx.fillStyle='#2B2A28';ctx.fillRect(x,y,f.w,f.h);ctx.fillStyle='#4A4440';for(let i=0;i<f.w;i+=0.7)ctx.fillRect(x+i,y+0.55,0.32,1.3);ctx.fillStyle='#B8B4AE';ctx.fillRect(x,y+0.75,f.w,0.08);ctx.fillRect(x,y+1.55,f.w,0.08);return;}
   if(f.own){drawOwnFurniture(f);return;}
   if(f.t==='edge'){ctx.fillStyle='#E9C53A';ctx.fillRect(x,y,f.w,f.h);ctx.fillStyle='rgba(0,0,0,.25)';for(let i=0;i<f.w;i+=0.5)ctx.fillRect(x+i,y,0.25,f.h);return;}

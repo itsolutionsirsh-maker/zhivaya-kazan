@@ -208,7 +208,7 @@
           if(dist(w.x,w.y,vip.x,vip.y)>18&&dist(w.x,w.y,convoy[0].x,convoy[0].y)>18)continue;
           const p=shove(w.x,w.y);
           if(!p)continue;
-          w.x=p[0];w.y=p[1];w.path=null;
+          w.giveWay(p[0],p[1]);
           if(typeof say==='function'&&Math.random()<0.4)say(w,'Отойду, отойду',2.2);
         }
       }
