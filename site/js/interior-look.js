@@ -174,8 +174,17 @@ function drawVenueLayer(it,iz,nightAmount=0){
     const c=canvas.getContext('2d');if(!c)return false;
     c.setTransform(scale,0,0,scale,.5*scale,top*scale);
     const look=venueLook(it);drawVenueArchitecture(c,it,look,night);
+    // The same four seats are used by social-evenings. Keep all dressing below guests.
+    const shared=venueHospitality(it)&&it.furn.find(f=>f.spot==='table'&&!f.own);
+    if(shared)drawGatheringFloor(c,shared,look,it.kind==='bar');
     // Собственная мебель и экраны рисуются живыми в interior.js.
-    for(const f of it.furn)if(!f.own&&VENUE_FURNITURE.has(f.t))drawVenueFurniture(c,f,it,look);
+    for(const f of it.furn)if(!f.own&&VENUE_FURNITURE.has(f.t)){
+      if(f===shared){
+        const service=(it.restaurant?.name||it.name)==='Дом чая'?'tatar':it.restaurant?.theme||venueStyleId(it);
+        drawGatheringTable(c,f,look,it.kind==='bar',service);
+      }
+      else drawVenueFurniture(c,f,it,look);
+    }
     const furniture=it.furn.map(f=>{const old={own:!!f.own,taken:!!f.taken,ordered:!!f.ordered};for(const field of VENUE_FIELDS)old[field]=f[field];return old;});
     venueLayer={it,canvas,scale,night,kind:it.kind,key:it.key,name:it.name,w:it.w,h:it.h,floor:it.floor,furniture};
   }
@@ -263,6 +272,75 @@ function venueTeapot(c,x,y){
   venueDot(c,x,y,.18,'#EEE2C5');venueDot(c,x,y-.02,.13,'#FBF0D8');venueDot(c,x,y-.02,.045,'#456B59');
   venueLine(c,[[x+.14,y+.04],[x+.26,y-.09]],'#E6D6B4',.075);
   c.strokeStyle='#D8C6A1';c.lineWidth=.045;c.beginPath();c.arc(x-.17,y,.095,1.2,5);c.stroke();
+}
+function drawGatheringFloor(c,f,p,bar){
+  c.save();c.translate(f.x,f.y);c.scale(1,.93);
+  const ground=bar?venueBlend(p.trim,'#273334',.6):venueBlend(p.accent,'#6B3435',.47);
+  const border=bar?'#BDAC83':'#DED0A1';
+  const thread=venueBlend(p.top,ground,.35);
+  venueDot(c,.045,.075,1.46,'rgba(39,29,25,.22)');
+  venueDot(c,0,0,1.46,ground);
+  for(const radius of [1.32,1.41]){
+    c.strokeStyle=border;c.lineWidth=.025;c.beginPath();c.arc(0,0,radius,0,Math.PI*2);c.stroke();
+  }
+  for(let i=0;i<16;i++){
+    const a=i*Math.PI/8,dx=Math.cos(a),dy=Math.sin(a);
+    // Small lozenges remain visible between the four chairs.
+    const x=1.19*dx,y=1.19*dy;
+    c.fillStyle=i%2?border:thread;
+    c.beginPath();c.moveTo(x+.105*dx,y+.105*dy);c.lineTo(x-.047*dy,y+.047*dx);
+    c.lineTo(x-.105*dx,y-.105*dy);c.lineTo(x+.047*dy,y-.047*dx);c.closePath();c.fill();
+    if(bar)venueLine(c,[[.68*dx,.68*dy],[1.08*dx,1.08*dy]],'rgba(219,204,165,.32)',.023);
+  }
+  c.restore();
+}
+function drawGatheringTable(c,f,p,bar,style){
+  const r=f.w*.5;
+  c.save();c.translate(f.x,f.y);
+  venueDot(c,.075,.14,r+.035,'rgba(31,22,18,.35)');
+  venueDot(c,0,.065,r,bar?'#382C27':'#62482D');
+  venueDot(c,0,-.025,r,'#D6BA87');
+  const grain=c.createLinearGradient(-r,-r,r,r);
+  grain.addColorStop(0,venueBlend(p.wood,'#EFD0A0',.46));grain.addColorStop(1,p.wood);
+  venueDot(c,0,-.04,r-.035,grain);
+  if(bar)venueSoftLight(c,0,-.05,.53,.44);
+  else venueBox(c,-.15,-r+.055,.30,2*r-.15,p.trim,.055);
+  for(const [x,y] of [[-.36,-.18],[.36,-.18],[-.29,.23],[.29,.23]]){
+    if(bar)venueGlass(c,x,y,'#BF8751');
+    else venueCup(c,x,y,.095);
+  }
+  if(f.taken||f.ordered){
+    venueDot(c,0,.30,.15,'#F1E3C5');
+    venueBread(c,0,.29,.12);
+  }
+  if(bar){
+    // A rechargeable table lamp: a brass foot and a lit underside to the shade.
+    venueDot(c,.035,.045,.16,'rgba(31,27,24,.36)');venueDot(c,0,.01,.115,'#B99863');
+    venueBox(c,-.032,-.21,.064,.23,'#E5C590',.018);
+    c.fillStyle='#D29455';c.beginPath();c.moveTo(-.12,-.33);c.lineTo(.12,-.33);
+    c.lineTo(.205,-.17);c.quadraticCurveTo(0,-.105,-.205,-.17);c.closePath();c.fill();
+    c.fillStyle='#FFE5A1';c.beginPath();c.ellipse(0,-.17,.205,.046,0,0,Math.PI*2);c.fill();
+  }else if(style==='tatar'){
+    // Brass samovar with twin handles and a tap, seen from above.
+    const brass=c.createLinearGradient(-.2,0,.2,0);
+    brass.addColorStop(0,'#805F35');brass.addColorStop(.38,'#F5D896');brass.addColorStop(1,'#A67E45');
+    for(const x of [-.18,.18]){
+      c.strokeStyle='#7C5D38';c.lineWidth=.045;c.beginPath();c.ellipse(x,-.17,.074,.09,0,0,Math.PI*2);c.stroke();
+    }
+    venueBox(c,-.105,-.025,.21,.115,'#715432',.025);
+    c.fillStyle=brass;c.beginPath();c.ellipse(0,-.14,.186,.215,0,0,Math.PI*2);c.fill();
+    c.fillStyle='#755B38';c.beginPath();c.ellipse(0,-.29,.16,.075,0,0,Math.PI*2);c.fill();
+    c.fillStyle=brass;c.beginPath();c.ellipse(0,-.31,.15,.065,0,0,Math.PI*2);c.fill();
+    venueDot(c,0,-.35,.043,'#533D2B');
+    venueLine(c,[[.025,-.05],[.075,.07],[.13,.07]],'#715432',.048);
+  }else if(style==='bakery'){
+    venueDot(c,0,-.08,.24,'#F1E4CE');
+    venueBread(c,-.065,-.11,.12);
+    venuePastry(c,.095,-.045,.085);
+  }else{
+    venueTeapot(c,0,-.09);
+  }
+  c.restore();
 }
 function drawHospitalityArchitecture(c,it,p,night){
   const w=it.w,h=it.h,id=venueStyleId(it),bar=it.kind==='bar',bakery=id==='bakery',tatar=id==='tatar';

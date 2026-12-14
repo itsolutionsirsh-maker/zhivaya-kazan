@@ -235,6 +235,7 @@
     list.append(button('← Куда сходить',openNearby));
     for(const [id,story] of Object.entries(CafeStoryData)){
       const card=row(story.title,story.teaser);
+      if(window.cityCafeStories?.coverImage)card.prepend(window.cityCafeStories.coverImage(id,true));
       if(scene==='interior'&&interior?.kind==='cafe'&&interior.name===story.venue){
         card.append(button('Открыть историю в зале',()=>{close();window.cityCafeStories.openSolo(id);},true));
         continue;

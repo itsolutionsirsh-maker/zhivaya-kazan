@@ -42,6 +42,16 @@
   function note(parent,text){
     parent.append(element('p',text,'cafe-story-note'));
   }
+  function storyImage(file,cls,width,height){
+    const img=element('img',null,cls);
+    img.alt='';img.width=width;img.height=height;
+    img.loading='lazy';img.decoding='async';img.onerror=()=>img.remove();
+    img.src='img/'+file+'.webp';
+    return img;
+  }
+  function coverImage(id,small=false){
+    return storyImage('cafe-story-'+id,small?'cafe-story-thumb':'cafe-story-cover',768,256);
+  }
   function notebook(parent,story,state,role,key){
     const details=element('details',null,'cafe-story-notebook');
     const summary=element('summary','Записи · '+state.clues.length+' из '+story.clues.length);
@@ -54,8 +64,9 @@
     for(const id of state.clues){
       const clue=story.clues.find(c=>c.id===id);
       if(!clue)continue;
-      details.append(element('strong',clue.label));
-      note(details,role===null||role===clue.role?clue.text:'Эту реплику услышал напарник. Обсудите её за столом.');
+      const heard=role===null||role===clue.role;
+      details.append(element('strong',heard?clue.label:story.roles[clue.role]));
+      note(details,heard?clue.text:'Эту реплику услышал напарник. Обсудите её за столом.');
     }
     parent.append(details);
   }
@@ -75,8 +86,14 @@
       return;
     }
     const latest=story.clues.find(c=>c.id===state.clues.at(-1));
-    const line=latest?(role===null||latest.role===role?latest.text:'Напарник записал улику. Спросите за столом, что удалось узнать.'):story.hook;
-    const passage=element('p',line,'cafe-story-passage');
+    let passage;
+    if(latest&&(role===null||latest.role===role)){
+      passage=element('div',null,'cafe-story-reply');
+      passage.append(storyImage('cafe-cast-'+state.id+'-'+latest.role,'cafe-story-cast',540,300),
+        element('p',latest.text,'cafe-story-passage'));
+    }else{
+      passage=element('p',latest?'Напарник записал улику. Спросите за столом, что удалось узнать.':story.hook,'cafe-story-passage');
+    }
     passage.dataset.cafeAction='passage';passage.tabIndex=-1;
     parent.append(passage);
     if(latest)notebook(parent,story,state,role,key);
@@ -102,11 +119,7 @@
     const id=soloId,story=stories[id],book=journal();
     const entry=book.solo?.[id],state=entry?.state||rules.start(id);
     body.replaceChildren();body.className='cafe-story-scene';title.textContent=story.title;
-    if(!state.ending&&!state.clues.length){
-      const cover=element('img',null,'cafe-story-cover');
-      cover.alt='';cover.width=720;cover.height=240;
-      cover.onerror=()=>cover.remove();cover.src='img/cafe-story-'+id+'.webp';body.append(cover);
-    }
+    if(!state.ending&&!state.clues.length)body.append(coverImage(id));
     if(window.zkNoSave)note(body,'Сохранение на этом устройстве приостановлено. Этот разговор останется только до конца сессии.');
     const shared=book.shared?.[id];
     if(shared&&mskDate()>shared.day&&(shared.state?.ending!==state.ending||mskDate()<=entry?.day)){
@@ -123,7 +136,7 @@
       if(next===state)return;
       record('solo',id,{state:next,day:next.ending?mskDate():null});
       renderSolo();
-      const target=body.querySelector('.cafe-story-passage');
+      const target=body.querySelector('[data-cafe-action="passage"]')||body.querySelector('.cafe-story-passage');
       if(target){target.tabIndex=-1;target.focus();}
     },'solo-'+id,entry?.day);
     if(!state.ending&&!state.clues.length&&window.socialEvenings?.available()){
@@ -187,5 +200,5 @@
     if(role!==null&&!state.ending)note(section,'Ваша сторона: '+story.roles[role]+'. Пересказывайте друг другу услышанное в чате стола.');
     playScene(section,state,role,act,table.id,journal().shared?.[id]?.day);
   }
-  window.cityCafeStories={openSolo,venueStory,renderTable,rememberTable};
+  window.cityCafeStories={openSolo,venueStory,renderTable,rememberTable,coverImage};
 })();

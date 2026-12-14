@@ -21,6 +21,7 @@ function setup() {
     Path2D:class {constructor(){paths.push(this);}rect(...r){this.rectArgs=r;}moveTo(){}lineTo(){}closePath(){}},
     $:id=>id==='#map'?map:mini,document:{createElement(){const c={getContext:()=>drawingContext([])};created.push(c);return c;}},
     player:{x:195,y:422,hx:1,hy:0},scene:'city',currentAction:null,cam:{z:9.5},rentals:[],cars:[],ownCar:null,
+    world:{},clock:{day:1,minutes:1200},inBuilding:()=>null,poiDist:()=>4,poiOpen:()=>true,
     rrect:(g,...args)=>calls.push(['rrect',...args]),poiBuilding:p=>p._b};
   s.window=s;s.addEventListener=()=>{};s.devicePixelRatio=2;
   vm.createContext(s);vm.runInContext(source,s);calls.length=0;
@@ -129,6 +130,40 @@ test('cafe geometry is bounded; cold frames resolve no more than two entrances',
   s.drawCafeEntrances(pois);assert.equal(lookups,8);
   for(let i=0;i<200;i++)s.cafeEntry({x:10,y:10},b);assert.equal(run('cafeEntryCache.size'),96);
   s.LOD=0;s.drawCafeEntrances([{t:'cafe',x:2,y:2}]);assert.equal(lookups,8);assert.equal(created.length,0);
+});
+test('street doors at walking zoom light the routed sidewalk only during opening hours',()=>{
+  const {s,calls,paths,created,run}=setup(),b=building(),p={t:'bar',x:8,y:8};
+  s.LOD=1;s.cam.z=5.5;s.world.bseq=1;
+  s.poiBuilding=p=>{p._bVersion=s.world.bseq;return p._b=b;};
+  let approach=null,blocked=false,open=true,scheduleReads=0,distance=4;
+  s.inBuilding=(x,y)=>{approach=[x,y];return blocked?b:null;};
+  s.poiDist=()=>distance;s.poiOpen=()=>{scheduleReads++;return open;};
+  run('beamSprite={};lampSprite={}');
+  const lights=night=>{
+    calls.length=0;s.drawCafeEntrances([p],night);s.drawCafeDoorLights();
+    return calls.filter(c=>c[0]==='drawImage').length;
+  };
+  assert.equal(lights(.9),2);
+  const e=s.cafeEntry(p,b),nx=b.sgn*e.uy,ny=-b.sgn*e.ux;
+  assert.deepEqual(approach,[e.x+nx*1.6,e.y+ny*1.6]);
+  assert.deepEqual(calls.filter(c=>c[0]==='transform').at(-1),['transform',nx,ny,e.ux,e.uy,e.x,e.y]);
+  approach=null;
+  for(let i=0;i<60;i++)assert.equal(lights(.9),2);
+  assert.equal(approach,null);assert.equal(scheduleReads,1);assert.equal(paths.length,6);assert.equal(created.length,0);
+  assert.equal(lights(0),0);assert.ok(calls.some(c=>c[0]==='fill'));
+  open=false;s.clock.minutes++;assert.equal(lights(.9),0);assert.ok(calls.some(c=>c[0]==='fill'));
+  open=true;s.clock.minutes++;blocked=true;s.world.bseq++;assert.equal(lights(.9),0);assert.equal(calls.length,0);
+  blocked=false;distance=11;s.world.bseq++;assert.equal(lights(.9),0);assert.equal(calls.length,0);
+  distance=4;s.world.bseq++;assert.equal(lights(.9),2);
+  s.cam.z=3;assert.equal(lights(.9),0);assert.equal(calls.length,0);
+});
+test('loading a new city block keeps existing doors steady and resolves formerly missing POIs',()=>{
+  const {s,calls}=setup(),b=building(),pois=Array.from({length:5},(_,i)=>({t:'cafe',x:4+i,y:8}));
+  s.world.bseq=1;
+  s.poiBuilding=p=>{p._bVersion=s.world.bseq;return p._b=(p===pois[0]&&s.world.bseq===1)?null:b;};
+  const doors=()=>{calls.length=0;s.drawCafeEntrances(pois);return calls.filter(c=>c[0]==='transform').length;};
+  assert.equal(doors(),1);assert.equal(doors(),3);assert.equal(doors(),4);
+  s.world.bseq++;assert.equal(doors(),5);assert.equal(doors(),5);
 });
 test('street shelters reuse at most four sprites and follow the curb at walking zoom',()=>{
   const {s,calls,created}=setup(),stop=Object.freeze({x:1,y:3,k:'bus'});let lookups=0;
