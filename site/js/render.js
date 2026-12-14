@@ -116,7 +116,7 @@ function render(){
   // окна и тени — одним путём без closePath: fill() замыкает каждую фигуру сам, а closePath в длинном пути в Chrome стоит квадратично (на телефоне было ~10 кадров в секунду)
   if(winDark.length){ctx.fillStyle='rgba(40,52,75,.42)';fillWin(winDark);}
   if((winLit.length||winLitB.length)&&night<=0.3){ctx.fillStyle='rgba(40,52,75,.42)';fillWin(winLit);fillWin(winLitB);}
-  if(LOD>=2)drawCafeEntrances(pois);
+  if(z>=CAFE_DOOR_Z)drawCafeEntrances(pois,night);
   // ---- остановки
   const visibleStops=[];
   if(z>1.2)for(const s of world.stops){if(s.x<vx0||s.x>vx1||s.y<vy0||s.y>vy1)continue;visibleStops.push(s);drawStop(s,night);}
@@ -146,6 +146,7 @@ function render(){
   // ---- ночь
   if(night>0.02){if(!lampSprite)makeLightSprites();ctx.setTransform(DPR,0,0,DPR,0,0);ctx.globalCompositeOperation='multiply';ctx.fillStyle=`rgba(${Math.round(255-175*night)},${Math.round(255-160*night)},${Math.round(255-95*night)},1)`;ctx.fillRect(0,0,W,H);ctx.globalCompositeOperation='screen';setWorld();ctx.globalAlpha=night;
     world.lgrid.query(vx0,vy0,vx1,vy1,l=>{if(l[0]<vx0||l[0]>vx1||l[1]<vy0||l[1]>vy1)return;ctx.drawImage(lampSprite,l[0]-13,l[1]-13,26,26);});
+    if(z>=CAFE_DOOR_Z)drawCafeDoorLights();
     if(LOD>=1&&visibleStops.length){
       const light=shelterLights();
       for(const s of visibleStops){ctx.save();ctx.translate(s.x,s.y);ctx.rotate(stopAxes.get(s).angle);
@@ -260,8 +261,8 @@ function drawActionTarget(toS,z,nameBox){
     ctx.closePath();ctx.strokeStyle='rgba(20,35,30,.85)';ctx.lineWidth=5;ctx.stroke();ctx.strokeStyle='#FFDA69';ctx.lineWidth=2;ctx.stroke();r=7;
     // Если вход уже нарисован рядом с игроком, метка указывает на него, а не на другую стену того же кафе.
     // Дверь дальше 10 м — только рисунок: войти можно с любой стены, метка остаётся у ближайшей.
-    const entry=LOD>=2&&a.tk==='poi'&&cafeEntryCache.get(a.at);
-    if(entry&&!entry.missing&&entry.b===b&&entry.polygon===b.p&&Math.hypot(entry.x-player.x,entry.y-player.y)<10){x=entry.x;y=entry.y;}
+    const entry=z>=CAFE_DOOR_Z&&a.tk==='poi'&&cafeEntryCache.get(a.at);
+    if(entry&&entry.walkable&&entry.b===b&&entry.polygon===b.p&&Math.hypot(entry.x-player.x,entry.y-player.y)<10){x=entry.x;y=entry.y;}
   }else if(a.tk==='taxi'||a.tk==='share'||a.tk==='own')r=Math.max(15,2.8*z);
   else if(a.tk==='stop'||a.tk==='metro'||a.tk==='accident')r=16;
   const [sx,sy]=toS(x,y);
@@ -398,6 +399,7 @@ function drawFacadeDetail(ax,ay,bx,by,ex,ey,kind){
 }
 // Только геометрия, без новых растров. Не более 96 небольших записей и двух новых расчётов за кадр.
 const cafeEntryCache=new Map();
+const CAFE_DOOR_Z=5,litCafeDoors=[];
 function cafeEntry(p,b){
   const poly=b&&b.p,old=cafeEntryCache.get(p);if(old&&old.b===b&&old.polygon===poly)return old;
   let best=Infinity,out=null;
@@ -416,16 +418,29 @@ function cafeDoorTemplates(){
   if(!cafeDoorPaths)cafeDoorPaths=[[-.75,0,1.5,.85],[-.54,.15,1.08,.55],[-1.25,.84,2.5,.26],[-1.25,.84,2.5,.07]].map(r=>{const p=new Path2D();p.rect(...r);return p;});
   return cafeDoorPaths;
 }
-function drawCafeEntrances(pois){
-  if(LOD<2)return;let considered=0,created=0;
+function drawCafeEntrances(pois,night=0){
+  litCafeDoors.length=0;
+  if(LOD<1||cam.z<CAFE_DOOR_Z)return;let considered=0,created=0;
+  const version=world.bseq,minute=clock.day*1440+Math.floor(clock.minutes);
   for(const p of pois){if(p.t!=='cafe'&&p.t!=='bar'&&p.t!=='club')continue;if(considered++>=8)break;
-    let e=cafeEntryCache.get(p);const known=p._b;
+    let e=cafeEntryCache.get(p);
+    // При подгрузке квартала уже знакомые фасады остаются видны. Лимит относится к новой геометрии.
+    const known=e&&p._bVersion!==version?poiBuilding(p):p._b;
     if(!e||known!==undefined&&e.b!==known||e.b&&e.polygon!==e.b.p){if(created>=2)continue;created++;
       e=cafeEntry(p,poiBuilding(p));}
     if(e.missing)continue;
+    if(e.walkable===undefined||e.version!==version||e.home!==player.home){
+      // Тот же порог, к которому ведёт маршрут. Глухая стена соседнего корпуса входом не станет.
+      const x=e.x+e.b.sgn*e.uy*1.6,y=e.y-e.b.sgn*e.ux*1.6;
+      e.walkable=!inBuilding(x,y)&&poiDist(p,x,y)<11;
+      e.version=version;e.home=player.home;
+    }
+    if(!e.walkable)continue;
+    if(e.minute!==minute){e.minute=minute;e.open=poiOpen(p);}
+    if(e.open&&night>.02)litCafeDoors.push(e);
     const ex=EXT[0]*Math.min(3,e.b.hm),ey=EXT[1]*Math.min(3,e.b.hm);
     const paths=cafeDoorTemplates();ctx.save();ctx.transform(e.ux,e.uy,ex,ey,e.x,e.y);
-    ctx.fillStyle='#355753';ctx.fill(paths[0]);ctx.fillStyle='#A8C9C1';ctx.fill(paths[1]);
+    ctx.fillStyle='#355753';ctx.fill(paths[0]);ctx.fillStyle=e.open?(night>.3?'#FFE5A8':'#A8C9C1'):'#515B61';ctx.fill(paths[1]);
     ctx.fillStyle=p.t==='club'?'#6E2E58':p.t==='bar'?'#9C634D':'#467D69';ctx.fill(paths[2]);
     ctx.fillStyle='#EDE0BA';ctx.fill(paths[3]);ctx.restore();
     // Козырёк выступает над тротуаром: наружная нормаль фасада задаёт глубину.
@@ -440,6 +455,15 @@ function drawCafeEntrances(pois){
     }
     ctx.fillStyle=p.t==='club'?'#845775':p.t==='bar'?'#b07658':'#5c947f';ctx.fill(e.canopy.roof);
     ctx.fillStyle=p.t==='club'?'#543448':p.t==='bar'?'#774b38':'#365c50';ctx.fill(e.canopy.lip);
+  }
+}
+function drawCafeDoorLights(){
+  for(const e of litCafeDoors){
+    const nx=e.b.sgn*e.uy,ny=-e.b.sgn*e.ux;
+    ctx.save();ctx.transform(nx,ny,e.ux,e.uy,e.x,e.y);
+    ctx.drawImage(beamSprite,0,-2.1,4.2,4.2);
+    ctx.drawImage(lampSprite,-1.45,-1.55,3.8,3.1);
+    ctx.restore();
   }
 }
 const crossingPads=new WeakMap();
