@@ -72,6 +72,19 @@ test('hospitality lighting rebuilds once at dusk, not for each clock update',()=
   const shop=s.makeInterior('shop','Продукты','shop');s.drawVenueLayer(shop,30,0);s.drawVenueLayer(shop,30,1);assert.equal(created.length,4);
 });
 
+test('only the first hospitality table gets the four-place service, on the cached layer below players',()=>{
+  const {s}=setup(),seen=[];
+  s.drawGatheringFloor=(_c,f,_p,bar)=>seen.push(['floor',f,bar]);
+  s.drawGatheringTable=(_c,f,_p,bar)=>seen.push(['service',f,bar]);
+  for(const kind of ['cafe','bar','home']){
+    const it=s.makeInterior(kind,'Зал',kind);
+    for(let i=0;i<60;i++)s.drawVenueLayer(it,22);
+    const table=it.furn.find(f=>f.spot==='table');
+    assert.deepEqual(seen,kind==='home'?[]:[['floor',table,kind==='bar'],['service',table,kind==='bar']]);
+    seen.length=0;
+  }
+});
+
 test('taller hospitality walls stay within the existing canvas budget, including HiDPI',()=>{
   const {s,created}=setup();
   for(const [kind,name] of [['cafe','Кофейня'],['cafe','Дом чая'],['cafe','Пекарня'],['bar','Бар']]){
