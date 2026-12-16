@@ -375,7 +375,7 @@ function npcMovement(w,text){
     const words=npcWords(offer);
     if(/(?:ко мне|у меня дома|к себе в гости)/.test(words))return {action:'home'};
     const place=npcVenue(w,offer);
-    return place?{action:'go',place}:null;
+    return place?{action:'go',place,acceptedOffer:true}:null;
   }
   const invite=/^(?:(?:ну|слушай|а|тогда|может|давай|давайте|вместе|да|пожалуйста) )*(?:пойдем(?:те)?|пошли(?:те)?|идем(?:те)?|погнали|поехали|сходим|зайдем|заглянем|выпьем|поужинаем|пообедаем|прогуляемся|пройдемся|погуляем|проводи(?:те)?|проведешь|проведите|приглашаю|заходи(?:те)?|приходи(?:те)?|иди|следуй|айда|го|(?:ты )?(?:пойдешь со мной|хочешь (?:пойти|сходить|зайти|прогуляться)))(?= |$)/.test(t)||
     /^(?:давай(?:те)? |может )?(?:по (?:пиву|пивку)|выпьем кофе)(?: |$)/.test(t)||
@@ -431,8 +431,8 @@ function scriptedThink(w,text){
     const refusal=npcBound(w,intent);if(refusal)return npcSays(refusal);
     // Именной житель может принять или отклонить приглашение. Подтверждённый маршрут повторно не обсуждаем.
     const choose=!!(w.folk||p.folk)&&!w.isInterior&&!w.companion&&!intent.host&&
-      !npcPreviousOffer(w,text)&&!/^(?:покажи|проводи|веди)(?: |$)/.test(t);
-    if(intent.action==='go')return {...npcSays('Пойдём в «'+intent.place.n+'». Покажу дорогу.',!choose),action:'go',place:intent.place.n};
+      !intent.acceptedOffer&&!/^(?:покажи|проводи|веди)(?: |$)/.test(t);
+    if(intent.action==='go')return {...npcSays('Знаю место — «'+intent.place.n+'». Пойдём, покажу дорогу!',!choose),action:'go',place:intent.place.n};
     if(intent.action==='home')return {...npcSays('Заходи ко мне на чай. Пойдём, покажу подъезд.'),action:'home'};
     return {...npcSays(intent.host?'Давай, зайду к тебе.':'Давай, я с тобой.',!choose),action:'follow'};
   }
@@ -447,7 +447,13 @@ function scriptedThink(w,text){
     if(/^(?:а )?куда (?:мы )?идем$/.test(t))return npcSays('Мы пока никуда не собирались. Куда хочешь?');
     if(npcPlaceKind(t))return npcSays('Такого места рядом я не вижу.');
   }
-  if(/^(?:привет|приветствую|здравствуйте|здравствуй|здорово|салам|исенме|хай|добрый (?:день|вечер)|доброе утро)$/.test(t))return npcSays('Привет! Я '+p.name+'.');
+  if(/^(?:привет|приветствую|здравствуйте|здравствуй|здорово|салам|исенме|хай|добрый (?:день|вечер)|доброе утро)$/.test(t)){
+    const met=p.memory?.some(m=>m.role==='assistant')||typeof folkOf==='function'&&folkOf(w)?.met>1;
+    if(!met)return npcSays('Привет! Я '+p.name+'.');
+    const name=typeof player!=='undefined'&&player.name&&player.name!=='Гость'?', '+player.name:'';
+    const again='Привет'+name+'! '+(p.female?'Рада':'Рад')+' снова тебя видеть.';
+    return npcSays(p.memory?.filter(m=>m.role==='assistant').at(-1)?.content===again?'Я здесь, слушаю!':again);
+  }
   if(/^(?:как (?:дела|ты|жизнь|настроение)|как у тебя дела)$/.test(t))return npcSays('Настроение '+(p.mood||'нормальное')+'. А у тебя?');
   if(/^(?:как тебя зовут|как зовут|кто ты|ты кто|кем (?:ты )?работаешь|чем (?:ты )?занимаешься)$/.test(t))return npcSays('Я '+p.name+(p.job?', '+p.job:'')+'.');
   if(/^(?:спасибо|большое спасибо|благодарю|рахмат|рәхмәт)$/.test(t))return npcSays('Пожалуйста.');
