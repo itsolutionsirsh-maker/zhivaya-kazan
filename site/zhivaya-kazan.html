@@ -330,7 +330,7 @@ html.tg body{overscroll-behavior:none}:where(html.tg) .btn{min-height:40px}
   #chatModal .box>.ui-sheet-body,#logModal .box>.ui-sheet-body{overflow:hidden}
   #chatModal .chat,#logList{min-height:0;flex-shrink:1;overflow:auto;max-height:calc(var(--ui-visible-height) - var(--ui-top) - var(--ui-bottom) - 210px)}
   #chatModal .chat{max-height:calc(var(--ui-visible-height) - var(--ui-top) - var(--ui-bottom) - 270px)}
-  #chatModal .ui-sheet-foot #chatSend,#chatModal .ui-sheet-foot #chatCancelReply{flex:0 0 auto}#chatInput{min-width:0}#chatModal .ui-sheet-foot .row>span:last-child{flex-wrap:wrap}
+  #chatModal .ui-sheet-foot #chatSend{flex:0 0 auto}#chatModal .ui-sheet-foot .row>span:last-child{flex-wrap:wrap}
   #clothes .sw{width:44px;height:44px}.menu-options .btn{flex:1 1 120px}
 }
 @media (max-width:359px){.clock{grid-template-columns:repeat(6,minmax(44px,1fr))}.clock .t{grid-column:1/-1;padding:4px 0}}
@@ -541,50 +541,6 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
 #shopAfter a{display:block;text-align:center;margin-top:8px}
 #shopGo,#shopTg{flex:1}
 #shopLogin{display:grid;gap:8px}
-
-/* Короткий вход и повторное пополнение. */
-#loginModal .box,#shopModal .box{width:min(100%,410px)}
-#loginModal .btn,#shopModal .btn,#pTgRow .btn,#menuLogin,#startBtn{box-sizing:border-box;font:600 15px/1.26 var(--font-body,system-ui);min-height:44px;border-radius:12px;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;padding:10px 12px;color:var(--fg);background:#233b32;text-decoration:none}
-#profileTitle:focus,#loginTitle:focus,#shopTitle:focus{outline:none}
-#loginModal .btn.primary,#shopModal .btn.primary,#startBtn{background:#45d58c;color:#072d1a;border-color:transparent;font-weight:700}
-#loginModal .btn:disabled,#shopModal .btn:disabled{opacity:.6;cursor:default}
-#loginModal .tgAction,#shopModal .tgAction,#pTgRow .tgAction{background:#1176b4;color:#fff;min-height:50px;border-color:#3398d2;width:100%;font-size:16px}
-.tgAction::before{content:'';flex:none;width:21px;height:21px;background:currentColor;clip-path:polygon(2% 46%,98% 6%,80% 95%,44% 69%,80% 30%,33% 61%)}
-#loginModal .tgAction:hover,#shopModal .tgAction:hover,#pTgRow .tgAction:hover{background:#166a9d}
-#loginModal .quietAction,#shopModal .quietAction,#pTgRow .quietAction{width:100%;min-height:44px;background:transparent;border-color:transparent;color:#aadac1;font-size:14px}
-#loginModal .quietAction:hover,#shopModal .quietAction:hover,#pTgRow .quietAction:hover{background:#1e372c}
-#loginModal #loginClose,#shopModal #shopClose{color:var(--fg);background:#233b32;border-color:var(--line)}
-#loginModal #loginClose{width:100%}
-#loginModal .ui-sheet-close,#shopModal .ui-sheet-close{display:none}
-#pTgRow,#acctBox,#acctTgRow,#acctForm,#acctOut{display:grid;gap:10px}
-#pTgRow,#shopLogin{gap:2px}
-#pTgRow .authOr{display:flex;align-items:center;gap:12px;color:var(--muted);font-size:13px}
-.authOr:before,.authOr:after{content:'';height:1px;flex:1;background:var(--line)}
-.authNotice:empty{display:none}
-#profileModal #pAuthNote,#acctBox p,#shopModal #shopBal,#shopModal #shopAfter{font-size:14px;line-height:1.45}
-#pTgRow:has([data-tgw-link]) #pTgBtn,#acctBox:has([data-tgw-link]) #acctTgRow,#shopModal:has([data-tgw-link]) #shopTg{display:none}
-#loginModal .authNotice,#profileModal #pAuthNote,#profileModal #profileHello{color:#c6efd9}
-.authNotice [data-tgw-link]{margin-top:10px}
-#profileModal #startBtn.guestAction{background:transparent;color:var(--fg);border-color:#4b6f5c}
-#profileModal .legal{font-size:12px;line-height:1.45}
-#menuLogin{justify-content:space-between;font-size:14px;text-align:left}
-#menuLogin:after{content:'';width:8px;height:8px;border:solid #9be0b9;border-width:2px 2px 0 0;transform:rotate(45deg);margin:0 6px;flex:none}
-#loginModal #acctWho{font-size:17px;font-weight:700;color:var(--fg)}
-#loginModal #acctOutBtn{color:#ffbfae}
-#shopModal #shopGet{font-size:17px;background:#1f392b;line-height:1.35;border-radius:12px;padding:12px;text-align:center;letter-spacing:0}
-#shopModal #shopTops .btn{font-size:14px;padding:8px 0;white-space:nowrap;min-width:0}
-#shopModal #shopTops [aria-pressed=true]{color:#b6ffd7;border-color:#54d89a;background:#225038}
-#shopInfo summary{color:#aadac1;font-size:13px;cursor:pointer;padding:6px 0}
-#shopInfo .legal{padding-top:6px}
-#shopModal #shopAfter[data-kind=ok]{background:#1e3c2d;border-radius:12px;text-align:center;padding:16px;font-size:18px;font-weight:700}
-#shopModal #shopChangeMail{font-size:13px;padding:4px;justify-content:flex-start}
-#shopModal #shopGo{min-height:48px}
-@media (max-width:700px),(max-height:520px){
-  #loginModal .ui-sheet-close,#shopModal .ui-sheet-close{display:grid;padding:0;font-size:22px}
-  #shopModal:has(#shopGo:not([hidden])) #shopClose,#loginModal #loginClose{display:none}
-  #shopModal #shopGo,#shopModal #shopClose{width:100%;flex:1 1 100%}
-  #loginModal .box,#shopModal .box{gap:10px}
-}
 @media (max-width:640px),(pointer:coarse) and (max-height:500px){
   #hud .clock{width:100%;grid-template-columns:52px minmax(0,1fr) repeat(3,44px);gap:0;padding:2px 3px;background:#1b302c}
   #hud .clock #clock{grid-area:1/1;z-index:2;pointer-events:none;justify-self:center}
@@ -689,15 +645,9 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
 
 <div class="modal" id="profileModal" hidden>
   <div class="box">
-    <h2 id="profileTitle">Живая Казань</h2>
-    <div id="pTgRow" hidden>
-      <button class="btn tgAction" type="button" id="pTgBtn">Войти через Telegram</button>
-      <p class="authNotice" id="pAuthNote" role="status"></p>
-      <button class="btn quietAction" type="button" id="pPinBtn">Войти по имени и PIN</button>
-      <div class="authOr">или начните без входа</div>
-    </div>
-    <p id="profileHello" hidden></p>
-    <div class="field"><label for="pName">Имя в игре</label><input type="text" id="pName" maxlength="24" placeholder="Например, Айдар"></div>
+    <h2>Кто вы в Казани?</h2>
+    <p class="profile-intro">Начните на Баумана или выберите свой район. На карте можно зайти в кафе и встретиться за общим столом.</p>
+    <div class="field"><label for="pName">Имя</label><input type="text" id="pName" maxlength="24" placeholder="Например, Айдар"></div>
     <div class="field"><label for="pDistrict">Где живёте</label><select id="pDistrict"><option value="">В центре, у Баумана</option></select></div>
     <details id="profileExtras">
       <summary>Фото, одежда и другие настройки</summary>
@@ -715,6 +665,7 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
           <div class="field"><label for="pCar">Своя машина</label><div class="row" style="gap:8px"><input type="checkbox" id="pCar" checked><input type="color" id="pCarColor" value="#C62828" title="Цвет машины"></div><p style="margin:6px 0 0;font-size:13px;opacity:.75">Если машина есть — следом укажите дом на карте. Она будет стоять у подъезда. Едет сама: вы только выбираете точку, и только когда стоите рядом.</p></div></div>
       </div>
     </details>
+    <p id="pTgRow" hidden>Уже играете в Телеге? <button class="btn" id="pTgBtn">Войти через Телеграм</button> — откроется ваша игра.</p>
     <p class="legal">Играя, вы соглашаетесь с <a href="terms.html" target="_blank" rel="noopener">соглашением</a>, <a href="privacy.html" target="_blank" rel="noopener">политикой</a> и <a href="prices.html" target="_blank" rel="noopener">ценами</a>. 16+</p>
     <div class="row"><button class="btn primary" id="startBtn">Выйти в город</button></div>
   </div>
@@ -780,7 +731,7 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
   <div class="box">
     <h2>Как тут жить</h2>
     <p>Двигайтесь кружком слева или коснитесь точки на карте. Рядом с человеком или дверью нажмите жёлтую кнопку внизу справа. <span class="keyboard-instruction">С клавиатурой можно идти стрелками, а для действия нажать <kbd>E</kbd>.</span></p>
-    <p>🧭 куда ехать, 🎯 задания, 📦 поручения. Чтобы продолжить игру на другом устройстве, выберите «Войти в игру» в меню ☰. Ближайшее дело появится сверху. Знакомства и истории можно продолжить позже через меню ☰.</p>
+    <p>🧭 куда ехать, 🎯 задания, 📦 поручения. Деньги этого телефона на другом не откроются, пока не войдёте: ☰, внизу «Войти». Ближайшее дело появится сверху. Знакомства и истории можно продолжить позже через меню ☰.</p>
     <details><summary style="cursor:pointer;min-height:44px;display:flex;align-items:center">Все подсказки по управлению</summary>
     <div class="howto">
       <div class="tile"><b><span class="ic">🚶</span>Ходить</b><span>На телефоне — кружок внизу слева. На компьютере <kbd>WASD</kbd> или стрелки, <kbd>Shift</kbd> — бежать. Клик по карте — персонаж дойдёт сам. Клик по человеку — подойдёт и заговорит.</span></div>
@@ -826,52 +777,24 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
   <div class="cp-in"><input type="text" id="cpInput" maxlength="240" placeholder="Сказать вслух" aria-label="Сообщение"><button class="btn primary" id="cpSend" aria-label="Отправить сообщение">➤</button></div>
 </div>
 
-<div class="modal" id="loginModal" hidden>
-  <div class="box">
-    <h2 id="loginTitle">Вход в игру</h2>
-    <div id="acctBox" hidden>
-      <div id="acctTgRow" hidden>
-        <p>Сохраните персонажа и баланс на всех устройствах.</p>
-        <button class="btn tgAction" type="button" id="acctTgBtn">Войти через Telegram</button>
-      </div>
-      <div id="acctOut" hidden>
-        <p id="acctWho"></p>
-        <p>Прогресс сохраняется автоматически.</p>
-      </div>
-      <p class="authNotice" id="acctMsg" role="status"></p>
-      <button class="btn quietAction" type="button" id="acctPinSwitch" aria-expanded="false" aria-controls="acctForm">Войти по имени и PIN</button>
-      <form id="acctForm" hidden>
-        <label class="field">Имя игрока<input type="text" id="acctName" autocomplete="username" minlength="2" maxlength="24" required></label>
-        <label class="field">PIN<input type="password" id="acctPin" inputmode="numeric" placeholder="4–8 цифр" pattern="[0-9]{4,8}" maxlength="8" autocomplete="current-password" required></label>
-        <p id="acctPinHelp">Если имя свободно, игра создаст новый аккаунт.</p>
-        <button class="btn primary" type="submit" id="acctGo">Войти</button>
-      </form>
-      <button type="button" class="btn quietAction" id="acctOutBtn" hidden>Выйти из аккаунта</button>
-    </div>
-    <div class="row"><button id="loginClose" type="button" class="btn quietAction">Вернуться в игру</button></div>
-  </div>
-</div>
-
 <div class="modal" id="shopModal" hidden>
   <div class="box">
-    <h2 id="shopTitle">Пополнить баланс</h2>
+    <h2 id="shopTitle">Пополнить игровую карту</h2>
     <p class="hint" id="shopBal"></p>
     <p class="hint" id="shopAvailability" role="status" hidden></p>
     <div id="shopLogin" hidden>
-      <button class="btn tgAction" type="button" id="shopTg">Войти через Telegram</button>
-      <button class="btn quietAction" type="button" id="shopPin">Войти по имени и PIN</button>
+      <button class="btn primary" type="button" id="shopTg">Войти через Telegram</button>
+      <button class="btn" type="button" id="shopPin">Войти по имени и PIN</button>
     </div>
     <p class="hint" id="shopAfter" role="status" hidden></p>
     <button class="btn" id="shopRetry" type="button" hidden>Проверить платёж</button>
     <button class="btn" id="shopOther" type="button" hidden>Вернуться к выбору суммы</button>
-    <button class="btn quietAction" type="button" id="shopAgain" hidden>Ещё одно пополнение</button>
     <div class="field" id="shopSumRow" hidden><label for="shopSum">Сумма в рублях</label><input id="shopSum" type="number" inputmode="numeric" min="100" max="10000" step="1" value="500" required aria-describedby="shopGet"></div>
     <div id="shopTops" hidden></div>
     <p id="shopGet" aria-live="polite" hidden></p>
-    <button id="shopChangeMail" class="btn quietAction" type="button" hidden>Используем сохранённую почту · Изменить</button>
-    <div class="field" id="shopMailRow" hidden><label for="shopMail">Почта для Platega</label><input id="shopMail" type="email" inputmode="email" maxlength="80" autocomplete="email" placeholder="name@mail.ru" required aria-describedby="shopMailNote"></div>
-    <p class="hint" id="shopMailNote" hidden>Оплата через Platega. Игровые рубли нельзя вывести.</p>
-    <details id="shopInfo" hidden><summary>Условия и поддержка</summary><p class="legal" id="shopLegal"><a href="prices.html" target="_blank" rel="noopener">Цены</a> · <a href="terms.html" target="_blank" rel="noopener">Соглашение</a> · <a href="privacy.html" target="_blank" rel="noopener">Конфиденциальность</a> · <a href="mailto:support@lifegorod.com">Поддержка</a></p></details>
+    <div class="field" id="shopMailRow" hidden><label for="shopMail">Почта для оплаты</label><input id="shopMail" type="email" inputmode="email" maxlength="80" autocomplete="email" placeholder="name@mail.ru" required aria-describedby="shopMailNote"></div>
+    <p class="hint" id="shopMailNote" hidden>Почту получит Platega. 1 ₽ даёт 100 игровых ₽. Вывод денег из игры недоступен.</p>
+    <p class="legal" id="shopLegal"><a href="prices.html" target="_blank" rel="noopener">Цены</a> · <a href="terms.html" target="_blank" rel="noopener">Соглашение</a> · <a href="privacy.html" target="_blank" rel="noopener">Конфиденциальность</a> · <a href="mailto:support@lifegorod.com">Поддержка</a></p>
     <div class="row"><button class="btn primary" id="shopGo" type="button">Перейти к оплате</button><button class="btn" id="shopClose" type="button">Закрыть</button></div>
   </div>
 </div>
@@ -963,8 +886,8 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
 <div class="modal" id="chatModal" hidden>
   <div class="box">
     <div class="persona"><div class="face" id="npcFace">А</div><div><b id="npcName">Айрат</b><span id="npcJob">студент</span></div><div class="face" id="meFace" hidden title="Вы"></div></div>
-    <div class="chat" id="chatLog" role="log" aria-live="polite" aria-label="Разговор с жителем"></div>
-    <div class="row"><input type="text" id="chatInput" placeholder="Скажите что-нибудь…" maxlength="200" style="flex:1"><button class="btn primary" id="chatSend">Сказать</button><button type="button" class="btn" id="chatCancelReply" aria-label="Отменить ответ" hidden>Отменить</button></div>
+    <div class="chat" id="chatLog"></div>
+    <div class="row"><input type="text" id="chatInput" placeholder="Скажите что-нибудь…" maxlength="200" style="flex:1"><button class="btn primary" id="chatSend">Сказать</button></div>
     <div class="row" style="justify-content:space-between"><span class="online" id="brainLbl" hidden></span><span style="display:flex;gap:8px"><button class="btn primary" id="chatGo" hidden>Поехать домой</button><button class="btn primary" id="chatStay" hidden>В номер</button><button class="btn" id="chatBath" hidden>В баню</button><button class="btn" id="taxiTip" hidden>На чай 200 ₽</button><button class="btn" id="chatOrder" hidden>🍽 Заказать ещё</button><button class="btn" id="chatClose">Попрощаться</button></span></div>
   </div>
 </div>
@@ -972,7 +895,6 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
 <div class="modal" id="menuModal" hidden>
   <div class="box">
     <h2 id="menuTitle">Живая Казань</h2>
-    <button class="btn" type="button" id="menuLogin" aria-haspopup="dialog" aria-controls="loginModal" hidden>Войти в игру</button>
     <div class="row"><button class="btn primary" id="neighbourStoryBtn">📚 История соседки</button><button class="btn" id="territoryBtn">🗺 Районы и группировки</button></div>
     <div class="row"><button class="btn primary" id="yardStoryBtn">🏀 Чужой двор · история двух районов</button></div>
     <p>Казань целиком: настоящие улицы, дома и маршруты, жители, транспорт и другие игроки. Не только центр.</p>
@@ -982,6 +904,14 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
       <kbd>Enter</kbd><span>сказать вслух: услышат игроки и жители рядом</span>
       <kbd>колесо</kbd><span>масштаб</span>
       <kbd>Esc</kbd><span>закрыть окно</span>
+    </div>
+    <div id="acctBox" hidden>
+      <h3 class="sub">Аккаунт</h3>
+      <div class="row" id="acctTgRow" hidden><button class="btn primary" id="acctTgBtn">Войти через Телеграм</button></div>
+      <div id="acctForm"><p>Войдите — деньги, работа и репутация будут храниться на сервере и откроются с любого устройства. Нового игрока создаст первый вход.</p>
+        <div class="row"><input type="text" id="acctName" maxlength="24" placeholder="Имя" autocomplete="username" style="flex:1;min-width:0"><input type="password" id="acctPin" maxlength="8" inputmode="numeric" placeholder="PIN 4–8 цифр" autocomplete="current-password" style="width:120px"><button class="btn primary" id="acctGo">Войти</button></div></div>
+      <div id="acctOut" hidden><p>Вы вошли как <b id="acctWho"></b>. Прогресс сохраняется на сервере каждые 30 секунд.</p><div class="row"><button class="btn" id="acctOutBtn">Выйти</button></div></div>
+      <p class="online" id="acctMsg"></p>
     </div>
     <div id="ignBox"><h3 class="sub">Скрытые игроки</h3><div id="ignList"></div></div>
     <div class="routes" id="routesLbl"></div>
@@ -1071,7 +1001,7 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
 <script src="js/interior-look.js?v=6"></script>
 <script src="js/venue-room.js?v=4"></script><script src="js/shared-venues.js?v=2"></script>
 <script src="js/interior.js?v=16"></script>
-<script src="js/rally.js?v=4"></script>
+<script src="js/rally.js?v=3"></script>
 <script src="js/modcore.js"></script>
 <script src="js/moderation.js"></script>
 <dialog id="peerPhotoDialog" aria-labelledby="peerPhotoName">
@@ -1079,13 +1009,13 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
   <div id="peerPhotoPortrait"></div>
 </dialog>
 <script src="js/player-photos.js"></script>
-<script src="js/net.js?v=6"></script>
+<script src="js/net.js?v=4"></script>
 <script src="js/tg.js"></script>
 <script src="js/wallet.js"></script>
 <script src="js/chat.js"></script>
 <script src="js/contact-controls.js"></script>
-<script src="js/talk.js?v=3"></script>
-<script src="js/companion.js?v=7"></script>
+<script src="js/talk.js?v=2"></script>
+<script src="js/companion.js?v=6"></script>
 <script src="js/transport.js?v=7"></script><script src="js/journey.js?v=3"></script>
 <script src="js/rhythm.js?v=2"></script>
 <script src="js/folk.js?v=4"></script>
@@ -1105,14 +1035,14 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
 <script src="js/events.js"></script>
 <script src="js/people.js?v=2"></script>
 <script src="js/story-ui.js"></script><script src="js/phone.js"></script>
-<script src="js/fixtures.js"></script><script src="js/landmarks.js"></script><script src="js/roles.js"></script><script src="js/season.js"></script><script src="js/tutorial.js"></script><script src="js/folk2.js"></script><script src="js/folk-color.js?v=1"></script><script src="js/home-spots.js"></script><script src="js/engine.js"></script><script src="js/season-run.js"></script><script src="js/pay.js?v=8"></script><script src="js/render.js?v=9"></script><script src="js/ferz.js?v=5"></script><script src="js/venue-vibes.js?v=3"></script><script src="js/shop-plus.js"></script>
-<script src="js/city-people.js"></script><script src="js/city-texts.js"></script><script src="js/prosecutor.js"></script><script src="js/folk-acts.js?v=3"></script><script src="js/neighbour-story.js"></script><script src="js/flats.js"></script><script src="js/housing.js"></script><script src="js/paper.js"></script><script src="js/gossip.js"></script><script src="js/weather-lines.js"></script><script src="js/gangs.js"></script><script src="js/realworld-lines.js"></script><script src="js/citymemory.js"></script><script src="js/fans.js"></script><script src="js/matchday.js"></script>
+<script src="js/fixtures.js"></script><script src="js/landmarks.js"></script><script src="js/roles.js"></script><script src="js/season.js"></script><script src="js/tutorial.js"></script><script src="js/folk2.js"></script><script src="js/folk-color.js?v=1"></script><script src="js/home-spots.js"></script><script src="js/engine.js"></script><script src="js/season-run.js"></script><script src="js/pay.js?v=7"></script><script src="js/render.js?v=9"></script><script src="js/ferz.js?v=5"></script><script src="js/venue-vibes.js?v=4"></script><script src="js/shop-plus.js"></script>
+<script src="js/city-people.js"></script><script src="js/city-texts.js"></script><script src="js/prosecutor.js"></script><script src="js/folk-acts.js?v=2"></script><script src="js/neighbour-story.js"></script><script src="js/flats.js"></script><script src="js/housing.js"></script><script src="js/paper.js"></script><script src="js/gossip.js"></script><script src="js/weather-lines.js"></script><script src="js/gangs.js"></script><script src="js/realworld-lines.js"></script><script src="js/citymemory.js"></script><script src="js/fans.js"></script><script src="js/matchday.js"></script>
 <script src="js/stories.js"></script>
 <script src="js/story.js"></script>
 <script src="js/police-ride.js"></script>
 <script src="js/ambulance-ride.js"></script>
 <template id="zkLater"><script src="js/folk3.js"></script></template>
-<script src="js/faces.js?v=9"></script><script src="js/sky-slot.js"></script><script src="js/main.js?v=24"></script><script src="js/statues.js"></script><script src="js/errands.js"></script><script src="js/errand-run.js"></script><script src="js/guests.js"></script><script src="js/territories.js"></script><script src="js/yard-story.js"></script><script src="js/objectives.js"></script><script src="js/first-neighbor.js"></script><script src="js/courtyard-data.js"></script><script src="js/courtyard.js"></script><script src="js/realworld.js?v=2"></script><script src="js/shared-events.js"></script><script src="js/shared-layer.js"></script><script src="js/barista.js"></script><script src="js/taxi-players.js"></script><script src="js/court-life.js"></script><script src="js/ui.js?v=3"></script><script src="js/park-life.js"></script><script src="js/city-bits.js"></script><script src="js/guests-play.js?v=4"></script><script src="js/taxi-talk.js?v=4"></script><script src="js/ride-frame.js"></script><script src="js/scene-look.js?v=2"></script><script src="js/street-look.js?v=3"></script><script src="js/hotels.js?v=7"></script><script src="js/counter.js?v=7"></script><script src="js/baths.js?v=3"></script><script src="js/bars.js?v=2"></script><script src="js/eats.js?v=2"></script><script src="js/bites.js?v=1"></script><script src="js/cafes.js?v=1"></script><script src="js/chains.js?v=1"></script><script src="js/dealers.js?v=1"></script>
+<script src="js/faces.js?v=9"></script><script src="js/sky-slot.js"></script><script src="js/main.js?v=22"></script><script src="js/statues.js"></script><script src="js/errands.js"></script><script src="js/errand-run.js"></script><script src="js/guests.js"></script><script src="js/territories.js"></script><script src="js/yard-story.js"></script><script src="js/objectives.js"></script><script src="js/first-neighbor.js"></script><script src="js/courtyard-data.js"></script><script src="js/courtyard.js"></script><script src="js/realworld.js?v=2"></script><script src="js/shared-events.js"></script><script src="js/shared-layer.js"></script><script src="js/barista.js"></script><script src="js/taxi-players.js"></script><script src="js/court-life.js"></script><script src="js/ui.js?v=2"></script><script src="js/park-life.js"></script><script src="js/city-bits.js"></script><script src="js/guests-play.js?v=3"></script><script src="js/taxi-talk.js?v=4"></script><script src="js/ride-frame.js"></script><script src="js/scene-look.js?v=2"></script><script src="js/street-look.js?v=3"></script><script src="js/hotels.js?v=6"></script><script src="js/counter.js?v=7"></script><script src="js/baths.js?v=2"></script><script src="js/bars.js?v=2"></script><script src="js/eats.js?v=2"></script><script src="js/bites.js?v=1"></script><script src="js/cafes.js?v=1"></script><script src="js/chains.js?v=1"></script><script src="js/dealers.js?v=1"></script>
 <script src="js/moto.js"></script>
 <script src="js/services.js?v=2"></script>
 <script src="js/clubs.js?v=5"></script>
