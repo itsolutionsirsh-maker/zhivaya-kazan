@@ -1,16 +1,19 @@
 // Тематические кадры заведений. Показываются при входе поверх обычной комнаты.
 // Для пары мест — особые сцены (дебош).
 const VIBES={
-  cafe:{img:'img/vibes/cafe.jpg',text:'Тепло, кофе, разговоры.'},
-  bar:{img:'img/vibes/bar.jpg',text:'Вечер, краны, свет низкий.'},
+  cafe:{img:'img/vibes/cafe-night.jpg',clip:'img/vibes/cafe-loop.mp4',text:'Тепло, кофе, за окном снег.'},
+  bar:{img:'img/vibes/pub-live.jpg',text:'Вечер, краны, разговоры.'},
   restaurant:{img:'img/vibes/restaurant.jpg',text:'Стол накрыт, чай уже стоит.'},
+  tea:{img:'img/vibes/tea-house.jpg',clip:'img/vibes/tea-loop.mp4',text:'Самовар, низкие столы, никуда не спешат.'},
   gym:{img:'img/vibes/gym.jpg',text:'Железо и зеркала.'},
   library:{img:'img/vibes/library.jpg',text:'Тихо. Книги и конспекты.'},
   bath:{img:'img/vibes/bath.jpg',text:'Пар, дерево, никуда не спешат.'},
   hotel:{img:'img/vibes/hotel.jpg',text:'Лобби. Кто-то только приехал.'},
-  market:{img:'img/vibes/market.jpg',text:'Шум, прилавки, все что-то выбирают.'},
+  market:{img:'img/vibes/market-hall.jpg',text:'Прилавки, специи, все что-то выбирают.'},
   pharmacy:{img:'img/vibes/pharmacy.jpg',text:'Полки ровные, свет яркий.'},
-  club:{img:'img/vibes/club.jpg',text:'Бас, свет, никто не сидит.'}
+  club:{img:'img/vibes/club.jpg',text:'Бас, свет, никто не сидит.'},
+  snow:{img:'img/weather/snow-street.jpg',clip:'img/weather/snow.mp4',text:'Снег. Город стал тише.'},
+  kremlin:{img:'img/weather/kremlin-night.jpg',text:'Стены и башни. Вечер.'}
 };
 const BRAWL_CHANCE=0.08; // в пабах иногда
 let vibeEl=null,vibeTimer=null;
@@ -18,8 +21,8 @@ function showVibe(kind,extra){
   const v=VIBES[kind];if(!v)return;
   if(!vibeEl){vibeEl=document.createElement('div');vibeEl.id='vibeShot';vibeEl.style.cssText='position:fixed;inset:0;z-index:40;background:#000 center/cover no-repeat;display:flex;align-items:flex-end;justify-content:center;padding:40px;box-sizing:border-box;cursor:pointer;';
     vibeEl.addEventListener('click',hideVibe);document.body.appendChild(vibeEl);}
-  vibeEl.style.backgroundImage=`url(${v.img})`;
-  vibeEl.innerHTML=`<div style="background:rgba(0,0,0,.65);color:#fff;padding:12px 18px;border-radius:10px;font:15px system-ui;max-width:480px;text-align:center">${extra||v.text}<br><small style="opacity:.7">клик — дальше</small></div>`;
+  if(v.clip){vibeEl.style.backgroundImage='none';vibeEl.innerHTML=`<video src="${v.clip}" autoplay muted loop playsinline style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"></video><div style="position:relative;background:rgba(0,0,0,.65);color:#fff;padding:12px 18px;border-radius:10px;font:15px system-ui;max-width:480px;text-align:center">${extra||v.text}<br><small style="opacity:.7">клик — дальше</small></div>`;}
+  else{vibeEl.style.backgroundImage=`url(${v.img})`;vibeEl.innerHTML=`<div style="background:rgba(0,0,0,.65);color:#fff;padding:12px 18px;border-radius:10px;font:15px system-ui;max-width:480px;text-align:center">${extra||v.text}<br><small style="opacity:.7">клик — дальше</small></div>`;}
   vibeEl.hidden=false;
   clearTimeout(vibeTimer);vibeTimer=setTimeout(hideVibe,4500);
 }
@@ -46,3 +49,11 @@ if(typeof enterInterior==='function'&&!enterInterior._vibe){
     return r;}
   wrapped._vibe=1;enterInterior=wrapped;window.enterInterior=wrapped;
 }
+
+// Снег — редкий кадр при смене погоды
+let lastWeather=null;
+setInterval(()=>{
+  if(typeof weather==='undefined'||typeof showVibe!=='function')return;
+  if(weather.kind==='snow'&&lastWeather!=='snow'&&Math.random()<0.3)showVibe('snow');
+  lastWeather=weather.kind;
+},8000);
