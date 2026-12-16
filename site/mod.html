@@ -13,6 +13,10 @@ main{max-width:860px;margin:0 auto;padding:16px}h1{font-size:20px;margin:4px 0 1
 button{font:inherit;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 11px;cursor:pointer}button.go{background:var(--accent);border-color:var(--accent);color:#fff}button.bad{border-color:var(--bad);color:#ffb3bc}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:8px 0}.meta{color:var(--muted);font-size:12px}.txt{margin:6px 0;overflow-wrap:anywhere}
 .msg{color:var(--muted);margin:8px 0}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right}th:first-child,td:first-child{text-align:left}th{color:var(--muted);font-weight:600;font-size:12px}.wrap{overflow-x:auto}.wj td:nth-child(2),.wj th:nth-child(2){text-align:left}.tag{display:inline-block;font-size:11px;padding:1px 6px;border-radius:6px;border:1px solid var(--line);color:var(--muted)}
+#llm h2{color:var(--fg);margin:0}#llm .row{justify-content:space-between}
+#llm details{border-top:1px solid var(--line);margin-top:8px}#llm summary{padding:9px 0;cursor:pointer}
+#llm .wrap{margin:8px 0}#llm td{white-space:nowrap}#llm td small{display:block;color:var(--muted)}
+#llm .txt{white-space:pre-line}
 </style>
 </head>
 <body>
@@ -21,7 +25,8 @@ button{font:inherit;color:var(--fg);background:var(--panel);border:1px solid var
 <p class="msg">Работает на игровом сервере (VPS). Ключ — строка <b>MOD_TOKEN</b> из <code>/etc/zhivaya-kazan.env</code>. Ключ хранится только в этом браузере.</p>
 <div class="row"><input id="tok" type="password" placeholder="Ключ модератора" autocomplete="off"><button class="go" id="load">Обновить</button></div>
 <p class="msg" id="st"></p>
-<h2>Цифры по дням (время московское)</h2><p class="msg" id="sum"></p><p class="msg" id="boot"></p><p class="msg" id="llm"></p><div class="wrap"><table id="days"></table></div><p class="msg" id="srcs"></p>
+<h2>Цифры по дням (время московское)</h2><p class="msg" id="sum"></p><p class="msg" id="boot"></p><div class="wrap"><table id="days"></table></div><p class="msg" id="srcs"></p>
+<section id="llm" class="card" aria-label="Статистика ИИ жителей" hidden></section>
 <h2>Истории (за 3 недели; новичок — устройства, «Чужой двор» — аккаунты)</h2><div class="wrap"><table id="funnel"></table></div>
 <h2>Жалобы (новые сверху)</h2><div id="reps"></div>
 <h2>Отключён чат (после жалоб)</h2><div id="mutes"></div>
@@ -63,13 +68,80 @@ async function load(){$('#st').textContent='Загружаю…';let j;try{j=awa
   const M=$('#mutes');M.innerHTML='';if(!j.mutes.length)M.append(el('p','msg','Никого'));for(const m of j.mutes){const c=el('div','card');c.append(el('div','meta',`${m.id} · до ${fmt(m.until)}`),actions(m.id,m.id));M.append(c);}
   const B=$('#bans');B.innerHTML='';const bans=Object.entries(j.bans);if(!bans.length)B.append(el('p','msg','Никого'));for(const [id,b] of bans){const c=el('div','card');c.append(el('div','meta',`${id} · до ${fmt(b.until)} · ${b.why||''}`),actions(id,id));B.append(c);}
   const O=$('#online');O.innerHTML='';if(!j.online.length)O.append(el('p','msg','Никого'));for(const p of j.online){const c=el('div','card');c.append(el('div','meta',`${p.n} · ${p.id}`),actions(p.id,p.n));O.append(c);}}
-async function loadStats(){let j;try{j=await call({do:'stats',days:21});}catch(e){return;}if(!j.ok){$('#sum').textContent=j.err==='no_sqlite'?'Цифры есть только с базой SQLite (Node 22+)':'';return;}
+function renderNpcStats(L){
+  const panel=$('#llm');panel.replaceChildren();panel.hidden=!L;if(!L)return;
+  const plain=new Intl.NumberFormat('ru-RU'),dollars=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:6});
+  const num=v=>Number.isFinite(v)?plain.format(v):'—';
+  const elapsed=v=>Number.isFinite(v)?(v<1000?num(v)+' мс':num(Math.round(v/100)/10)+' с'):'—';
+  const prices=new Map([['gpt-4o-mini',[.15,.075,.60]],['gpt-6-luna',[.10,.01,.50]]]);
+  function cost(r){
+    const rates=r.provider==='openai'&&prices.get(r.model);
+    if(!rates||![r.tin,r.tout,r.cached].every(v=>Number.isFinite(v)&&v>=0)||r.cached>r.tin)return null;
+    return ((r.tin-r.cached)*rates[0]+r.cached*rates[1]+r.tout*rates[2])/1e6;
+  }
+  const usd=v=>v==null?'—':v>0&&v<.000001?'< 0,000001':dollars.format(v);
+  const names=new Map([['dialogue','Диалоги'],['ambient','Фоновые реплики'],['other','Прочее']]);
+  const errors=new Map(Object.entries({timeout:'истекло время ожидания',refused:'отказ модели',incomplete:'неполный ответ',
+    invalid:'неверный формат',auth:'ключ или доступ',rate_limit:'лимит запросов',upstream:'сбой провайдера',
+    network:'ошибка сети',aborted:'запрос отменён',other:'другая ошибка'}));
+  const header=el('div','row');header.append(el('h2',null,'ИИ жителей'),el('span','tag',L.on?(L.model||'Включён'):'Выключен'));panel.append(header);
+  if(!L.on)panel.append(el('p','msg','Проверить подключение можно на /setup.'));
+  if(L.limits)panel.append(el('p','meta','Лимит в сутки на игрока — '+num(L.limits.perPlayer)+', на весь город — '+num(L.limits.perDay)+'.'));
+  let priced=false;
+  function showDay(node,d,label){
+    const rows=Array.isArray(d.rows)?d.rows:[];
+    const amounts=rows.map(cost),hasCost=amounts.some(x=>x!=null);
+    const totalCost=hasCost&&amounts.every(x=>x!=null)?amounts.reduce((sum,v)=>sum+v,0):null;
+    priced||=hasCost;
+    const title=el('p');title.append(el('strong',null,label),' · Ответов '+num(d.n));
+    if(Number.isFinite(d.fails))title.append(' · Ошибок '+num(d.fails));
+    if(Number.isFinite(d.avgMs)&&(d.n||d.fails))title.append(' · Среднее время '+elapsed(d.avgMs));
+    node.append(title,el('p','meta','Токены на входе '+num(d.tin)+(Number.isFinite(d.cached)?' (из кэша '+num(d.cached)+')':'')+
+      ' · На выходе '+num(d.tout)+(totalCost!=null?' · Оценка '+usd(totalCost)+' $':'')));
+    if(!rows.length)return;
+    const wrap=el('div','wrap'),table=el('table'),head=el('tr');
+    for(const text of ['Вид и модель','Ответы','Ошибки','Вход','Из кэша','Выход','Время',...(hasCost?['Оценка, $']:[])])head.append(el('th',null,text));
+    table.append(head);
+    const causes=new Map();
+    for(const [i,r] of rows.entries()){
+      const tr=el('tr'),kind=el('td',null,names.get(r.kind)||'Прочее');
+      kind.append(el('small',null,r.model==='other'?'Другая модель':r.model||'—'));tr.append(kind);
+      for(const value of [num(r.n),num(r.fails),num(r.tin),num(r.cached),num(r.tout),elapsed(r.avgMs),...(hasCost?[usd(amounts[i])]:[])])tr.append(el('td',null,value));
+      table.append(tr);
+      for(const [reason,n] of Object.entries(r.reasons||{}))if(Number.isFinite(n)&&n>0){
+        const name=errors.get(reason)||'другая ошибка';causes.set(name,(causes.get(name)||0)+n);
+      }
+    }
+    wrap.append(table);node.append(wrap);
+    if(causes.size)node.append(el('p','meta','Ошибки по причинам · '+[...causes].map(([reason,n])=>reason+' — '+num(n)).join(' · ')));
+  }
+  if(L.today)showDay(panel,L.today,'Сегодня по Москве');
+  if(Array.isArray(L.days)){
+    const days=L.days.slice(0,14).filter(d=>d&&d.day!==L.today?.day);
+    if(days.length){
+      const history=el('details');history.append(el('summary',null,'Предыдущие дни · история за 14 дней по Москве'));
+      for(const d of days){
+        const detail=el('details'),date=String(d.day||'').split('-').reverse().join('.');
+        detail.append(el('summary',null,date+' · Ответов '+num(d.n)+' · Ошибок '+num(d.fails)));
+        showDay(detail,d,'Итого за день');history.append(detail);
+      }
+      panel.append(history);
+    }
+  }
+  if(priced)panel.append(el('p','meta','Оценка в долларах США по стандартному тарифу за учтённые токены, без налогов, доплат и прочих операций.'));
+  if(L.news){
+    const news=L.news,details=el('details'),at=news.t?new Date(news.t).toLocaleString('ru-RU',{timeZone:'Europe/Moscow'}):'';
+    details.append(el('summary',null,'Новости для жителей'+(at?' · '+at+' МСК':'')),el('p','txt',news.text||'Новостей пока нет.'));
+    if(news.err)details.append(el('p','meta','Последняя попытка · '+news.err));
+    if(Array.isArray(news.src)&&news.src.length)details.append(el('p','txt','Источники · '+news.src.join(', ')));
+    panel.append(details);
+  }
+}
+async function loadStats(){let j;try{j=await call({do:'stats',days:21});}catch(e){return;}if(!j.ok){$('#sum').textContent=j.err==='no_sqlite'?'Цифры есть только с базой SQLite (Node 22+)':'';renderNpcStats(null);return;}
   const pc=(a,b,ready)=>!ready?'…':b?Math.round(a/b*100)+'%':'—';
   $('#sum').textContent=`Всего игроков за всё время: ${j.everyone} · сейчас в игре: ${j.online} · пик сегодня: ${j.peakToday}${j.wallet?` · кошельков на сервере: ${j.wallet.n}, денег у игроков: ${Number(j.wallet.total).toLocaleString('ru-RU')} ₽`:''}. «…» — день ещё не наступил.`;
   const b=j.boot,sec=v=>v==null?'—':(v/1000).toFixed(1).replace('.',',')+' с',pair=k=>b[k]?`${sec(b[k][0])} (у 9 из 10 — до ${sec(b[k][1])})`:'—';
-  {const L=j.llm,t=L&&L.today;if(L)$('#llm').textContent=!L.on?'ИИ жителей выключен. Проверьте настройки на /setup.':
-    `ИИ жителей: ${L.model}, сегодня ответов ${t.n}, токенов на входе ${t.tin}, на выходе ${t.tout}${/haiku-5-5/.test(L.model)?` (≈ $${(t.tin*0.1/1e6+t.tout*0.5/1e6).toFixed(2)} по тарифу Haiku 5.5)`:''}. `+
-    `Новости для жителей${L.news.t?' от '+new Date(L.news.t).toLocaleString('ru-RU',{timeZone:'Europe/Moscow'}):''}: ${L.news.text?L.news.text.replace(/\n/g,' '):'пока нет'}${L.news.err?' (последняя попытка: '+L.news.err+')':''}${L.news.src&&L.news.src.length?' · источники: '+L.news.src.join(', '):''}.`;}
+  renderNpcStats(j.llm);
   $('#boot').textContent=!b||!b.n?'Загрузка игры: за сутки замеров ещё нет (появятся после заходов игроков; после перезапуска сервера счёт начинается заново).':
     `Загрузка игры за сутки, ${b.n} заходов (из Телеги ${b.tg}, медленный интернет ${b.slow}), от открытия страницы: скрипты — ${pair('scripts')}; карта улиц пришла — ${pair('base')}; построена — ${pair('build')}; дома вокруг — ${pair('chunks')}; игра на экране — ${pair('shown')}.`;
   const T=$('#days');T.innerHTML='';const h=el('tr');for(const t of ['День','Игроков','Новых','Вернулись на 2-й день','Вернулись через неделю'])h.append(el('th',null,t));T.append(h);
