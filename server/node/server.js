@@ -215,11 +215,13 @@ async function payFor(req,body){const a=accByToken(body.token);if(!a)return {err
     if(!allow('paycheck:'+a.k,30,60))return {err:'rate_limited'};
     if(body.id!=null&&(typeof body.id!=='string'||!/^[\w-]{1,80}$/.test(body.id)))return {err:'id'};
     const id=body.id||undefined;
-    const got=takeTops(a.k,await platega.pull(a.k,id));
-    return {ok:1,order:id?platega.status(a.k,id):null,bal:platega.balance(a.k),items:platega.owned(a.k),tops:platega.tops(),rate:PlategaLib.RATE,card:wallet.info(a.k).bal,got};
+    const moves=await platega.pull(a.k,id);
+    if(accByToken(body.token)?.k!==a.k)return {err:'auth'};
+    const got=takeTops(a.k,moves);
+    return {ok:1,order:id?platega.status(a.k,id):null,hasEmail:platega.hasEmail(a.k,a.created),bal:platega.balance(a.k),items:platega.owned(a.k),tops:platega.tops(),rate:PlategaLib.RATE,card:wallet.info(a.k).bal,got};
   }
   if(!allow('pay:'+a.k,8,600))return {err:'rate_limited'};
-  if(body.top){if(!Number.isSafeInteger(body.top)&&!(typeof body.top==='string'&&/^\d{3,5}$/.test(body.top)))return {err:'no_top'};const origin=payOrigin();const email=String(body.email||'').trim().toLowerCase();try{return await platega.create(a.k,'top-'+String(body.top),{ok:origin+'/?pay=back',fail:origin+'/?pay=fail'},ipOf(req),email);}catch(e){log('platega: счёт не создался');return {err:'platega'};}}
+  if(body.top){if(!Number.isSafeInteger(body.top)&&!(typeof body.top==='string'&&/^\d{3,5}$/.test(body.top)))return {err:'no_top'};const origin=payOrigin();try{return await platega.create(a.k,'top-'+String(body.top),{ok:origin+'/?pay=back',fail:origin+'/?pay=fail'},ipOf(req),body.email,a.created);}catch(e){log('platega: счёт не создался');return {err:'platega'};}}
   const r=platega.spend(a.k,String(body.item||'').slice(0,40));if(r&&r.ok)grantPaid(a.k);return r;}
 function playMoney(k,rub,id,why,sign){const op=PlategaLib.opId(sign<0?'cb':'pay',id);if(!op)return {err:'id'};
   if(wallet.info(k).bal==null)wallet.commit(k,{});
@@ -389,7 +391,7 @@ function tgLink(token,name,pin,ip){const cur=accByToken(token);if(!cur||!cur.tg)
 function resetFor(token){const a=accByToken(token);if(!a)return {err:'auth'};try{wallet.reset(a.k,()=>{territories.reset(a.k);store.save(a.k,null,a.profile,null);});}catch(e){log('сброс не записался:',e.message);return {err:'busy'};}barSend(roles.reset(a.k));taxiSend(taxi.reset(a.k));/* заказы у баристы и поездки этого аккаунта — отмена */const b=store.get(a.k);return {ok:1,updated:b?b.updated:now()};}
 // удалить аккаунт по просьбе игрока (privacy.html, бот /delete): вход, прогресс, кошелёк, районы; заказы у баристы — отмена
 function deleteAccount(k){const a=store.get(k);if(!a)return {err:'no_account'};barSend(roles.reset(k));taxiSend(taxi.reset(k));
-  try{wallet.erase(k);territories.reset(k);courtyard.forget(k);store.remove(k);}catch(e){log('удаление аккаунта не прошло:',e.message);return {err:'busy'};}
+  try{platega.forgetEmail(k);wallet.erase(k);territories.reset(k);courtyard.forget(k);store.remove(k);}catch(e){log('удаление аккаунта не прошло:',e.message);return {err:'busy'};}
   for(const p of players.values())if(p.acc&&p.acc.k===k)p.acc=null;return {ok:1,deleted:k};}
 
 // ---------- игроки онлайн ----------

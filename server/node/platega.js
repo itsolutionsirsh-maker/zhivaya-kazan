@@ -37,12 +37,12 @@ function Platega(o){
   const now=o.now||Date.now,fs=o.fs,file=o.file,fetchFn=o.fetch||fetch;
   const merchant=String(o.merchantId||''),secret=String(o.secret||'');
   const shop=Array.isArray(o.shop)?o.shop:[];
-  let db={orders:[],bal:{},mail:{}},storageError=false;
+  let db={orders:[],bal:{},mail:Object.create(null)},storageError=false;
   const creating=new Map();
   function load(){if(!file||!fs)return;try{
     const j=JSON.parse(fs.readFileSync(file,'utf8'));
     if(!j||!Array.isArray(j.orders))throw new Error('orders');
-    db={orders:j.orders,bal:j.bal&&typeof j.bal==='object'?j.bal:{},mail:j.mail&&typeof j.mail==='object'?j.mail:{}};
+    db={orders:j.orders,bal:j.bal&&typeof j.bal==='object'?j.bal:{},mail:Object.assign(Object.create(null),j.mail)};
   }catch(e){if(e.code!=='ENOENT')storageError=true;}}
   function flush(){if(storageError)throw new Error('payment storage');if(!file||!fs)return;fs.writeFileSync(file+'.tmp',JSON.stringify(db));fs.renameSync(file+'.tmp',file);}
   load();
@@ -88,26 +88,59 @@ function Platega(o){
     if(!changed)return state;
     return Object.assign({},state,{prog:Object.assign({},prog,{inv,wear:wear||prog.wear})});
   }
-  function mailOk(v){return /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(String(v||''))&&String(v).length<=80;}
-  function remember(k,email){email=String(email||'').trim().toLowerCase();if(!mailOk(email))return db.mail[k]||'';db.mail[k]=email;return email;}
-  async function create(k,itemId,urls,ip,email){
+  function mailOk(v){return typeof v==='string'&&v.length<=80&&
+    /^[a-z0-9_%+-]+(?:\.[a-z0-9_%+-]+)*@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/i.test(v);}
+  const telegramMail=v=>/^\d+@telegram\.org$/i.test(v);
+  function savedEmail(k,created){
+    const saved=db.mail[k],legacy=typeof saved==='string',email=legacy?saved:saved?.email;
+    if(!mailOk(email)||telegramMail(email))return '';
+    if(!legacy)return saved.created===created?email:'';
+    // У старых записей был только логин. После удаления это же имя мог занять новый игрок.
+    if(!Number.isSafeInteger(created)||created<=0||
+      !db.orders.some(r=>r.k===k&&r.kind==='top'&&!r.emailTag&&r.at>=(created+1)*1000))return '';
+    return email;
+  }
+  function forgetEmail(k){
+    const previous=db.mail[k],orders=db.orders;
+    const redact=r=>r.k===k&&(r.email||r.emailTag);
+    if(storageError)throw new Error('payment storage');
+    if(previous!==undefined||orders.some(redact)){
+      delete db.mail[k];
+      db.orders=orders.map(r=>{
+        if(!redact(r))return r;
+        const {email,emailTag,...order}=r;return order;
+      });
+      try{flush();}catch(e){if(previous!==undefined)db.mail[k]=previous;db.orders=orders;throw e;}
+    }
+    for(const [key,req] of creating)if(req.k===k)creating.delete(key);
+  }
+  async function create(k,itemId,urls,ip,email,created=0){
     if(storageError||!merchant||!secret)return {err:'off'};
     const it=item(itemId);if(!it||!it.top)return {err:'no_top'};
-    const who=remember(k,email);if(!who)return {err:'email'};
-    const fresh=db.orders.find(x=>x.k===k&&x.item===it.id&&x.status==='pending'&&x.url&&now()<(x.expiresAt??x.at+12*60*1000));
+    if(email!=null&&typeof email!=='string')return {err:'email'};
+    const explicit=(email||'').trim().toLowerCase(),saved=savedEmail(k,created),who=explicit||saved;
+    if(!mailOk(who))return {err:'email'};
+    const emailTag=crypto.createHash('sha256').update(JSON.stringify([k,created,who])).digest('hex');
+    const fresh=(who===saved||telegramMail(who))&&db.orders.find(x=>
+      x.k===k&&x.item===it.id&&x.emailTag===emailTag&&x.status==='pending'&&x.url&&now()<(x.expiresAt??x.at+12*60*1000));
     if(fresh)return {ok:1,url:fresh.url,id:fresh.id,bal:balance(k)};
-    const key=JSON.stringify([k,it.id]);
-    if(creating.has(key))return creating.get(key);
+    const key=JSON.stringify([k,it.id,emailTag]);
+    if(creating.has(key))return creating.get(key).promise;
+    const request={k};
     async function issue(){
       const id=crypto.randomUUID();
       const returnUrls={ok:orderReturnUrl(urls.ok,id),fail:orderReturnUrl(urls.fail,id)};
       const j=await invoice(k,it,id,returnUrls,ip,who);if(j.err)return j;
-      db.orders.push({id,k,item:it.id,rub:it.rub,tx:j.transactionId,url:j.url,status:'pending',kind:'top',at:now(),expiresAt:j.expiresAt});
-      try{flush();}catch(e){db.orders.pop();throw e;}
+      if(creating.get(key)!==request)return {err:'auth'};
+      db.orders.push({id,k,item:it.id,rub:it.rub,tx:j.transactionId,url:j.url,status:'pending',kind:'top',at:now(),expiresAt:j.expiresAt,emailTag});
+      const previous=db.mail[k];
+      const migrating=typeof previous==='string'&&previous===saved;
+      if(!telegramMail(who)&&(explicit||migrating))db.mail[k]={email:who,created};
+      try{flush();}catch(e){db.orders.pop();if(previous===undefined)delete db.mail[k];else db.mail[k]=previous;throw e;}
       return {ok:1,url:j.url,id,bal:balance(k)};
     }
-    creating.set(key,issue());
-    try{return await creating.get(key);}finally{creating.delete(key);}
+    creating.set(key,request);request.promise=issue();
+    try{return await request.promise;}finally{if(creating.get(key)===request)creating.delete(key);}
   }
   function spend(k,itemId){
     const it=item(itemId);if(!it||it.top)return {err:'no_item'};
@@ -201,7 +234,7 @@ function Platega(o){
     }
     return db.orders.filter(x=>x.k===k&&(!id||x.id===id)).flatMap(x=>x.moves||[]);
   }
-  return {invoice,remote,authenticated,on:()=>!!(merchant&&secret&&!storageError),item,owned,apply,create,spend,callback,pull,ack,status,balance,tops:()=>[100,300,500,1000],min:()=>MIN,max:()=>MAX,orders:()=>db.orders};
+  return {invoice,remote,authenticated,on:()=>!!(merchant&&secret&&!storageError),item,owned,apply,create,spend,callback,pull,ack,status,balance,hasEmail:(k,created=0)=>!!savedEmail(k,created),forgetEmail,tops:()=>[100,300,500,1000],min:()=>MIN,max:()=>MAX,orders:()=>db.orders};
 }
 function opId(prefix,id){const s=(String(prefix||'')+String(id||'').replace(/[^A-Za-z0-9]/g,'')).slice(0,48);return s.length>=6?s:null;}
 module.exports={Platega,readShop,RATE,MIN,MAX,opId,verifyMerchant};
