@@ -55,6 +55,7 @@ function recruit(r,n){const sq=r.sq;const cand=[];for(const w of walkers){if(w.r
   for(const [,w] of cand){if(added>=Math.ceil(n/2))break;sendTo(w,r,slotFor(r,r.joined++));w.spd=Math.max(w.spd,3.2);added++;}
   while(added<n&&walkers.length<620&&added<8){const R0=Math.max(30,sq.r*0.9)+10;let node=nodeNear(world.pedNodes,[sq.x,sq.y],R0+30);for(let k=0;k<6&&dist(world.nodes[node][0],world.nodes[node][1],sq.x,sq.y)<R0-5;k++)node=nodeNear(world.pedNodes,[sq.x,sq.y],R0+30);const w=new Walker('resident',node);w.spd=rnd(3,3.6);w.temp=true;walkers.push(w);sendTo(w,r,slotFor(r,r.joined++));added++;}}
 function endRally(r,silent){r.ending=true;if(!silent){const K=RALLY_KIND[r.kind];addEvent(`${K.word} «${r.title}» (${r.sq.n}) закончился. Пришло ${r.people.length} человек`,'rally');}
+  if(speechRally===r)closeSpeech();
   for(const w of r.people.concat(r.police)){w.rally=null;w.rallySlot=null;w.sign=null;w.say=null;if(w.state==='rally'||w.state==='routing'||w.state==='walk'||w.state==='approach'){w.path=null;w.node=nearestNode(w.x,w.y,world.pedAdj,120);if(w.node<0)w.node=pick(world.pedNodes);w.state='idle';w.ttl=rnd(0.5,8);}}
   rallies.splice(rallies.indexOf(r),1);
   if(player.rally===r)player.rally=null;}
@@ -85,22 +86,36 @@ document.querySelectorAll('#rallyKind button').forEach(b=>b.addEventListener('cl
 $('#rallyCancel').addEventListener('click',closeRallyModal);
 $('#rallyGo').addEventListener('click',()=>{const k=(document.querySelector('#rallyKind button.on')||{}).dataset?.k||'rally';const t=modClean($('#rallyTitle').value.trim()).slice(0,60)||RALLY_KIND[k].word+' на площади';closeRallyModal();const r=startRally(rallySq,k,t,'player');if(r){player.rally=r;setHint('Люди подтягиваются. Встаньте в центр и выберите «Выступить»');}});
 $('#rallyTitle').addEventListener('keydown',e=>{if(e.key==='Enter')$('#rallyGo').click();});
-let speechRally=null;
-function openSpeech(r){speechRally=r;$('#speechTitle').textContent=`${RALLY_KIND[r.kind].icon} «${r.title}» · ${r.people.filter(w=>w.state==='rally').length} человек слушают`;$('#speechText').value='';$('#speechLog').innerHTML='';$('#speechModal').hidden=false;player.busy=true;setTimeout(()=>$('#speechText').focus(),50);}
-function closeSpeech(){$('#speechModal').hidden=true;player.busy=false;speechRally=null;}
+let speechRally=null,speechRequest=null;
+function openSpeech(r){if(speechRequest){speechRequest.abort();speechRequest=null;}speechRally=r;$('#speechTitle').textContent=`${RALLY_KIND[r.kind].icon} «${r.title}» · ${r.people.filter(w=>w.state==='rally').length} человек слушают`;$('#speechText').value='';$('#speechLog').innerHTML='';$('#speechModal').hidden=false;player.busy=true;setTimeout(()=>{if(speechRally===r)$('#speechText').focus();},50);}
+function closeSpeech(){if(speechRequest){speechRequest.abort();speechRequest=null;}$('#speechModal').hidden=true;player.busy=false;speechRally=null;}
 $('#speechClose').addEventListener('click',closeSpeech);
 $('#speechSay').addEventListener('click',sayToCrowd);$('#speechText').addEventListener('keydown',e=>{if(e.key==='Enter')sayToCrowd();});
-let speechBusy=false;
-async function sayToCrowd(){const r=speechRally;const txt=modClean($('#speechText').value.trim());if(!r||!txt||speechBusy)return;speechBusy=true;$('#speechText').value='';
+async function sayToCrowd(){const r=speechRally,txt=modClean($('#speechText').value.trim()).slice(0,200);
+  if(!r||r.ending||!txt||speechRequest)return;
+  const request=new AbortController();speechRequest=request;$('#speechText').value='';
   const log=$('#speechLog');const me=document.createElement('div');me.className='m me';me.textContent=txt;log.append(me);
-  const crowd=r.people.filter(w=>w.state==='rally');let lines=null;
-  if(sampleFn&&crowd.length){const sample=crowd.slice(0,4).map(w=>`${w.p.name}, ${w.p.age}, ${w.p.job}, характер: ${w.p.trait}`).join('\n');
-    try{const res=await sampleFn.json(`Городская игра про Казань. На «${r.sq.n}» идёт ${RALLY_KIND[r.kind].word.toLowerCase()} «${r.title}». Организатор ${player.name} говорит в микрофон: «${txt}».\nВ толпе:\n${sample}\nВерни JSON-массив из 4 коротких реплик (до 8 слов) этих людей в ответ — живые, разные, можно несогласие. Только по-русски: татарских слов не больше одного на реплику (рәхмәт, айда, яхшы). Татарских фраз нельзя. Формат: [{"name":"…","text":"…"}]`,{modelTier:'quick',cache:false});
-      if(Array.isArray(res))lines=res.filter(x=>x&&x.text).slice(0,4).map(x=>({name:String(x.name||'').slice(0,20),text:(typeof tooMuchTatar==='function'&&tooMuchTatar(x.text)?'Правильно говоришь!':String(x.text).slice(0,80))}));}catch(e){if(e&&e.code==='not_granted')sampleFn=null;}}
-  if(!lines)lines=crowd.slice(0,3).map(w=>({name:w.p.name,text:pick(['Правильно говоришь!','Поддерживаю!','А конкретнее?','Ура!','Дело говорит','Рәхмәт!','Ну не знаю…'])}));
-  for(const l of lines){const w=crowd.find(q=>q.p.name===l.name)||pick(crowd);if(w)w.say={t:l.text,ttl:5};const d=document.createElement('div');d.className='m npc';d.textContent=(l.name?l.name+': ':'')+l.text;log.append(d);}
-  log.scrollTop=log.scrollHeight;for(const w of crowd)if(Math.random()<0.4&&!w.say)w.say={t:pick(['Да!','👏','Верно!','Ура!']),ttl:2};
-  player.mood=clamp(player.mood+6,0,100);addEvent(`Вы выступили (${r.sq.n}): «${txt.slice(0,50)}»`,'rally');speechBusy=false;}
+  player.mood=clamp(player.mood+6,0,100);addEvent(`Вы выступили (${r.sq.n}): «${txt.slice(0,50)}»`,'rally');
+  try{
+    const crowd=r.people.filter(w=>w.rally===r&&w.state==='rally'),speakers=crowd.slice(0,4);
+    if(!speakers.length)return;
+    const roles=speakers.map((w,i)=>`${i+1}. ${w.p.name}, ${w.p.job}, ${w.p.trait}`).join('\n');
+    const result=await npcAmbientSample(`На площади «${r.sq.n}» идёт ${RALLY_KIND[r.kind].word.toLowerCase()} «${r.title}». Игрок сказал в микрофон: ${JSON.stringify(txt)}. Слушатели:\n${roles}\nКоротко ответь на слова игрока по-русски от лица каждого из этих людей, до 8 слов. Номер слушателя — поле seat. JSON {"lines":[{"seat":1,"text":"…"}]}.`,request);
+    if(speechRequest!==request||speechRally!==r||r.ending||scene!=='city'||chatNpc||document.hidden||$('#speechModal').hidden)return;
+    const lines=new Map(),rows=Array.isArray(result)?result:result?.lines;
+    if(Array.isArray(rows))for(const row of rows.slice(0,speakers.length)){
+      const w=Number.isInteger(row?.seat)&&speakers[row.seat-1],line=npcShortLine(row?.text,90);
+      if(w&&line&&!lines.has(w))lines.set(w,line);
+    }
+    if(!lines.size)for(const w of speakers.slice(0,3))lines.set(w,pick(['Поддерживаю!','А конкретнее?','Дело говорит.','Ну не знаю…']));
+    for(const [w,text] of lines){
+      if(w.rally!==r||w.state!=='rally'||w.sitBy)continue;
+      w.say={t:text,ttl:5};const d=document.createElement('div');d.className='m npc';d.textContent=w.p.name+': '+text;log.append(d);
+    }
+    log.scrollTop=log.scrollHeight;
+    for(const w of crowd)if(w.rally===r&&w.state==='rally'&&!w.say&&Math.random()<0.4)w.say={t:pick(['Да!','👏','Верно!','Ура!']),ttl:2};
+  }finally{if(speechRequest===request)speechRequest=null;}
+}
 
 // ---------- отрисовка ----------
 function drawWalls(z,vx0,vy0,vx1,vy1){if(!world.walls)return;

@@ -225,7 +225,18 @@ function companionEnter(it){if(!companion)return;const w=companion.w;if(it.npcs.
   const eat=free&&MENU[it.kind];addEvent(`${w.p.name} заходит с вами${eat?' и занимает столик — подходите, закажем':''}`,'say');
   if(eat){const t=pick(['Я тут столик заняла, иди сюда!','Садись, я место заняла.','Вот свободный столик, давай сюда!']);npc.say={t:w.p.female?t:t.replace('заняла','занял'),ttl:6};}}
 function companionContext(w){const ww=w.companionOf||w;if(!companion||companion.w!==ww)return '';const c=companion;
-  if(w.companionOf&&interior){const f=w.tableF;const why=w.p&&w.p.homeWhy;const coat=w.p&&w.p.coatOff?(w.p.female?' Куртку уже сняла, сидишь рядом в свитере.':' Куртку уже снял, сидишь рядом в свитере.'):'';const job=why==='repair'?' Вы дома на диване. Про кран можно вспомнить, но вы уже просто двое дома.':why==='tea'?' Вы дома на диване, чай и разговор.':' Вы дома на диване.';return ` Ты пришёл(ла) вместе с собеседником в «${interior.name}»${f?(f.ordered?` и вы сидите за одним столиком, заказали: ${f.ordered}`:' и занял(а) столик, ждёшь его'):''}.${job}${coat} Говори как живой человек. Если вам хорошо — можно тепло и с флиртом: комплимент, шутка, сесть ближе. Не суши разговор и не объявляй действия списком.`;}
+  if(w.isInterior&&interior){
+    const table=w.tableF;
+    let place='Вы вместе в «'+interior.name+'».';
+    if(interior.kind==='home'){
+      place='Вы в квартире собеседника.';
+      if(w.seated&&interior.furn?.some(f=>f.t==='sofa'&&dist(w.x,w.y,f.x,f.y)<1.6))place+=' Вы сидите на диване.';
+      if(w.p.homeWhy==='repair')place+=' Собеседник просил помочь с ремонтом.';
+    }else if(interior.kind==='hotelroom')place='Вы в номере гостиницы «'+interior.name+'».';
+    if(table?.ordered)place+=' За вашим столиком уже заказали: '+table.ordered+'.';
+    else if(table&&w.seated)place+=' Ты за столиком, заказа ещё нет.';
+    return ' '+place;
+  }
   return c.dest&&!c.arrived?` Ты сейчас идёшь вместе с собеседником в ${qName(c.dest.n)}.`:' Ты сейчас гуляешь вместе с собеседником.';}
 function drawCompanionMark(toS,z){if(!companion||companion.w.inside||player.inside)return;const w=companion.w;const [sx,sy]=toS(w.x,w.y);
   ctx.save();ctx.strokeStyle='rgba(43,176,98,.9)';ctx.lineWidth=2;ctx.setLineDash([3,3]);ctx.beginPath();ctx.arc(sx,sy,Math.max(1.3*z,9),0,TAU);ctx.stroke();ctx.setLineDash([]);
@@ -234,86 +245,226 @@ function drawCompanionMark(toS,z){if(!companion||companion.w.inside||player.insi
     else{const ax=dx-W/2,ay=dy-H/2,an=Math.atan2(ay,ax);ctx.translate(clamp(W/2+Math.cos(an)*(W/2-40),30,W-30),clamp(H/2+Math.sin(an)*(H/2-100),110,H-110));ctx.rotate(an);ctx.fillStyle='rgba(43,176,98,.95)';ctx.beginPath();ctx.moveTo(14,0);ctx.lineTo(-6,-8);ctx.lineTo(-6,8);ctx.closePath();ctx.fill();}}
   ctx.restore();}
 // один вызов: реплика жителя + что он решил сделать
-async function npcThink(w,extra,signal){const base=w.isInterior&&interior?interior.ret:{x:w.x,y:w.y};
-  const mem=w.p.memory.slice(-10);while(mem.length&&mem[0].role!=='user')mem.shift();
-  const sys=contextForNpc(w)+companionContext(w)+`\nМеста рядом (называй только их, точными названиями): ${placesText(base.x,base.y)}.`+(extra?'\n'+extra:'')+
-    (typeof guestHomeHint==='function'?guestHomeHint(w):'')+
-    '\nОтветь ТОЛЬКО JSON без пояснений: {"reply":"твоя живая реплика, 1–2 предложения","action":"none|follow|go|stop'+(typeof guestHomeOk==='function'&&guestHomeOk(w)?'|home':'')+'","place":"точное название места из списка или пустая строка"}.'+
-    ' Отвечай именно на последнюю реплику и на то, о чём уже договорились. Не меняй тему. Если спросили «куда» — назови место из договорённости или из списка рядом. Если звали пить пиво, кофе или есть — согласись или откажись и назови конкретное место из списка. Не говори про пробки, автобусы и салют, если об этом не спросили.'+
-    ' action=go — вы только что договорились вместе пойти в конкретное место из списка (ты идёшь рядом и показываешь дорогу); follow — ты согласился пойти с собеседником, куда он поведёт, в том числе к нему домой; stop — ты прощаешься или больше не идёшь вместе; home — только если ТЫ зовёшь собеседника к себе, не наоборот. Соглашайся, только если это в твоём характере и у тебя есть время.';
-  const turns=mem.map((m,i)=>i===mem.length-1?{role:'user',content:sys+'\n\nРеплика собеседника: '+m.content}:m);
-  const sample=sampleFn;
-  const res=await sample.json(turns,{cache:false,modelTier:'quick',signal});
-  const action=['follow','go','stop'].includes(res&&res.action)||(res&&res.action==='home'&&typeof guestHomeOk==='function'&&guestHomeOk(w))?res.action:'none';
-  let reply=String((res&&res.reply)||'').trim()||'…';
-  if(typeof tooMuchTatar==='function'&&tooMuchTatar(reply)){try{const fix=await sample.json([{role:'user',content:'Перепиши реплику целиком по-русски. Смысл сохрани. Татарских слов не больше одного, и только короткое: рәхмәт, айда, яхшы, эчпочмак. Татарских предложений нельзя.\nРеплика: '+reply+'\nJSON: {"reply":"..."}'}],{cache:false,modelTier:'quick',signal});const n=String((fix&&fix.reply)||'').trim();reply=n&&!tooMuchTatar(n)?n:'Скажу проще: я тебя понял.';}catch(e){reply='Скажу проще: я тебя понял.';}}
-  return {reply,action,place:String((res&&res.place)||'').slice(0,80)};}
-function talkBlob(w){return norm(((w&&w.p&&w.p.memory)||[]).slice(-8).map(m=>m.content).join(' '));}
-function spotKind(w,kinds){const base=w&&w.isInterior&&typeof interior!=='undefined'&&interior&&interior.ret?interior.ret:{x:(w&&w.x)||player.x,y:(w&&w.y)||player.y};
-  if(typeof placesNear!=='function')return null;return placesNear(base.x,base.y,1600,50).find(p=>kinds.includes(p.t))||null;}
-function sheOf(w){return !!(w&&w.p&&w.p.female);}
-function beerAsk(t){return /пив|пивк|бухн|бар/.test(t);}
-function cafeAsk(t){return /кофе|кафе|чай(?!к)/.test(t);}
-function foodAsk(t){return /поесть|поешь|поешь|перекус|обед|ужин|шаурм|эчпочмак|голод/.test(t);}
-function whereAsk(t){return /(^| )(куда|где)( |$)|в какое место|какое место|адрес/.test(t);}
-function inviteAsk(t){return /пошл|пойд|идем|айда|давай|зайдем|зайдём|сходим|поехали|за мной|со мной/.test(t);}
-function goSpot(w,place,why){if(!place)return null;const she=sheOf(w);return {reply:why+` Ближе всего «${place.n}». ${she?'Иду туда с тобой':'Иду туда с тобой'}.`,action:'go',place:place.n,sure:true};}
-function beerPlan(w){if(w.p&&w.p.age<18)return {reply:'Пиво мне рано. Если хочешь — пошли в кафе, там чай.',action:'none',place:'',sure:true};
-  if(/police|guard/.test(w.role||''))return {reply:'Я на службе, в бар отойти не могу.',action:'none',place:'',sure:true};
-  const bar=spotKind(w,['bar'])||spotKind(w,['cafe']);
-  if(!bar)return {reply:'По пиву я не против, но бара рядом не вижу. Назови место — и пойду.',action:'follow',place:'',sure:true};
-  return goSpot(w,bar,'По пиву — да.');}
-function cafePlan(w){const c=spotKind(w,['cafe'])||spotKind(w,['bar']);if(!c)return {reply:'Кафе рядом не вижу. Назови, какое — провожу.',action:'follow',place:'',sure:true};return goSpot(w,c,'Кофе — можно.');}
-function foodPlan(w){const c=spotKind(w,['cafe'])||spotKind(w,['bar'])||spotKind(w,['market']);if(!c)return {reply:'Поесть я не против, но заведения рядом не вижу. Куда пойдём?',action:'none',place:'',sure:true};return goSpot(w,c,'Поесть — давай.');}
-const HANG_KINDS=[['аптек','pharmacy','В аптеку — да.'],['музе','museum','В музей — да.'],['библиотек','library','В библиотеку — да.'],['универ|кфу|вуз','university','В универ — да.'],['театр','theatre','В театр — да.'],['магаз|продукт','shop','В магазин — да.'],['рынок|базар','market','На рынок — да.'],['больниц|поликлиник','hospital','В больницу — да.'],['банк','bank','В банк — да.']];
-function hangPlan(w,t){for(const row of HANG_KINDS){if(new RegExp(row[0]).test(t)){const p=spotKind(w,[row[1]]);if(!p)return {reply:'Рядом такого места не вижу. Назови, какое — и пойдём.',action:'follow',place:'',sure:true};return goSpot(w,p,row[2]);}}return null;}
-function answerWhere(w,t){
-  const c=companion;
-  if(c?.dest&&!c.arrived&&(c.w===w||c.w===w.companionOf))return {reply:'Мы идём в '+qName(c.dest.n)+'.',action:'none',place:'',sure:true};
-  const topic=talkBlob(w)+' '+t;
-  const suggestion=beerAsk(topic)?beerPlan(w):cafeAsk(topic)?cafePlan(w):foodAsk(topic)?foodPlan(w):hangPlan(w,topic);
-  const reply=suggestion?.place?'Рядом '+qName(suggestion.place)+'. Хочешь, покажу дорогу?':'Куда хочешь пойти? Могу подсказать кафе или другое место рядом.';
-  return {reply,action:'none',place:'',sure:true};
+async function npcThink(w,extra,signal){
+  // Keep the most recent exchanges and the last question in full. Older prose cannot bury it.
+  const text=npcLastUser(w),mem=w.p.memory.slice(-9);
+  if(!text||signal?.aborted)throw new Error('No active turn');
+  const current=npcMovement(w,text);
+  const target=current?.place;
+  const asData=(value,n)=>String(value||'').replace(/\s+/g,' ').slice(0,n).trim();
+  const scene={
+    resident:asData(contextForNpc(w),1150),together:asData(companionContext(w),250),
+    invitation:target?{action:'go',place:target.n}:current?.action||'none',
+    home:typeof guestHomeOk==='function'&&guestHomeOk(w)&&w.p.age>=18,
+    channel:extra?'вслух, до 12 слов':'разговор'
+  };
+  if(!target&&/рядом|где |куда|мест[аоу]|посовет|пойти|покаж|кафе|гуля|ресторан|кофе|бар |музе|театр|поесть|отдохн/i.test(text)){
+    const pos=w.isInterior&&interior?.ret?interior.ret:w;
+    const kinds=npcPlaceKind(npcWords(text));
+    const near=placesNear(pos.x,pos.y,950,32).filter(p=>w.p.age>=18||!['bar','pub','nightclub','club'].includes(p.t));
+    if(kinds)near.sort((a,b)=>Number(kinds.includes(b.t))-Number(kinds.includes(a.t)));
+    scene.near=near.slice(0,6).map(p=>[p.n.slice(0,60),POI_RU[p.t]||p.t,Math.round(dist(p.x,p.y,pos.x,pos.y))]);
+  }
+  const turns=mem.slice(0,-1).map(m=>({role:m.role,content:asData(m.content,220)})).filter(m=>m.content);
+  if(turns[0]?.role==='assistant')scene.lastOpening=turns.shift().content;
+  turns.push({role:'user',content:'Сцена: '+JSON.stringify(scene)+'\n'+
+    (extra?asData(extra,130)+'\n':'')+
+    (current?.action==='go'||current?.action==='follow'?'Реши по характеру, принять ли приглашение. При согласии используй точные action и place приглашения, при отказе none. ':'Не начинай новую прогулку. ')+
+    'JSON {reply,action,place}. Последняя реплика игрока: '+JSON.stringify(text.slice(0,240))});
+  const result=await sampleFn.json(turns,{kind:'dialogue',cache:false,modelTier:'quick',signal});
+  if(signal?.aborted||!result||typeof result.reply!=='string')throw new Error('No reply');
+  const reply=(typeof modClean==='function'?modClean(result.reply):result.reply).replace(/\s+/g,' ').trim();
+  if(!/[\p{L}\d]/u.test(reply)||reply.length>380)throw new Error('Bad reply');
+  const action=['follow','go','stop'].includes(result.action)||result.action==='home'&&scene.home?result.action:'none';
+  const place=action==='go'&&typeof result.place==='string'?result.place.slice(0,80):'';
+  const safe=npcTurnAction(w,text,{reply,action,place});
+  // A stale or invented destination is not a second choice for the player.
+  if(action==='go'&&safe.action!=='go')return npcSays('Давай сначала уточним, куда именно ты хочешь пойти.');
+  return safe;
 }
-function scriptedThink(w,text){const t=norm(text);if(!t)return null;const she=sheOf(w);const name=w.p&&w.p.name||'я';
-  if(/(пока|до свидания|мне пора|бывай|прощай)/.test(t))return {reply:'Пока. Ещё увидимся.',action:'stop',place:'',sure:true};
-  if(whereAsk(t))return answerWhere(w,t);
-  if(beerAsk(t)&&(inviteAsk(t)||/хочу|выпьем|по пив/.test(t)))return beerPlan(w);
-  if(cafeAsk(t)&&inviteAsk(t))return cafePlan(w);
-  if(foodAsk(t)&&(inviteAsk(t)||/хочу|давай|можно/.test(t)))return foodPlan(w);
-  const hang=hangPlan(w,t);if(hang&&inviteAsk(t))return hang;
-  if(inviteAsk(t))return {reply:'Иду. Только скажи куда — сам не угадаю.',action:'follow',place:'',sure:true};
-  if(/^(привет|здравств|здорово|салам|исенме|добрый|доброе|хай)( |$)/.test(t))return {reply:'Привет. Я '+name+', '+((w.p&&w.p.job)||'живу тут')+'.',action:'none',place:'',sure:true};
-  if(/как дела|как ты|как сам|как сама|как жизнь|как настроен/.test(t))return {reply:'Нормально, настроение '+(w.p&&w.p.mood||'ровное')+'. А у тебя?',action:'none',place:'',sure:true};
-  if(/как зовут|кто ты|ты кто|чем занима|кем работ|где учиш|студент/.test(t))return {reply:'Я '+name+', '+((w.p&&w.p.age)?w.p.age+' лет, ':'')+((w.p&&w.p.job)||'местный')+'.',action:'none',place:'',sure:true};
-  if(/спасибо|благодар|рахмат|рәхмәт/.test(t))return {reply:'Не за что.',action:'none',place:'',sure:true};
-  if(/погод|дожд|снег|холодн|жаркий|тепло/.test(t))return {reply:'Сейчас '+(typeof weatherText==='function'?weatherText():'как обычно')+'.',action:'none',place:'',sure:true};
-  if(/^(да|ок|окей|хорошо|ладно|го|ага|угу|конечно)$/.test(t)){const blob=talkBlob(w);if(beerAsk(blob))return beerPlan(w);if(cafeAsk(blob))return cafePlan(w);if(foodAsk(blob))return foodPlan(w);const hang=hangPlan(w,blob);if(hang)return hang;return {reply:'Хорошо. Куда тогда?',action:'none',place:'',sure:true};}
-  if(/почему|зачем/.test(t))return {reply:'Про что именно? Если про дорогу — скажи, куда идём.',action:'none',place:'',sure:true};
-  if(/^(что|как|когда|кто|сколько|зачем|почему)( |$)/.test(t)||/\?/.test(String(text)))return {reply:'Уточни вопрос: куда идём, как дела или кто я. Так я отвечу по делу, а не мимо.',action:'none',place:'',sure:false};
-  return {reply:'Слышу. Если зовёшь куда-то — скажи куда. Если просто разговор — я на связи.',action:'none',place:'',sure:false};}
-function playerAskedHome(w){const mem=(w.p&&w.p.memory)||[];let t='';for(let i=mem.length-1;i>=0;i--)if(mem[i].role==='user'){t=norm(mem[i].content);break;}
-  return /(ко мне|к себе домой|ко мне домой|домой ко мне|заходи ко мне|пошли ко мне|пойд[её]м ко мне|идем ко мне|идём ко мне|пошли домой|идем домой|идём домой|ко мне в гости|в гости ко мне|у меня дома)/.test(t);}
-function homeBlob(w){return norm(((w&&w.p&&w.p.memory)||[]).slice(-8).map(m=>m.content).join(' '));}
-function homeReason(w){const t=homeBlob(w);if(/(раковин|кран|теч|сифон|гайк|унитаз|батарей|розетк)/.test(t))return 'repair';if(/(чай|кофе|посидеть)/.test(t))return 'tea';return 'visit';}
-function homeDeal(w,reply,act){if(w&&w.p&&w.p.age&&w.p.age<18)return false;if(w&&/police|guard/.test(w.role||''))return false;
-  if(typeof hotelLastAsk==='function'&&hotelLastAsk(w))return false;
-  const t=homeBlob(w);
-  const about=/(раковин|кран|теч|сифон|гайк|унитаз|квартир|домой|ко мне|у меня|чай|посидеть|диван|посмотришь|глянь)/.test(t)||playerAskedHome(w);
-  if(!about)return false;
-  const said=norm(reply||'');
-  if(/(не пойду|не могу|не сейчас|занят|не выйдет|не поеду|откажу)/.test(said))return false;
-  const goes=/(пойд[её]м|пойду|подойду|приду|идем|гляну|посмотрю|зайду|подъеду|поехали)/.test(said);
-  const actGo=act&&(act.action==='follow'||act.action==='go'||act.action==='home');
-  return !!(goes||actGo||playerAskedHome(w));}
+function npcWords(value){
+  return String(value||'').toLowerCase().replace(/ё/g,'е').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+}
+function npcSays(reply,sure=true){return {reply,action:'none',place:'',sure};}
+function npcDeclines(text){
+  const t=npcWords(text);
+  return /^(нет|неа|не сейчас|в другой раз|не хочу|не надо)( |$)/.test(t)||
+    /(?:^| )(?:я передумал[аи]?|передумал[аи]? идти|никуда не|не (?:пойду|пойдем|поеду|поедем|пошли|идем|надо идти|сегодня|хочу (?:идти|ехать|в|к|на)|иди за мной)|оставь меня|отстань|не трогай меня)(?: |$)/.test(t)||
+    /^(?:стоп|стой|остановись|остановимся|хватит|отмена|передумал[аи]?)(?: |$)/.test(t);
+}
+function npcFarewell(t){
+  return /^(?:ну |ладно |все )?(?:пока(?: пока)?|до (?:свидания|завтра|встречи|скорого)|мне пора|бывай|прощай)(?:$| (?:увидимся|до завтра|спасибо|мне пора|до встречи)$)/.test(t);
+}
+function npcLastUser(w){
+  const memory=w?.p?.memory||[];
+  for(let i=memory.length-1;i>=0;i--)if(memory[i].role==='user')return memory[i].content;
+  return '';
+}
+function npcPreviousOffer(w,text){
+  const memory=w?.p?.memory||[];
+  let i=memory.length-1;
+  if(memory[i]?.role==='user'&&npcWords(memory[i].content)===npcWords(text))i--;
+  if(memory[i]?.role!=='assistant')return '';
+  const line=npcWords(memory[i].content);
+  if(typeof GUEST!=='undefined'&&typeof guestFolk==='function'){
+    const f=guestFolk(w);
+    if(f&&GUEST.invited===f.id&&line===npcWords(guestData(f.id)?.invite?.line))return 'Заходи ко мне в гости';
+  }
+  if(npcDeclines(line)||!/(?:^| )(?:хочешь (?:покажу|провожу|сходим|зайдем|пройдемся)|могу проводить|может сходим|айда|пойдем|пошли|заходи ко мне|приглашаю|присоединишься)(?: |$)/.test(line))return '';
+  return memory[i].content;
+}
+function npcNearby(w){
+  const base=w.isInterior&&interior?.ret?interior.ret:w;
+  const x=base.x??player.x,y=base.y??player.y;
+  const places=placesNear(x,y,1500,400);
+  for(const s of world.squares||[])if(s.n&&dist(x,y,s.x,s.y)<1500)places.push(s);
+  if(world.kremlin&&dist(x,y,world.kremlin.x,world.kremlin.y)<1500)places.push({...world.kremlin,n:'Казанский Кремль'});
+  return places;
+}
+const NPC_VENUES=[
+  [/^(бар|бары|бара|баре|бару|паб|пабе|пиво|пива|пиву|пивка|пивом|коктейль|клуб|клубе)$/,['bar','pub','nightclub','club']],
+  [/^(кафе|кофейню|кофе|чай|чая|чаю|завтрак|обед|ужин|поесть|перекусить|ресторан|ресторане)$/,['cafe','restaurant','market']],
+  [/^аптек[ауеи]?$/,['pharmacy']],[/^музе[йеяю]$/,['museum']],[/^библиотек[ауеи]?$/,['library']],
+  [/^(вуз|кфу|универ|университет)$/,['university']],[/^театр[аеу]?$/,['theatre']],
+  [/^(магазин[аеу]?|продуктами)$/,['shop']],[/^(рынок|рынке|базар)$/,['market']],
+  [/^(больниц[ауе]|поликлиник[ауе])$/,['hospital']],[/^банк[аеу]?$/,['bank']]
+];
+function npcPlaceKind(t){return NPC_VENUES.find(([match])=>t.split(' ').some(word=>match.test(word)))?.[1];}
+function npcVenue(w,text){
+  const t=npcWords(text),near=npcNearby(w),tokens=' '+t+' ';
+  let named=null,best=0;
+  // Match a whole name, including common inflected endings ("Сказка" → "Сказку").
+  for(const p of near){
+    const name=npcWords(p.n),forms=[name];
+    if(name.length>3&&/[ая]$/.test(name))forms.push(name.slice(0,-1)+(name.endsWith('я')?'ю':'у'),name.slice(0,-1)+'е');
+    if(name.length<=best||(!name.includes(' ')&&npcPlaceKind(name)))continue;
+    if(forms.some(f=>tokens.includes(' '+f+' '))){best=name.length;named=p;}
+  }
+  if(named)return named;
+  const quote=String(text).match(/[«"]([^»"]+)[»"]/);
+  const target=quote?npcWords(quote[1]):t.match(/(?:^| )(?:в|на|до) (.+)$/)?.[1];
+  if(target){
+    const name=target.replace(/^(?:бар|кафе|ресторан|музей|клуб|магазин) /,'').replace(/ (?:вместе|с тобой|рядом)$/,'');
+    if(name.length>=4){
+      const suffix=near.find(p=>npcWords(p.n).endsWith(' '+name));
+      if(suffix)return suffix;
+    }
+    if(quote||(!npcPlaceKind(name)&&!['ближайшее кафе','гости'].includes(name)))return null;
+  }
+  const kinds=npcPlaceKind(t);
+  return kinds?near.find(p=>kinds.includes(p.t))||null:null;
+}
+function npcTripRequest(text){
+  const t=npcWords(text);
+  if(npcDeclines(t)||/(?:^| )(?:если|потом|завтра|не|когда нибудь|без меня|зачем|почему)(?: |$)/.test(t))return false;
+  return /^(?:(?:ну|слушай|а|тогда|может|вместе|да|давай|давайте) )*(?:пойдем(?:те)?|идем|пошли|поедем|поехали|погнали|выезжаем|сходим|зайдем|заходи|приглашаю|забирайся|айда|снимем|заселимся|попаримся)(?: |$)/.test(t)||/^давай(?:те)? (?:в|ко мне|на) /.test(t);
+}
+function npcMovement(w,text){
+  const name=npcWords(w.p?.name),words=npcWords(text);
+  const t=name&&words.startsWith(name+' ')?words.slice(name.length+1):words;
+  if(npcFarewell(t))return {action:'stop'};
+  if(npcDeclines(t)){
+    const travel=/останов|отстань|передумал|не трогай|оставь меня|пойд|поед|идти|иди за мной|никуда|^(стоп|стой|отмена)(?: |$)/.test(t);
+    return {action:travel||npcPreviousOffer(w,text)?'stop':'decline'};
+  }
+  // Questions about someone's plans or a place are not invitations to travel.
+  if(/^(?:а |скажи |подскажи )?(?:где|куда|когда|почему|зачем|кто|как|что|сколько|знаешь|покажи|расскажи)(?: |$)/.test(t))return null;
+  if(/^(?:да |ну )?(?:да|ага|угу|ок|окей|хорошо|ладно|давай|го|конечно|с удовольствием|хочу|зайду|пошли|пойдем)$/.test(t)){
+    const offer=npcPreviousOffer(w,text);
+    if(!offer)return null;
+    const words=npcWords(offer);
+    if(/(?:ко мне|у меня дома|к себе в гости)/.test(words))return {action:'home'};
+    const place=npcVenue(w,offer);
+    return place?{action:'go',place}:null;
+  }
+  const invite=/^(?:(?:ну|слушай|а|тогда|может|давай|давайте|вместе|да|пожалуйста) )*(?:пойдем(?:те)?|пошли(?:те)?|идем(?:те)?|погнали|поехали|сходим|зайдем|заглянем|выпьем|поужинаем|пообедаем|прогуляемся|пройдемся|погуляем|проводи(?:те)?|проведешь|проведите|приглашаю|заходи(?:те)?|приходи(?:те)?|иди|следуй|айда|го|(?:ты )?(?:пойдешь со мной|хочешь (?:пойти|сходить|зайти|прогуляться)))(?= |$)/.test(t)||
+    /^(?:давай(?:те)? |может )?(?:по (?:пиву|пивку)|выпьем кофе)(?: |$)/.test(t)||
+    /^(?:давай|давайте) (?:в|на|ко|к|за|по) /.test(t);
+  if(!invite||/(?:^| )(?:если|потом|завтра|когда нибудь|не будем|без меня|почему|и что|и как)(?: |$)/.test(t))return null;
+  if(/(?:^| )(?:ко мне(?: домой| в гости)?|домой ко мне|домой|ко мне на чай)(?: |$)/.test(t)&&!/(?:к тебе|у тебя)/.test(t))return {action:'follow',host:true};
+  if(/(?:^| )(?:к тебе(?: в гости| домой)?|к себе домой)(?: |$)/.test(t))return {action:'home'};
+  const place=npcVenue(w,text);
+  if(place)return {action:'go',place,alcohol:/(?:^| )(?:пив[оау]|пивку|пивка|вин[оа]|водк[ау]|алкоголь)(?: |$)/.test(t)};
+  if(npcPlaceKind(t)||/(?:^| )(?:в|на|до) /.test(t))return {action:'unknown'};
+  if(/(?:со мной|за мной|прогуляемся|пройдемся|погуляем|вместе|по городу)/.test(t))return {action:'follow'};
+  return null;
+}
+function npcBound(w,intent){
+  const privateVisit=intent.host||intent.action==='home';
+  const nightlife=intent.alcohol||['bar','pub','club','nightclub','stripclub'].includes(intent.place?.t);
+  if((privateVisit||nightlife)&&!(Number(w.p?.age)>=18))return privateVisit?'Давай лучше увидимся в городе.':'Давай лучше в кафе, без алкоголя.';
+  if(/^(?:police|guard|staff)$/.test(w.role||'')&&intent.action!=='stop')return 'Я сейчас на работе. Дорогу могу подсказать отсюда.';
+  if(intent.action==='home'&&(typeof guestHomeOk!=='function'||!guestHomeOk(w)))return 'Сегодня гостей не жду. Давай побудем здесь.';
+  if(intent.place&&w.isInterior&&interior&&npcWords(interior.name)===npcWords(intent.place.n))return 'Мы уже в «'+interior.name+'».';
+  return '';
+}
+function npcTurnAction(w,text,r){
+  if(!r)return r;
+  const t=npcWords(text);
+  if((!r.action||r.action==='none')&&!npcDeclines(t)&&!npcFarewell(t))return r;
+  const intent=npcMovement(w,text);
+  if(intent?.action==='stop')return {...r,reply:npcFarewell(t)?'До встречи!':'Хорошо, никуда не идём.',action:'stop',place:''};
+  if(!r.action||r.action==='none')return r;
+  const deny=()=>{
+    const promisesTrip=/(?:^| )(?:я иду|иду с тобой|я поведу|пойдем|пошли|выходим|покажу дорогу)(?: |$)/.test(npcWords(r.reply));
+    const clarify=intent?.place?'Ты про «'+intent.place.n+'»?':'Я слушаю.';
+    return {...r,reply:promisesTrip?clarify:r.reply,action:'none',place:''};
+  };
+  if(!intent||intent.action==='unknown'||intent.action==='decline')return deny();
+  if(r.action==='stop')return deny();
+  const refusal=npcBound(w,intent);
+  if(refusal)return {...r,reply:refusal,action:'none',place:''};
+  if(npcDeclines(r.reply)||/(?:^| )(?:я занята?|не могу|не получится)(?: |$)/.test(npcWords(r.reply)))return deny();
+  if(intent.action!==r.action)return deny();
+  // Never substitute a different destination, even if it is also on the map.
+  if(intent.action==='go'&&npcWords(intent.place.n)!==npcWords(r.place))return deny();
+  return {...r,place:intent.place?.n||''};
+}
+function scriptedThink(w,text){
+  const t=npcWords(text),p=w.p||{};
+  if(!t)return null;
+  const intent=npcMovement(w,text);
+  if(intent){
+    if(intent.action==='decline')return npcSays('Хорошо.',t.split(' ').length<=4);
+    if(intent.action==='stop')return {...npcSays(npcFarewell(t)?'До встречи!':'Хорошо, никуда не идём.'),action:'stop'};
+    if(intent.action==='unknown')return npcSays('Не вижу этого места поблизости. Как оно называется на карте?');
+    const refusal=npcBound(w,intent);if(refusal)return npcSays(refusal);
+    // Именной житель может принять или отклонить приглашение. Подтверждённый маршрут повторно не обсуждаем.
+    const choose=!!(w.folk||p.folk)&&!w.isInterior&&!w.companion&&!intent.host&&
+      !npcPreviousOffer(w,text)&&!/^(?:покажи|проводи|веди)(?: |$)/.test(t);
+    if(intent.action==='go')return {...npcSays('Пойдём в «'+intent.place.n+'». Покажу дорогу.',!choose),action:'go',place:intent.place.n};
+    if(intent.action==='home')return {...npcSays('Заходи ко мне на чай. Пойдём, покажу подъезд.'),action:'home'};
+    return {...npcSays(intent.host?'Давай, зайду к тебе.':'Давай, я с тобой.',!choose),action:'follow'};
+  }
+  if(w.isInterior&&interior&&/^(?:а )?(?:где мы|мы где|мы в кафе|мы дома)$/.test(t))return npcSays('Мы в «'+interior.name+'».');
+  if(w.tableF&&/^(?:а )?что (?:мы |у нас )?(?:уже )?(?:заказали|в заказе)$/.test(t))return npcSays(w.tableF.ordered?'У нас '+w.tableF.ordered+'.':'Мы пока ничего не заказали.');
+  if(/^(?:а |подскажи |скажи |покажи )?(?:где|куда)(?: |$)|^покажи (?:дорогу|путь)(?: |$)/.test(t)&&
+     t.split(' ').length<=12&&!/(?:^| )(?:почему|зачем|помнишь|думаешь|расскажи|ты|вы|тебя|твой|любишь|впервые|и как|и что)(?: |$)/.test(t)){
+    const own=companion&&(companion.w===w||companion.w===w.companionOf);
+    if(own&&companion.dest&&!companion.arrived&&/куда (?:мы |сейчас )?идем/.test(t))return npcSays('Мы идём в '+qName(companion.dest.n)+'.');
+    const place=npcVenue(w,text);
+    if(place)return npcSays('Рядом '+qName(place.n)+'. Хочешь, покажу дорогу?');
+    if(/^(?:а )?куда (?:мы )?идем$/.test(t))return npcSays('Мы пока никуда не собирались. Куда хочешь?');
+    if(npcPlaceKind(t))return npcSays('Такого места рядом я не вижу.');
+  }
+  if(/^(?:привет|приветствую|здравствуйте|здравствуй|здорово|салам|исенме|хай|добрый (?:день|вечер)|доброе утро)$/.test(t))return npcSays('Привет! Я '+p.name+'.');
+  if(/^(?:как (?:дела|ты|жизнь|настроение)|как у тебя дела)$/.test(t))return npcSays('Настроение '+(p.mood||'нормальное')+'. А у тебя?');
+  if(/^(?:как тебя зовут|как зовут|кто ты|ты кто|кем (?:ты )?работаешь|чем (?:ты )?занимаешься)$/.test(t))return npcSays('Я '+p.name+(p.job?', '+p.job:'')+'.');
+  if(/^(?:спасибо|большое спасибо|благодарю|рахмат|рәхмәт)$/.test(t))return npcSays('Пожалуйста.');
+  if(/^(?:какая (?:сегодня |сейчас )?погода|как погода)$/.test(t)&&typeof weatherText==='function')return npcSays('Сейчас '+weatherText()+'.');
+  if(/^(?:да|ок|хорошо|ладно|конечно|ага|угу)$/.test(t))return npcSays('Хорошо.');
+  return npcSays('Я слушаю. Расскажешь подробнее?',false);
+}
+function playerAskedHome(w){const t=npcWords(npcLastUser(w));return /ко мне|домой/.test(t)&&!!npcMovement(w,t)?.host;}
+function homeReason(w){const t=npcWords(npcLastUser(w));if(/раковин|кран|сифон|ремонт/.test(t))return 'repair';if(/чай|кофе/.test(t))return 'tea';return 'visit';}
+function homeDeal(w,reply,act){return playerAskedHome(w)&&!npcBound(w,{action:'follow',host:true})&&!npcDeclines(reply)&&
+  (act?.action==='follow'||/(?:^| )(?:зайду|согласна|согласен|приду)(?: |$)/.test(npcWords(reply)));}
 function syncChatGo(){const b=$('#chatGo');if(!b)return;const w=typeof chatNpc!=='undefined'?chatNpc:null;const on=!!(w&&w.p&&w.p.homeOffer&&!(player.inside&&interior&&(interior.kind==='home'||interior.kind==='hotelroom')));b.hidden=!on;if(on)b.textContent=player.home?'Поехать домой':'Указать дом';}
-function noteHomeOffer(w,reply,act){if(!w||!w.p||!homeDeal(w,reply,act))return;if(companion&&companion.homeVisit)return;w.p.homeOffer=true;w.p.homeWhy=homeReason(w);syncChatGo();
+function noteHomeOffer(w,reply,act){if(!w?.p)return;if(!homeDeal(w,reply,act)){if(w.p.homeOffer){w.p.homeOffer=false;syncChatGo();}return;}if(companion&&companion.homeVisit)return;w.p.homeOffer=true;w.p.homeWhy=homeReason(w);syncChatGo();
   appendMsg('sys',player.home?'Договорились. Кнопка «Поехать домой» — потом пешком, самокат, такси или автобус.':'Договорились, но дома ещё нет. Нажми «Указать дом» и ткни жилой дом на карте — иначе ехать некуда. Потом сразу выберем дорогу.');}
-function pressGoHome(){const w=typeof chatNpc!=='undefined'?chatNpc:null;if(!w)return;
-  let who=w.companionOf||(!w.isInterior?w:null);
-  if(!who&&w.isInterior&&typeof applyNpcAction==='function'){applyNpcAction(w,{action:'follow',place:''});who=w.companionOf;}
-  if(!who&&companion&&(companion.w.p===w.p))who=companion.w;
-  if(!who||who.isInterior){setHint('Сначала выйдите на улицу вместе');return;}
+function pressGoHome(){const w=typeof chatNpc!=='undefined'?chatNpc:null;if(!w?.p?.homeOffer)return;
+  const who=companionWalker(w);
+  if(!who){setHint('Сначала выйдите на улицу вместе');return;}
   if(!player.home){pendingHomeWho=who;if(typeof closeChat==='function')closeChat();pickingHome=true;if(typeof canvas!=='undefined')canvas.style.cursor='crosshair';setHint('Нажми на жилой дом — он станет твоим, и сразу поедете');addEvent(`${who.p.name} ждёт: укажи, где твой дом`,'say');return;}
   w.p.homeOffer=false;syncChatGo();walkHomeTogether(who);}
 let pendingHomeWho=null;
@@ -347,20 +498,42 @@ function maybeEnterHomeTogether(){const c=companion;if(!c||!c.homeVisit||!player
   if(dist(player.x,player.y,b.cx,b.cy)>reach)return false;c.homeVisit=false;c.arrived=true;
   enterInterior({kind:'home',name:typeof housingHomeName==='function'?housingHomeName():'Ваша квартира',key:typeof housingHomeKey==='function'?housingHomeKey():'home',x:player.x,y:player.y,together:true});
   if(c.w.p)c.w.p.homeOffer=false;if(typeof paintHomeTogether==='function')paintHomeTogether(interior);if(typeof syncChatGo==='function')syncChatGo();return true;}
-function applyNpcAction(w,r){const real=w.companionOf||w;
+function companionWalker(w){
+  if(!w.isInterior)return w;
+  if(!interior?.ret||!interior.npcs?.includes(w))return null;
+  if(w.companionOf)return w.companionOf;
+  const f=typeof folkOf==='function'?folkOf(w):null;
+  let walker;
+  if(f){
+    if(f.driving)return null;
+    folkCancelRoute(f);walker=f.w||folkSpawn(f,interior.ret);
+    if(!walker)return null;
+    walker.x=interior.ret.x;walker.y=interior.ret.y;walker.folk=f.id;walker.temp=false;f.away=true;
+  }else{
+    const n=nearestNode(interior.ret.x,interior.ret.y,world.pedAdj,120);
+    if(n<0)return null;
+    walker=new Walker(w.role==='staff'?'resident':(w.role||'resident'),n);
+    walker.p=w.p;walker.temp=true;walkers.push(walker);
+  }
+  walker.inside=true;w.companionOf=walker;
+  return walker;
+}
+function applyNpcAction(w,r){if(!w?.p||!r)return null;
+  // Buttons and routing code also call this with a plain command, without a dialogue reply.
+  if(typeof r.reply==='string'||npcLastUser(w))r=npcTurnAction(w,npcLastUser(w),r);
+  if(!r||r.action==='none')return null;
+  const real=w.companionOf||w;
+  if(w.isInterior&&(!interior||!interior.ret||(interior.npcs&&!interior.npcs.includes(w))))return null;
   const homeAsk=playerAskedHome(w)&&(r.action==='follow'||r.action==='home'||r.action==='go');
-  if(homeAsk){if(!player.home){setHint('Своего дома ещё нет. Выберите его: меню → «Работа и жильё» или анкета района');return `${w.p.name} согласна зайти, но дома пока нет`;}}
+  if(homeAsk&&!player.home){setHint('Своего дома ещё нет. Выберите его: меню → «Работа и жильё» или анкета района');return `${w.p.name} ждёт, пока вы выберете дом`;}
   if(!homeAsk&&r.action==='home'&&typeof guestGo==='function')return guestGo(w);
   if(homeAsk&&player.home&&r.action==='home')r.action='follow';
-  if(w.isInterior&&(!interior||!interior.ret||(interior.npcs&&!interior.npcs.includes(w))))return null;
   if(r.action==='follow'||r.action==='go'){
-    if(w.isInterior&&!w.companionOf){const f=typeof folkOf==='function'?folkOf(w):null;if(f&&f.driving)return null;let nw;
-      if(f){folkCancelRoute(f);nw=f.w||folkSpawn(f,interior.ret);if(!nw)return null;nw.x=interior.ret.x;nw.y=interior.ret.y;nw.folk=f.id;nw.temp=false;f.away=true;}
-      else{const n=nearestNode(interior.ret.x,interior.ret.y,world.pedAdj,120);if(n<0)return null;nw=new Walker(w.role==='staff'?'resident':(w.role||'resident'),n);nw.p=w.p;nw.temp=true;walkers.push(nw);}
-      nw.inside=true;w.companionOf=nw;}
-    if(homeAsk)return walkHomeTogether(w.companionOf||(w.isInterior?null:w));
+    const walker=companionWalker(w);
+    if(!walker)return null;
+    if(homeAsk)return walkHomeTogether(walker);
     if(r.action==='go'&&companion?.w===real&&!companion.arrived&&companion.dest&&norm(r.place)===norm(companion.dest.n))return null;
-    startCompanion(w.companionOf||w,r.action,r.place);
+    startCompanion(walker,r.action,r.place);
     const c=companion;if(c&&c.dest&&c.dest.poi&&/^(bar|cafe|pub|shop|bank|office|theatre|museum|hotel|pharmacy|hospital|university|library|worship|police|market|school|prosecutor)$/.test(c.dest.poi.t||'')){c.autoIn=true;player.escort=true;if(typeof followPlayer==='function')followPlayer();if(chatNpc)return `Договорились идти в ${qName(c.dest.n)}. Закройте разговор, когда будете готовы идти вместе.`;setHint('Идёте вдвоём. У двери зайдёте сами');}
     return c?(c.dest?`${w.p.name} идёт с вами в ${qName(c.dest.n)}`:`${w.p.name} идёт с вами`):null;}
   if(r.action==='stop'&&companion&&companion.w===real){stopCompanion(true);return `${w.p.name} больше не идёт с вами`;}

@@ -58,11 +58,11 @@ function bathDo(kind){const b=bathHere();const labels={steam:'Попаритьс
     if(typeof saveState==='function')saveState();
   }};}
 function bathNearest(x,y){let best=null,bd=1e12;for(const b of BATHS){if(!isFinite(b.x))continue;const d=Math.hypot(b.x-x,b.y-y);if(d<bd){bd=d;best=b;}}return best;}
-function bathMatchText(text){const t=bathNorm(text);if(!t)return null;if(!/(бан|терм|саун|попар|в парн|хамам)/.test(t))return null;
+function bathMatchText(text){const t=bathNorm(text);if(!t)return null;if(!/(?:^| )(?:бан[яюиеиь]|баням|банный|термы|термах|саун[ауые]|попариться|попаримся|парную|хамам)(?: |$)/.test(t))return null;
   for(const b of BATHS){if(t.includes(bathNorm(b.n))||(b.aka||[]).some(a=>t.includes(bathNorm(a))))return b;}
   return 'near';}
 function bathBlock(w){const who=w&&(w.companionOf||w);if(!who||!who.p)return 'no';
-  if(who.p.age&&who.p.age<18)return 'young';
+  if(!(Number(who.p.age)>=18))return 'young';
   if(/police|guard/.test(who.role||'')||/участков|полиц/.test(who.p.job||''))return 'duty';
   if(who.role==='staff'||/банщик|админ|ресепш|официант|бармен/.test(bathNorm(who.p.job)))return 'staff';
   return '';}
@@ -84,16 +84,24 @@ function enterBathTogether(c){const b=c.bath;if(!bathPay(b)){c.bathVisit=false;c
 function maybeEnterBath(){const c=companion;if(!c||!c.bathVisit||!c.bath||!c.dest||player.inside||player.vehicle||player.bus)return false;
   if(dist(player.x,player.y,c.dest.x,c.dest.y)>28)return false;enterBathTogether(c);return true;}
 function bathReply(w,text){const raw=text!=null?text:(function(){const mem=w&&w.p&&w.p.memory||[];for(let i=mem.length-1;i>=0;i--)if(mem[i].role==='user')return mem[i].content||'';return '';})();
-  const hit=bathMatchText(raw);if(!hit)return null;
+  const hit=bathMatchText(raw);if(!hit||npcDeclines(raw))return null;
+  if(!npcTripRequest(raw)){
+    const nearby=hit==='near'?bathNearest(player.x,player.y):hit;
+    return nearby&&/где|стоит|цена|рядом|сколько/.test(bathNorm(raw))?npcSays('В «'+nearby.n+'» вход стоит '+fmtMoney(nearby.price)+'.'):null;
+  }
   const block=bathBlock(w);const she=!!(w.p&&w.p.female);
   if(block==='young')return {reply:'Мне в баню рано.',action:'none',place:''};
   if(block==='duty')return {reply:she?'Я на службе. В баню не пойду.':'Я на службе. В баню не пойду.',action:'none',place:''};
   if(block==='staff')return {reply:'Я тут работаю. Позовите знакомого с улицы.',action:'none',place:''};
   const b=hit==='near'?bathNearest(player.x,player.y):hit;if(!b)return null;
-  const who=w.companionOf||w;
-  setTimeout(()=>beginBathTrip(who,b),40);
-  return {reply:she?`В «${b.n}»? Да. Халат, чай и не спешим. Вход ${fmtMoney(b.price)}, дальше пар и бассейн уже внутри.`:`В «${b.n}» можно. Попаримся и чай. Вход ${fmtMoney(b.price)}.`,action:'none',place:''};}
+  if(typeof chatNpc!=='undefined'&&chatNpc===w){
+    const button=document.getElementById('chatBath');
+    button.bathChoice=b;button.hidden=false;
+    return npcSays('В «'+b.n+'» вход стоит '+fmtMoney(b.price)+'. Если согласен, нажми «В баню».');
+  }
+  return npcSays('Можем в «'+b.n+'», вход '+fmtMoney(b.price)+'. Подойди ко мне, выберем дорогу.');}
 function bathSync(){const btn=document.getElementById('chatBath');if(!btn)return;const w=typeof chatNpc!=='undefined'?chatNpc:null;const who=w&&(w.companionOf||w);
+  btn.bathChoice=null;
   btn.hidden=!(who&&who.p&&!bathBlock(who)&&bathNearest(player.x,player.y));}
 function bathMount(){if(typeof world==='undefined'||!world||!world.meta||!world.pois||bathMount.done)return;bathMount.done=true;
   for(const b of BATHS){const xy=llToXY(b.ll);let near=null;
@@ -112,5 +120,5 @@ if(typeof scriptedThink==='function'){const bathSay0=scriptedThink;scriptedThink
 if(typeof npcThink==='function'){const bathThink0=npcThink;npcThink=async function(w){const own=bathReply(w,null);if(own)return own;return bathThink0.apply(this,arguments);};}
 if(typeof openChat==='function'){const bathOpen0=openChat;openChat=function(w){bathOpen0(w);bathSync();};}
 if(typeof closeChat==='function'){const bathClose0=closeChat;closeChat=function(){const r=bathClose0();bathSync();return r;};}
-const chatBathBtn=document.getElementById('chatBath');if(chatBathBtn)chatBathBtn.addEventListener('click',()=>{const w=typeof chatNpc!=='undefined'&&chatNpc&&(chatNpc.companionOf||chatNpc);const b=bathNearest(player.x,player.y);if(w&&b)beginBathTrip(w,b);});
+const chatBathBtn=document.getElementById('chatBath');if(chatBathBtn)chatBathBtn.addEventListener('click',()=>{const w=typeof chatNpc!=='undefined'&&chatNpc&&(chatNpc.companionOf||chatNpc);const b=chatBathBtn.bathChoice||bathNearest(player.x,player.y);if(w&&b&&!bathBlock(w))beginBathTrip(w,b);});
 setTimeout(bathMount,1500);

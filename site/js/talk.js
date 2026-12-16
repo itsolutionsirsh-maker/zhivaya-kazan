@@ -1,30 +1,91 @@
 // ===== Разговор вслух: игроки рядом и жители слышат =====
 const HEAR_R=45;          // на каком расстоянии слышно (м)
 let sayCounter=0,saySent=null;
+let streetTurn=null,ambientNext=0;
+// Some embedded providers ignore AbortSignal. Release the UI on timeout even in that case.
+async function npcSampleWithin(request,ms,send){
+  if(request.signal.aborted)return null;
+  let stop;
+  const cancelled=new Promise(resolve=>{stop=()=>resolve(null);request.signal.addEventListener('abort',stop,{once:true});});
+  const timer=setTimeout(()=>request.abort(),ms);
+  try{return await Promise.race([send(),cancelled]);}catch{return null;}
+  finally{clearTimeout(timer);request.signal.removeEventListener('abort',stop);}
+}
+async function npcAmbientSample(prompt,request){
+  const now=performance.now();
+  if(!sampleFn?.json||now<ambientNext||document.hidden||chatNpc||request.signal.aborted)return null;
+  ambientNext=now+20000;
+  return npcSampleWithin(request,3000,()=>sampleFn.json(prompt,{kind:'ambient',modelTier:'quick',cache:false,signal:request.signal}));
+}
+function npcShortLine(value,limit){
+  if(typeof value!=='string')return '';
+  const text=modClean(value).replace(/\s+/g,' ').trim();
+  if(!text||text==='…'||text.length>limit||(typeof tooMuchTatar==='function'&&tooMuchTatar(text)))return '';
+  return text;
+}
+function streetWords(text){return text.toLowerCase().replace(/ё/g,'е').match(/[\p{L}\p{N}]+/gu)||[];}
+function streetNamed(words,w){
+  const name=streetWords(w.p.name).join(' ');
+  return !!name&&(' '+words.join(' ')+' ').includes(' '+name+' ');
+}
+function streetCanHear(w,room){
+  if(document.hidden||player.busy||chatNpc||SIT.card||player.talkTarget===w||player.bus||w.bus||w.rally||w.sitBy||w.state==='hurt'||w.state==='onbus')return false;
+  if(room)return scene==='interior'&&room===interior&&room.npcs.includes(w)&&dist(w.x,w.y,player.ix,player.iy)<3;
+  return scene==='city'&&!w.inside&&walkers.includes(w)&&dist(w.x,w.y,player.x,player.y)<7;
+}
+function cancelStreetTurn(){
+  if(!streetTurn)return;
+  const {w,bubble,request}=streetTurn;streetTurn=null;
+  if(bubble&&w.say===bubble)w.say=null;
+  request.abort();
+}
 function pos(){return scene==='interior'&&interior?{x:interior.ret.x,y:interior.ret.y}:{x:player.x,y:player.y};}
 function sayAloud(text){const txt=drunkify(modClean(String(text||'').trim()).slice(0,140));if(!txt)return;
   player.say={t:txt,ttl:6};saySent={t:txt,i:++sayCounter,room:sharedRoomId()};nearLine(player.name,txt,true);pushPresence();
   // жители рядом слышат и один из них отвечает
-  const p=pos();let npc=null,bd=7;
-  if(scene==='interior'&&interior){for(const n of interior.npcs){const d=dist(n.x,n.y,player.ix,player.iy);if(d<3&&d<bd){bd=d;npc=n;}}}
-  else for(const w of walkers){if(w.bus||w.state==='hurt'||w.rally||w.inside)continue;const d=dist(w.x,w.y,p.x,p.y);if(d<bd){bd=d;npc=w;}}
+  const room=scene==='interior'?interior:null,words=streetWords(txt);
+  let npc=null,bd=Infinity,named=false;
+  for(const w of room?room.npcs:walkers){
+    const d=dist(w.x,w.y,room?player.ix:player.x,room?player.iy:player.y);if(d>=(room?3:7)||!streetCanHear(w,room))continue;
+    const addressed=streetNamed(words,w);
+    if((addressed&&!named)||(addressed===named&&d<bd)){npc=w;bd=d;named=addressed;}
+  }
+  if(streetTurn&&(streetTurn.w!==npc||streetTurn.txt!==txt))cancelStreetTurn();
   if(npc)npcReply(npc,txt);
 }
-async function npcReply(w,txt){if(!w.isInterior&&!w.companion){w.state='idle';w.ttl=Math.max(w.ttl,12);w.path=null;const dx=player.x-w.x,dy=player.y-w.y,L=Math.hypot(dx,dy)||1;w.hx=dx/L;w.hy=dy/L;}
-  w.p.memory.push({role:'user',content:txt});let reply=null;
-  // ИИ отвечает, только если к жителю обратились (по имени или вопросом) — иначе короткая фраза по сценарию: так дешевле
-  const asked=new RegExp(w.p.name,'i').test(txt)||/\?/.test(txt)||Math.random()<0.25;
+async function npcReply(w,txt){
+  const room=w.isInterior?interior:null;
+  if(!streetCanHear(w,room)||(streetTurn?.w===w&&streetTurn.txt===txt))return;
+  const words=streetWords(txt);
+  const asked=streetNamed(words,w)||txt.includes('?')||/^(кто|что|как|где|куда|когда|почему|зачем|сколько|подскажи|подскажите)$/.test(words[0]);
+  const heard={role:'user',content:txt};w.p.memory.push(heard);
   const local=typeof scriptedThink==='function'?scriptedThink(w,txt):null;
-  let act=null;
-  if(local&&local.sure){reply=local.reply;act=local;}
-  else if(sampleFn&&asked){w.say={t:'…',ttl:20};try{act=await npcThink(w,'Собеседник сказал это вслух на улице — ответь одной короткой фразой (до 12 слов) именно на его слова. Не меняй тему.');reply=act.reply.replace(/^["«]|["»]$/g,'');}catch(e){if(e&&e.code==='not_granted')sampleFn=null;}}
-  if(!reply){reply=(local&&local.reply)||pick(w.p.lines||SCRIPTED[w.role]||SCRIPTED.resident);act=act||local;}
+  const handled=!!local&&local.sure!==false;
+  if(!asked&&!handled){w.p.memory.pop();return;}
+  cancelStreetTurn();
+  if(!room&&!w.companion&&!w.folk&&(w.state==='idle'||w.state==='walk')){
+    w.state='idle';w.ttl=Math.max(w.ttl||0,12);w.path=null;const dx=player.x-w.x,dy=player.y-w.y,L=Math.hypot(dx,dy)||1;w.hx=dx/L;w.hy=dy/L;
+  }
+  let act=local;
+  if(asked&&!handled&&sampleFn?.json){
+    const request=new AbortController(),bubble={t:'…',ttl:8};w.say=bubble;
+    const turn={w,room,txt,request,bubble};streetTurn=turn;
+    const answer=await npcSampleWithin(request,6500,()=>npcThink(w,'Собеседник обратился вслух. Ответь одной короткой фразой на его слова.',request.signal));
+    if(streetTurn!==turn)return;
+    streetTurn=null;if(w.say&&w.say!==bubble)return;
+    if(w.say===bubble)w.say=null;
+    if(!streetCanHear(w,room)||w.p.memory.at(-1)!==heard)return;
+    if(answer?.reply)act=answer;
+  }
+  if(typeof npcTurnAction==='function'&&act)act=npcTurnAction(w,txt,act);
+  const reply=act?.reply||pick(w.p.lines?.length?w.p.lines:SCRIPTED[w.role]||SCRIPTED.resident);
   if(act){const note=applyNpcAction(w,act);if(note){addEvent(note,'say');nearLine('·',note,false);}}
   w.p.memory.push({role:'assistant',content:reply});if(w.p.memory.length>16)w.p.memory.splice(0,w.p.memory.length-16);
   w.say={t:reply.length>90?reply.slice(0,88)+'…':reply,ttl:7};nearLine(w.p.name,reply,false);}
 // фразы других игроков (приходят через presence)
 function onPeerSay(pr,s){if(!s||typeof s.t!=='string'||s.i===pr.sayI)return;pr.sayI=s.i;if(modIgnored(pr.key)||!sharedCanHear(pr,s))return;const t=modClean(s.t.slice(0,140));pr.say={t,ttl:6};nearLine(pr.name,t,false,pr.key);}
-function updateSay(dt){if(player.say){player.say.ttl-=dt;if(player.say.ttl<=0)player.say=null;}
+function updateSay(dt){if(streetTurn&&!streetCanHear(streetTurn.w,streetTurn.room))cancelStreetTurn();
+  if(player.say){player.say.ttl-=dt;if(player.say.ttl<=0)player.say=null;}
   for(const w of walkers){if(w.say&&!w.rally){w.say.ttl-=dt;if(w.say.ttl<=0)w.say=null;}}
   if(interior)for(const n of interior.npcs){if(n.say){n.say.ttl-=dt;if(n.say.ttl<=0)n.say=null;}}
   for(const pr of peerRender.values()){if(pr.say){pr.say.ttl-=dt;if(pr.say.ttl<=0)pr.say=null;}}}
