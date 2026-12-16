@@ -340,7 +340,7 @@ function fitProfilePhoto(im,size,q,max){
 }
 function cropSquare(im,size,q){const c=document.createElement('canvas');c.width=c.height=size;const x=c.getContext('2d');const s=Math.min(im.width,im.height);x.drawImage(im,(im.width-s)/2,(im.height-s)/2,s,s,0,0,size,size);return c.toDataURL('image/jpeg',q);}
 function showProfile(){const saved=loadProfile(),p=saved||{};$('#profileExtras').open=!!saved;$('#pName').value=p.name||(typeof tgDefaultName==='function'?tgDefaultName():'');$('#pDesc').value=p.desc||'';$('#pRole').value=p.role||'resident';$('#pCar').checked=p.hasCar!==false;$('#pCarColor').value=p.carColor||'#C62828';fillDistricts(p.district);pendingAvatar=p.avatar||null;pendingThumb=p.thumb||null;photoRequest++;$('#avFile').value='';$('#pMapPortrait').checked=p.mapPortrait===true;updatePortraitControls();if(acct&&Net.portraitToken!==acct.token)acctSave();updateProfilePhoto();
-  document.querySelectorAll('#clothes .sw').forEach(el=>el.classList.toggle('on',el.dataset.c===(p.clothes||'#2F9E6B')));$('#profileModal').hidden=false;player.busy=true;
+  document.querySelectorAll('#clothes .sw').forEach(el=>el.classList.toggle('on',el.dataset.c===(p.clothes||'#2F9E6B')));$('#profileModal').hidden=false;player.busy=true;if(Net.acct)renderAcct();
   if(matchMedia('(min-width: 700px) and (hover: hover) and (pointer: fine)').matches){
     setTimeout(()=>{if(!$('#profileModal').hidden)$('#pName').focus();},50);
   }

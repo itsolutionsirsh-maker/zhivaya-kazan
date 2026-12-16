@@ -97,6 +97,75 @@ test('двойной клик создаёт одну ссылку v2, истё�
   assert.equal((await g.make('A',100.01)).err,'no_top');assert.equal((await g.make('A',10001)).err,'no_top');
 });
 
+test('игрок повторяет пополнение без почты и меняет адрес для нового счёта',async()=>{
+  const g=gateway(),born=7;
+  const create=(k,email,rub=100)=>g.pay.create(k,'top-'+rub,urls,'',email,born);
+  assert.equal(g.pay.hasEmail('A',born),false);
+  assert.equal((await create('A','')).err,'email');
+  const first=await create('A','  Player+one@Example.COM  ');
+  assert.equal(g.pay.hasEmail('A',born),true);
+  assert.deepEqual(await create('A',undefined),first);
+  for(const bad of ['typo','a@.example.com','x@a..com',['other@example.com']])assert.equal((await create('A',bad)).err,'email');
+  assert.equal(g.pay.hasEmail('B',born),false);assert.equal((await create('B','')).err,'email');
+  assert.equal(g.calls.length,1);
+  await create('A','',300);
+  assert.equal(JSON.parse(g.calls[1].init.body).metadata.user_email,'player+one@example.com');
+  const second=await create('A','new@example.org');
+  assert.notEqual(first.id,second.id);assert.equal(JSON.parse(g.calls[2].init.body).metadata.user_email,'new@example.org');
+  assert.deepEqual(await create('A',''),second);
+  assert.equal(JSON.stringify(second).includes('@'),false);
+});
+
+test('ошибка создания или сохранения счёта оставляет прежнюю почту в памяти и на диске',async t=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'platega-mail-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const file=path.join(dir,'orders.json'),g=gateway();let providerOk=true,diskOk=true;
+  const opts={...g.opts,file,fs:{...fs,renameSync:(...args)=>{if(!diskOk)throw new Error('test disk');fs.renameSync(...args);}},
+    fetch:(...args)=>providerOk?g.opts.fetch(...args):Promise.resolve({ok:false,json:async()=>({})})};
+  const p=Platega(opts),buy=(mail,rub=100)=>p.create('A','top-'+rub,urls,'',mail,7);
+  providerOk=false;assert.equal((await buy('first@example.org')).err,'platega');assert.equal(p.hasEmail('A',7),false);
+  providerOk=true;const first=await buy('first@example.org');assert.equal(first.ok,1);
+  providerOk=false;assert.equal((await buy('changed@example.net')).err,'platega');
+  providerOk=true;diskOk=false;await assert.rejects(buy('changed@example.net'),/test disk/);
+  diskOk=true;assert.deepEqual(await buy(''),first);
+  const restored=Platega(opts);await restored.create('A','top-200',urls,'','',7);
+  assert.equal(JSON.parse(g.calls.at(-1).init.body).metadata.user_email,'first@example.org');
+});
+
+test('удаление во время ответа провайдера защищает почту нового владельца того же имени',async()=>{
+  const g=gateway();let finish;
+  const p=Platega({...g.opts,fetch:async(...args)=>{
+    if(JSON.parse(args[1].body).metadata.user_email==='waiting@example.org')await new Promise(r=>{finish=r;});
+    return g.opts.fetch(...args);
+  }});
+  const create=(mail,born=1)=>p.create('name','top-100',urls,'',mail,born);
+  const prior=await create('old@example.org');
+  assert.equal(p.hasEmail('name',2),false);assert.equal((await create('',2)).err,'email');
+  const inFlight=create('waiting@example.org');
+  p.forgetEmail('name');assert.equal(p.hasEmail('name',1),false);
+  assert.equal((await create('')).err,'email');
+  const fresh=await create('new@example.org');assert.notEqual(prior.id,fresh.id);
+  finish();assert.equal((await inFlight).err,'auth');
+  assert.deepEqual(await create(''),fresh);
+});
+
+test('старая почта доступна владельцу, технический Telegram-адрес не становится контактной почтой',async t=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'platega-old-mail-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const file=path.join(dir,'orders.json');
+  fs.writeFileSync(file,JSON.stringify({orders:[{k:'player',kind:'top',at:7000}],bal:{},mail:{player:'saved@example.com',tg:'123456789@telegram.org',other:'broken'}}));
+  const g=gateway({fs,file});
+  assert.equal(g.pay.hasEmail('player',6),true);assert.equal(g.pay.hasEmail('player',7),false);
+  assert.equal(g.pay.hasEmail('other'),false);assert.equal(g.pay.hasEmail('tg'),false);
+  assert.equal((await g.pay.create('tg','top-100',urls,'','')).err,'email');
+  await g.make('tg');assert.equal(g.pay.hasEmail('tg'),false);
+  const order=await g.pay.create('player','top-100',urls,'','',6);
+  assert.equal(order.ok,1);assert.equal(JSON.parse(g.calls.at(-1).init.body).metadata.user_email,'saved@example.com');
+  await g.pay.create('player','top-200',urls,'','1234@telegram.org',6);
+  assert.deepEqual(await g.pay.create('player','top-100',urls,'','',6),order);
+  g.pay.forgetEmail('player');const restored=Platega(g.opts);
+  assert.equal(restored.hasEmail('player',6),false);
+  assert.equal((await restored.create('player','top-100',urls,'','',6)).err,'email');
+});
+
 test('чужой заказ, другая валюта и подменённый номер транзакции не проводят деньги',async()=>{
   const g=gateway(),a=await g.make(),b=await g.make('B'),tx=g.txs.get('test-tx-1');
   assert.equal(g.pay.status('B',a.id),null);

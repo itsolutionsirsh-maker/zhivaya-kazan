@@ -9,8 +9,9 @@
   if(!(saved.until>Date.now()))saved={};
   const validId=id=>typeof id==='string'&&/^[\w-]{1,80}$/.test(id);
   let order=returned&&validId(query.get('order'))?query.get('order'):validId(saved.order)?saved.order:null;
-  let resume=returned||entry==='open'||!!saved.open,viaPin=false,booted=false;
+  let resume=returned||entry==='open'||!!saved.open,booted=false;
   let generation=0,token=null,timer,checking=false,issuing=false,checked=false,pausedPanel=null;
+  let savedMail=false,editingMail=false,receipt=false;
   function remember(open){
     try{
       if(!open&&!order)sessionStorage.removeItem(key);
@@ -26,7 +27,7 @@
   function balance(){
     const who=acct?.name||'Игрок';
     el('shopBal').textContent=acct?who+(acct.tg?' · Telegram':'')+' · '+money(player.money||0)+' игровых ₽':
-      web()&&Net.pay?'Войдите, чтобы деньги попали на вашу игровую карту. После входа вы вернётесь сюда.':'Ваш баланс виден на карте в игре.';
+      web()&&Net.pay?'Войдите, чтобы пополнить баланс персонажа.':'Ваш баланс виден на карте в игре.';
   }
   function amount(){
     const v=el('shopSum').value;
@@ -44,11 +45,12 @@
   function show(){
     const site=web(),ready=site&&Net.pay&&acct&&Net.syncReady;
     if(token!==(acct?.token||null)){
+      savedMail=editingMail=receipt=false;
       cancel();token=acct?.token||null;el('shopMail').value='';el('shopMail').removeAttribute('aria-invalid');message();
     }
     balance();
-    el('shopTitle').textContent=site?'Пополнить игровую карту':'Игровая карта';
-    el('shopLegal').hidden=!site;
+    el('shopTitle').textContent=!site?'Игровая карта':receipt?'Платёж обработан':order?'Статус платежа':'Пополнить баланс';
+    el('shopInfo').hidden=!site||!acct;
     el('shopLogin').hidden=!(site&&Net.acct&&!acct);
     el('shopTg').hidden=!Net.tg;
     const notice=el('shopAvailability');
@@ -56,7 +58,12 @@
       !Net.acct?'Нет связи с сервером игры. Проверьте подключение.':
       !Net.pay?'Приём платежей временно выключен.':acct&&!Net.syncReady?'Проверяем аккаунт…':'';
     notice.hidden=!notice.textContent;
-    for(const id of ['shopSumRow','shopTops','shopGet','shopMailRow','shopMailNote','shopGo'])el(id).hidden=!ready||!!order;
+    const form=!!(ready&&!order&&!receipt);
+    for(const id of ['shopSumRow','shopTops','shopGet','shopMailNote','shopGo'])el(id).hidden=!form;
+    el('shopMailRow').hidden=!form||savedMail&&!editingMail;
+    el('shopChangeMail').hidden=!form||!savedMail||editingMail;
+    el('shopAgain').hidden=!ready||!receipt;
+    el('shopClose').textContent=receipt?'Вернуться в игру':'Закрыть';
     el('shopRetry').hidden=!ready||!order||checking;
     el('shopOther').hidden=!ready||!order||checking;
     if(!acct&&site&&typeof TGW!=='undefined'&&TGW.poll)tgwWait();
@@ -68,12 +75,13 @@
     if(pausedPanel){pausedPanel.hidden=false;pausedPanel=null;player.busy=true;}
   }
   function close(keepPaused=false){
-    cancel();resume=viaPin=false;remember(false);shop().hidden=true;
+    cancel();resume=receipt=editingMail=false;remember(false);shop().hidden=true;
+    el('shopInfo').open=false;el('shopMail').value='';
     if(!keepPaused)restorePanel();
     player.busy=!!document.querySelector('.modal:not([hidden])');
   }
   function open(){
-    resume=viaPin=false;
+    resume=false;
     if(!el('menuModal').hidden)el('menuClose').click();
     if(shop().hidden){
       pausedPanel=document.querySelector('#profileModal:not([hidden]),#howtoModal:not([hidden])')||pausedPanel;
@@ -89,7 +97,7 @@
     el('shopBtn').textContent=site?'Пополнить':'Баланс';
     el('balanceTopUp').hidden=!site;
     if(!shop().hidden){show();return;}
-    if(site&&Net.acct&&(resume||viaPin&&acct)&&el('otherDevModal').hidden)open();
+    if(site&&Net.acct&&resume&&el('otherDevModal').hidden)open();
   }
   function current(g,k){return generation===g&&k===acct?.token&&!shop().hidden&&web();}
   async function refresh(g,k){
@@ -113,7 +121,13 @@
     if(!current(g,k))return;
     checking=false;
     if(j?.err==='auth')return expired(k);
+    if(j?.ok&&j.hasEmail===false)savedMail=false;
+    if(j?.ok&&j.hasEmail&&!el('shopMail').value){
+      savedMail=true;
+      if(document.activeElement===el('shopMail'))editingMail=true;
+    }
     if(!id){
+      show();
       const sum=(j?.got||[]).reduce((n,x)=>n+x.game,0);
       if(sum){message((sum>0?'Зачислено ':'Возврат ')+money(Math.abs(sum))+' игровых ₽.','ok');await refresh(g,k);}
       else if(returned&&!issuing)message('Подтверждения платежа пока нет. Проверьте баланс перед повторной оплатой.');
@@ -121,7 +135,7 @@
     }
     const o=j?.order?.id===id?j.order:null;
     if(o&&['paid','partial','chargeback','canceled'].includes(o.status)){
-      order=null;show();
+      order=null;receipt=o.status!=='canceled';show();
       if(o.status==='canceled'){message('Платёж отменён. Баланс не изменился.');return;}
       message(o.status==='paid'?'Зачислено '+money(o.game)+' игровых ₽.':
         o.status==='partial'?'Часть платежа возвращена. На карту зачислено '+money(o.game)+' игровых ₽.':'Платёж возвращён. Баланс пересчитан.','ok');
@@ -136,10 +150,10 @@
     el('shopRetry').hidden=el('shopOther').hidden=false;
   }
   async function pay(){
-    if(!acct||!Net.pay||!Net.syncReady||issuing||order||!web())return;
-    const n=amount(),field=el('shopMail'),email=field.value.trim().toLowerCase();
+    if(!acct||!Net.pay||!Net.syncReady||issuing||order||receipt||!web())return;
+    const n=amount(),field=el('shopMail'),reuse=savedMail&&!editingMail,email=reuse?'':field.value.trim().toLowerCase();
     if(!n){quote();el('shopSum').focus();return;}
-    if(!/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(email)||!field.validity.valid){
+    if(!reuse&&(!/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(email)||!field.validity.valid)){
       field.setAttribute('aria-invalid','true');message('Проверьте адрес электронной почты.','err');field.focus();return;
     }
     const g=++generation,k=acct.token;
@@ -153,6 +167,7 @@
     }
     const errors={rate_limited:'Слишком много попыток. Попробуйте через несколько минут.',off:'Приём платежей временно выключен.',
       email:'Проверьте адрес электронной почты.',no_top:'Укажите от 100 до 10 000 ₽ без копеек.'};
+    if(j?.err==='email'){savedMail=false;editingMail=true;show();field.focus();}
     quote();message(errors[j?.err]||'Не удалось открыть Platega. Проверьте связь и попробуйте ещё раз.','err');
   }
   function boot(){
@@ -166,13 +181,11 @@
     const b=document.createElement('button');b.className='btn';b.id='shopBtn';b.type='button';
     el('wearBtn').after(b);b.onclick=open;
     el('menuPayLink').onclick=e=>{e.preventDefault();open();};
-    el('balanceTopUp').onclick=open;el('shopClose').onclick=()=>close();
+    el('balanceTopUp').onclick=open;el('shopClose').onclick=()=>{if(!acct&&typeof tgwClear==='function')tgwClear();close();};
     el('shopTg').onclick=()=>{remember(true);acctTgStart();};
-    el('shopPin').onclick=()=>{
-      close(true);viaPin=true;remember(true);el('menuBtn').click();
-      el('acctBox').scrollIntoView({block:'center'});el('acctName').focus();
-    };
-    el('menuClose').addEventListener('click',()=>{if(viaPin){viaPin=false;remember(false);restorePanel();}});
+    el('shopPin').onclick=()=>{close(true);remember(true);openAccount('shop',true);};
+    el('shopChangeMail').onclick=()=>{editingMail=true;show();el('shopMail').focus();};
+    el('shopAgain').onclick=()=>{receipt=false;message();show();};
     for(const n of [100,300,500,1000]){
       const btn=document.createElement('button');btn.className='btn';btn.type='button';btn.value=n;
       btn.textContent=money(n)+' ₽';btn.onclick=()=>{el('shopSum').value=n;quote();};el('shopTops').append(btn);
@@ -186,6 +199,7 @@
     sync();
   }
   window.paySync=sync;
+  window.payResume=open;
   window.payBalanceSync=()=>{if(booted&&!shop().hidden)balance();};
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
 })();

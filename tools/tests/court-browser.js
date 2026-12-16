@@ -1,10 +1,11 @@
 // Local real-server test. Only movement is a fixture.
 'use strict';
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs');
+const {loginWithPin}=require('./pin-login-browser');
 const url=process.argv[2]||'http://127.0.0.1:8932',out=process.argv[3];if(new URL(url).hostname!=='127.0.0.1')throw Error('localhost only');
 (async()=>{const b=await chromium.launch(process.env.ZK_BROWSER_PATH?{executablePath:process.env.ZK_BROWSER_PATH}:{});const errors=[];try{
  const pages=[];
- for(let i=0;i<2;i++){const ctx=await b.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true}),p=await ctx.newPage();pages.push(p);p.on('pageerror',e=>{errors.push(String(e));console.error(e)});await p.goto(url);await p.waitForSelector('#loading',{state:'hidden',timeout:90000});await p.fill('#pName','Броски '+i);await p.click('#startBtn');await p.click('#howtoClose');await p.click('#menuBtn');await p.fill('#acctName','court-'+i+'-'+Date.now().toString(36));await p.fill('#acctPin','763819');await p.click('#acctGo');await p.waitForSelector('#acctOut:not([hidden])');await p.click('#menuClose');await p.waitForFunction(()=>Net.courtGame&&Net.syncReady);
+ for(let i=0;i<2;i++){const ctx=await b.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true}),p=await ctx.newPage();pages.push(p);p.on('pageerror',e=>{errors.push(String(e));console.error(e)});await p.goto(url);await p.waitForSelector('#loading',{state:'hidden',timeout:90000});await p.fill('#pName','Броски '+i);await p.click('#startBtn');await p.click('#howtoClose');await p.click('#menuBtn');await loginWithPin(p,'court-'+i+'-'+Date.now().toString(36));await p.click('#menuClose');await p.waitForFunction(()=>Net.courtGame&&Net.syncReady);
  await p.evaluate(async()=>{const q=cityCourt.spot()||YardStory.point('court',world.meta);Object.assign(player,q,{waypoints:null,vehicle:null,bus:null,inside:false,state:'ok'});cam.x=q.x;cam.y=q.y;saveState();await fetch('api.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({a:'sync',id:myCid,p:buildPresence()})});cityCourt.open();});
  }
  const [a,c]=pages;await a.click('#courtCreate');await a.waitForFunction(()=>document.getElementById('courtScore').textContent.includes('Код '));const code=(await a.textContent('#courtScore')).match(/Код ([a-f0-9]+)/)[1];await c.fill('#courtCode',code);await c.click('#courtJoin');await c.waitForFunction(()=>document.getElementById('courtScore').textContent.includes(' · '));
