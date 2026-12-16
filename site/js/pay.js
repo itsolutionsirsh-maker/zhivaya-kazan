@@ -1,98 +1,191 @@
-// Пополнение карты: 1 настоящий рубль = 100 игровых. Platega, с сайта и из Телеги. На карту кладёт только сервер.
+// Пополнение через Platega на сайте. Баланс меняет только сервер, после сверки счёта.
 (function(){
-  const RATE=100,MIN=100,MAX=10000;
-  const TOPS=[100,300,500,1000];
-  function money(n){return (n||0).toLocaleString('ru-RU');}
-  const shop=()=>document.getElementById('shopModal');
-  function paint(){
-    const m=shop();const note=m.querySelector('#shopBal');
-    const have=typeof player!=='undefined'&&player?player.money||0:0;
-    note.textContent=acct
-      ?'Баланс '+money(have)+' игровых ₽. Деньги зачислятся на ваш аккаунт. Вывода нет.'
-      :'Войдите в аккаунт, чтобы пополнять игровую карту и пользоваться ей с любого устройства.';
-    for(const id of ['shopMailRow','shopMailNote','shopSumRow','shopGet','shopGo'])document.getElementById(id).hidden=!acct;
-    const tops=m.querySelector('#shopTops');tops.innerHTML='';
-    const after=m.querySelector('#shopAfter');if(after){after.hidden=true;after.textContent='';}
-    syncAvailability();
-    if(!acct){const b=document.createElement('button');b.className='btn primary';b.type='button';b.textContent='Войти';b.addEventListener('click',openLogin);tops.append(b);return;}
-    const mail=m.querySelector('#shopMail');
-    if(mail&&!mail.value){try{const saved=localStorage.getItem('zkMail');if(saved)mail.value=saved;}catch(e){}}
-    for(const n of TOPS){const b=document.createElement('button');b.className='btn';b.type='button';b.textContent=money(n)+' ₽';b.addEventListener('click',()=>{const s=m.querySelector('#shopSum');if(s)s.value=n;paintGet();});tops.append(b);}
-    paintGet();
+  const el=id=>document.getElementById(id),shop=()=>el('shopModal');
+  const web=()=>window.cityPlatform?.id==='web'&&!window.zkTg?.on&&!window.Telegram?.WebApp?.initData;
+  const money=n=>n.toLocaleString('ru-RU'),key='zk.payReturn';
+  const query=new URLSearchParams(location.search);
+  const entry=query.get('pay'),returned=['back','fail'].includes(entry);
+  let saved={};try{saved=JSON.parse(sessionStorage.getItem(key))||{};}catch{}
+  if(!(saved.until>Date.now()))saved={};
+  const validId=id=>typeof id==='string'&&/^[\w-]{1,80}$/.test(id);
+  let order=returned&&validId(query.get('order'))?query.get('order'):validId(saved.order)?saved.order:null;
+  let resume=returned||entry==='open'||!!saved.open,viaPin=false,booted=false;
+  let generation=0,token=null,timer,checking=false,issuing=false,checked=false,pausedPanel=null;
+  function remember(open){
+    try{
+      if(!open&&!order)sessionStorage.removeItem(key);
+      else sessionStorage.setItem(key,JSON.stringify({order,open,until:Date.now()+(order?86400000:300000)}));
+    }catch{}
   }
-  function amount(){const n=Math.round(+((document.getElementById('shopSum')||{}).value));return Number.isInteger(n)&&n>=MIN&&n<=MAX?n:0;}
-  function paintGet(){const el=document.getElementById('shopGet'),box=document.getElementById('shopSum');if(!el)return;let n=Math.round(+(box&&box.value));if(box&&n>MAX){box.value=MAX;n=MAX;}el.textContent=n>=MIN&&n<=MAX?money(n)+' ₽ → '+money(n*RATE)+' игровых':'Сумма от '+money(MIN)+' до '+money(MAX)+' ₽';}
-  function go(url){
-    if(window.TG&&TG.W&&typeof TG.W.openLink==='function'){TG.W.openLink(url);setTimeout(claim,4000);return;}
-    location.href=url;
+  function message(text='',kind=''){
+    const box=el('shopAfter');box.hidden=!text;box.textContent=text;box.dataset.kind=kind;
   }
-  function mailOf(){
-    const el=document.getElementById('shopMail');
-    const v=String(el&&el.value||'').trim().toLowerCase();
-    return /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(v)?v:'';
+  function cancel(){
+    generation++;clearTimeout(timer);checking=issuing=checked=false;
   }
-  async function topup(n,btn){
-    const after=document.getElementById('shopAfter');
-    if(!n){setHint('Введите сумму от '+money(MIN)+' до '+money(MAX)+' ₽');const el=document.getElementById('shopSum');if(el)el.focus();return;}
-    const email=mailOf();
-    if(!email){setHint('Укажите почту: она нужна для оплаты');const el=document.getElementById('shopMail');if(el)el.focus();return;}
-    try{localStorage.setItem('zkMail',email);}catch(e){}
-    if(!Net.pay){syncAvailability();return;}
-    btn.disabled=true;
-    let j;try{j=await acctCall('pay',{token:acct.token,top:n,email});}catch(e){j={err:'net'};}
-    btn.disabled=false;
-    if(!j||!j.url){const msg=j&&j.err==='off'?'Пополнение сейчас недоступно.':j&&j.err==='email'?'Почта не похожа на адрес':'Не удалось открыть оплату';if(after){after.hidden=false;after.textContent=msg;}setHint(msg);return;}
-    go(j.url);
+  function balance(){
+    const who=acct?.name||'Игрок';
+    el('shopBal').textContent=acct?who+(acct.tg?' · Telegram':'')+' · '+money(player.money||0)+' игровых ₽':
+      web()&&Net.pay?'Войдите, чтобы деньги попали на вашу игровую карту. После входа вы вернётесь сюда.':'Ваш баланс виден на карте в игре.';
   }
-  function openLogin(){
-    const shop=document.getElementById('shopModal');if(shop)shop.hidden=true;
-    document.getElementById('menuBtn').click();
-    const box=document.getElementById('acctBox');if(box)box.scrollIntoView({block:'center'});
-    const n=document.getElementById('acctName');if(n)requestAnimationFrame(()=>n.focus());
-    if(typeof player!=='undefined')player.busy=true;
+  function amount(){
+    const v=el('shopSum').value;
+    return /^\d+$/.test(v)&&+v>=100&&+v<=10000?+v:0;
   }
-  function openShop(){
-    const menu=document.getElementById('menuModal');if(!menu.hidden)document.getElementById('menuClose').click();
-    paint();
-    shop().hidden=false;if(typeof player!=='undefined')player.busy=true;
-    if(!acct)return;
-    claim();
+  function quote(){
+    const n=amount();
+    for(const b of el('shopTops').children){b.setAttribute('aria-pressed',String(+b.value===n));b.disabled=issuing;}
+    el('shopSum').setAttribute('aria-invalid',String(!n));
+    el('shopGet').textContent=n?'На карту +'+money(n*100)+' игровых ₽':'Укажите от 100 до 10 000 ₽ без копеек.';
+    const go=el('shopGo');go.textContent=issuing?'Готовим счёт…':n?'Оплатить '+money(n)+' ₽':'Перейти к оплате';
+    go.disabled=issuing||!!order||!n||!Net.pay||!Net.syncReady||!web();
+    el('shopMail').disabled=el('shopSum').disabled=issuing;
   }
-  async function claim(){
-    if(!acct||!Net.pay)return;
-    for(let i=0;i<4;i++){
-      let j;try{j=await acctCall('pay',{token:acct.token,check:1});}catch(e){return;}
-      if(!j)return;
-      const got=Array.isArray(j.got)?j.got:[];
-      const sum=got.reduce((s,x)=>s+(x.game||0),0);
-      if(sum){if(typeof acctSave==='function')await acctSave();setHint('На карту +'+money(sum)+' ₽');paint();return;}
-      if(i<3)await new Promise(r=>setTimeout(r,2000));
+  function show(){
+    const site=web(),ready=site&&Net.pay&&acct&&Net.syncReady;
+    if(token!==(acct?.token||null)){
+      cancel();token=acct?.token||null;el('shopMail').value='';el('shopMail').removeAttribute('aria-invalid');message();
     }
-    if(/pay=back/.test(location.search)&&typeof acctSave==='function')await acctSave();
-    const m=document.getElementById('shopModal');if(m&&!m.hidden)paint();
+    balance();
+    el('shopTitle').textContent=site?'Пополнить игровую карту':'Игровая карта';
+    el('shopLegal').hidden=!site;
+    el('shopLogin').hidden=!(site&&Net.acct&&!acct);
+    el('shopTg').hidden=!Net.tg;
+    const notice=el('shopAvailability');
+    notice.textContent=!site?'Пополнение в этом приложении недоступно.':
+      !Net.acct?'Нет связи с сервером игры. Проверьте подключение.':
+      !Net.pay?'Приём платежей временно выключен.':acct&&!Net.syncReady?'Проверяем аккаунт…':'';
+    notice.hidden=!notice.textContent;
+    for(const id of ['shopSumRow','shopTops','shopGet','shopMailRow','shopMailNote','shopGo'])el(id).hidden=!ready||!!order;
+    el('shopRetry').hidden=!ready||!order||checking;
+    el('shopOther').hidden=!ready||!order||checking;
+    if(!acct&&site&&typeof TGW!=='undefined'&&TGW.poll)tgwWait();
+    if(!ready)return;
+    quote();remember(false);
+    if(!checked)check();
   }
-  function syncAvailability(){
-    const notice=document.getElementById('shopAvailability');
-    notice.hidden=!!Net.pay;notice.textContent=Net.pay?'':'Приём платежей сейчас выключен.';
-    document.getElementById('shopGo').disabled=!Net.pay;
+  function restorePanel(){
+    if(pausedPanel){pausedPanel.hidden=false;pausedPanel=null;player.busy=true;}
   }
-  function paySync(){
-    syncAvailability();
-    const on=!!(Net.pay&&window.cityPlatform&&(cityPlatform.id==='web'||cityPlatform.id==='tg'));
-    if(window.cityPlatform)cityPlatform.canPay=on;
-    const b=document.getElementById('shopBtn');if(b)b.hidden=false;
-    if(on&&/pay=back/.test(location.search))claim();
+  function close(keepPaused=false){
+    cancel();resume=viaPin=false;remember(false);shop().hidden=true;
+    if(!keepPaused)restorePanel();
+    player.busy=!!document.querySelector('.modal:not([hidden])');
+  }
+  function open(){
+    resume=viaPin=false;
+    if(!el('menuModal').hidden)el('menuClose').click();
+    if(shop().hidden){
+      pausedPanel=document.querySelector('#profileModal:not([hidden]),#howtoModal:not([hidden])')||pausedPanel;
+      if(pausedPanel)pausedPanel.hidden=true;
+      cancel();message();shop().hidden=false;player.busy=true;}
+    show();
+  }
+  function sync(){
+    if(!booted)return;
+    const site=web();
+    cityPlatform.canPay=!!(site&&Net.pay);
+    el('menuPayment').hidden=!site;
+    el('shopBtn').textContent=site?'Пополнить':'Баланс';
+    el('balanceTopUp').hidden=!site;
+    if(!shop().hidden){show();return;}
+    if(site&&Net.acct&&(resume||viaPin&&acct)&&el('otherDevModal').hidden)open();
+  }
+  function current(g,k){return generation===g&&k===acct?.token&&!shop().hidden&&web();}
+  async function refresh(g,k){
+    // Дождаться более раннего сохранения. В кошельке могут быть ещё не отправленные расходы.
+    for(let i=0;i<80&&Net.saving&&current(g,k);i++)await new Promise(r=>setTimeout(r,150));
+    if(current(g,k)&&Net.syncReady){await acctSave();if(current(g,k))balance();}
+  }
+  function expired(k){
+    if(acct?.token!==k)return;
+    acct=null;Net.syncReady=false;
+    try{if(JSON.parse(localStorage.getItem('zk.acct'))?.token===k)localStorage.removeItem('zk.acct');}catch{}
+    renderAcct();message('Сессия истекла. Войдите в тот же аккаунт, чтобы продолжить.');
+  }
+  async function check(attempt=0){
+    if(checking||issuing||!acct||!Net.pay||!Net.syncReady||!web()||shop().hidden)return;
+    const g=generation,k=acct.token,id=order;
+    clearTimeout(timer);checked=checking=true;
+    el('shopRetry').hidden=el('shopOther').hidden=true;
+    if(id)message('Проверяем платёж в Platega…');
+    let j;try{j=await acctCall('pay',{token:k,check:1,id:id||undefined});}catch{}
+    if(!current(g,k))return;
+    checking=false;
+    if(j?.err==='auth')return expired(k);
+    if(!id){
+      const sum=(j?.got||[]).reduce((n,x)=>n+x.game,0);
+      if(sum){message((sum>0?'Зачислено ':'Возврат ')+money(Math.abs(sum))+' игровых ₽.','ok');await refresh(g,k);}
+      else if(returned&&!issuing)message('Подтверждения платежа пока нет. Проверьте баланс перед повторной оплатой.');
+      return;
+    }
+    const o=j?.order?.id===id?j.order:null;
+    if(o&&['paid','partial','chargeback','canceled'].includes(o.status)){
+      order=null;show();
+      if(o.status==='canceled'){message('Платёж отменён. Баланс не изменился.');return;}
+      message(o.status==='paid'?'Зачислено '+money(o.game)+' игровых ₽.':
+        o.status==='partial'?'Часть платежа возвращена. На карту зачислено '+money(o.game)+' игровых ₽.':'Платёж возвращён. Баланс пересчитан.','ok');
+      await refresh(g,k);return;
+    }
+    if(o?.status==='pending'&&attempt<3&&entry!=='fail'&&!document.hidden){
+      timer=setTimeout(()=>check(attempt+1),[2000,4000,8000][attempt]);return;
+    }
+    message(!j?.ok?'Нет ответа от сервера. Проверьте платёж ещё раз.':
+      !o?'В этом аккаунте счёт не найден. Проверьте, с какого аккаунта платили.':
+      'Платёж пока не подтверждён. Если деньги списаны, проверьте статус позже. Не платите повторно.');
+    el('shopRetry').hidden=el('shopOther').hidden=false;
+  }
+  async function pay(){
+    if(!acct||!Net.pay||!Net.syncReady||issuing||order||!web())return;
+    const n=amount(),field=el('shopMail'),email=field.value.trim().toLowerCase();
+    if(!n){quote();el('shopSum').focus();return;}
+    if(!/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(email)||!field.validity.valid){
+      field.setAttribute('aria-invalid','true');message('Проверьте адрес электронной почты.','err');field.focus();return;
+    }
+    const g=++generation,k=acct.token;
+    checking=false;issuing=true;message();quote();
+    let j;try{j=await acctCall('pay',{token:k,top:n,email});}catch{}
+    if(!current(g,k))return;
+    issuing=false;
+    if(j?.err==='auth')return expired(k);
+    if(j?.ok&&validId(j.id)&&typeof j.url==='string'&&/^https:\/\//i.test(j.url)){
+      order=j.id;remember(true);location.assign(j.url);return;
+    }
+    const errors={rate_limited:'Слишком много попыток. Попробуйте через несколько минут.',off:'Приём платежей временно выключен.',
+      email:'Проверьте адрес электронной почты.',no_top:'Укажите от 100 до 10 000 ₽ без копеек.'};
+    quote();message(errors[j?.err]||'Не удалось открыть Platega. Проверьте связь и попробуйте ещё раз.','err');
   }
   function boot(){
-    const wear=document.getElementById('wearBtn');if(!wear||document.getElementById('shopBtn'))return;
-    const b=document.createElement('button');b.className='btn';b.id='shopBtn';b.type='button';b.textContent='Пополнить';
-    b.addEventListener('click',openShop);
-    document.getElementById('balanceTopUp').addEventListener('click',openShop);
-    document.getElementById('shopClose').addEventListener('click',()=>{shop().hidden=true;player.busy=false;});
-    document.getElementById('shopSum').addEventListener('input',paintGet);
-    document.getElementById('shopGo').addEventListener('click',e=>{if(acct)topup(amount(),e.currentTarget);});
-    wear.after(b);paySync();
+    if(booted)return;
+    booted=true;
+    if(web()&&(entry==='open'||returned)){
+      remember(true);
+      const u=new URL(location.href);u.searchParams.delete('pay');u.searchParams.delete('order');
+      history.replaceState(history.state,'',u.href);
+    }
+    const b=document.createElement('button');b.className='btn';b.id='shopBtn';b.type='button';
+    el('wearBtn').after(b);b.onclick=open;
+    el('menuPayLink').onclick=e=>{e.preventDefault();open();};
+    el('balanceTopUp').onclick=open;el('shopClose').onclick=()=>close();
+    el('shopTg').onclick=()=>{remember(true);acctTgStart();};
+    el('shopPin').onclick=()=>{
+      close(true);viaPin=true;remember(true);el('menuBtn').click();
+      el('acctBox').scrollIntoView({block:'center'});el('acctName').focus();
+    };
+    el('menuClose').addEventListener('click',()=>{if(viaPin){viaPin=false;remember(false);restorePanel();}});
+    for(const n of [100,300,500,1000]){
+      const btn=document.createElement('button');btn.className='btn';btn.type='button';btn.value=n;
+      btn.textContent=money(n)+' ₽';btn.onclick=()=>{el('shopSum').value=n;quote();};el('shopTops').append(btn);
+    }
+    el('shopSum').oninput=quote;el('shopMail').oninput=e=>e.target.removeAttribute('aria-invalid');
+    el('shopMail').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();pay();}};
+    el('shopGo').onclick=pay;el('shopRetry').onclick=()=>check();
+    el('shopOther').onclick=()=>{cancel();checked=true;order=null;message();show();};
+    window.addEventListener('pageshow',e=>{if(e.persisted&&!shop().hidden){cancel();show();}});
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden&&order&&!shop().hidden)check();});
+    sync();
   }
-  window.paySync=paySync;
+  window.paySync=sync;
+  window.payBalanceSync=()=>{if(booted&&!shop().hidden)balance();};
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
 })();

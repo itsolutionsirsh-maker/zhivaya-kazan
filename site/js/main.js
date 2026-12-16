@@ -118,7 +118,7 @@ function findAction(){
   {const ca=window.cityCourtyard&&cityCourtyard.action();if(ca)return ca;}
   if(player.waitingStop)return {label:`Ждём транспорт на «${player.waitingStop.n}» · отменить`,run:()=>{player.waitingStop=null;if(player.busPlan)cancelTrip(true);setHint('Вы передумали ехать');}};
   // пришли с жителем к месту, о котором договорились — E заводит внутрь обоих (а не открывает разговор с ним)
-  if(companion&&companion.dest&&companion.dest.poi&&poiDist(companion.dest.poi,player.x,player.y)<(companion.arrived?32:16)){const a=poiAction(companion.dest.poi);if(a)return actTarget({label:`${a.label} (${companion.w.p.name} с вами)`,run:a.run},companion.dest.poi,'poi',poiBuilding(companion.dest.poi));}
+  if(companion&&companion.dest&&companion.dest.poi&&poiDist(companion.dest.poi,player.x,player.y)<11){const a=poiAction(companion.dest.poi);if(a)return actTarget({label:`${a.label} (${companion.w.p.name} с вами)`,run:a.run},companion.dest.poi,'poi',poiBuilding(companion.dest.poi));}
   const ra=rallyAction();if(ra&&!/^Собрать/.test(ra.label))return ra;
   {const ma=typeof metroAction==='function'?metroAction():null;if(ma&&ma.d<3.5)return ma;}   // у самого знака «М» вход важнее разговора
   let best=null,bd=1e9;
@@ -432,6 +432,12 @@ canvas.addEventListener('pointerup',e=>{ptrs.delete(e.pointerId);if(pinch){if(pt
   if(player.vehicle){if(player.vehicle.kind==='taxi')return;if(driveTo(wx,wy)){player.vehicle.dest=journeyDest({x:wx,y:wy,n:'Точка на карте'});updateTripBox();}return;}
   for(const [key,pr] of peerRender){if(pr.b||pr.room||modIgnored(key))continue;if(dist(pr.x,pr.y,wx,wy)<Math.max(2.5,16/cam.z)){openChatPanel('dm',key,false);setHint(`Личные сообщения: ${pr.name}. Подойдите ближе — сможете говорить вслух`);return;}}
   let hitW=null,hd=Math.max(2.2,14/cam.z);for(const w of walkers){if(w.bus||w.state==='hurt')continue;const d=dist(w.x,w.y,wx,wy);if(d<hd){hd=d;hitW=w;}}
+  if(hitW&&companion?.w===hitW){
+    if(dist(hitW.x,hitW.y,player.x,player.y)<5){openChat(hitW);return;}
+    player.escort=false;companion.trail=null;companion.joinPlan=null;player.talkTarget=hitW;
+    if(!walkTo(hitW.x,hitW.y,true))player.talkTarget=null;
+    updateCompBox();return;
+  }
   if(hitW){player.talkTarget=hitW;hitW.state='idle';hitW.ttl=Math.max(hitW.ttl,dist(hitW.x,hitW.y,player.x,player.y)/2.5+4);hitW.path=null;setHint(`Идём к ${hitW.p.name}`);walkTo(hitW.x,hitW.y,true);return;}
   player.talkTarget=null;
   if(window.cityNearbyPlaces?.mapTap(wx,wy))return;
@@ -500,6 +506,9 @@ function showLook(x,y,hold){clearTimeout(lookTimer);const el=$('#look');if(!el||
 canvas.addEventListener('pointermove',e=>{if(e.pointerType==='mouse'&&(dragging||e.buttons))return;if(scene!=='city'||dragging){hideLook();return;}lookXY=[e.clientX,e.clientY];if(lookRaf)return;lookRaf=requestAnimationFrame(()=>{lookRaf=0;if(!lookXY||dragging)return;showLook(lookXY[0],lookXY[1],e.pointerType==='touch'?1600:0);});});
 canvas.addEventListener('pointerleave',e=>{if(e.pointerType!=='touch')hideLook();});
 function walkTo(wx,wy,keepTarget){if(!keepTarget){player.replans=0;if(player.navDest){player.navDest=null;player.navPaused=false;updateTripBox();}}if(!keepTarget&&inBuilding(wx,wy)){setHint('Туда не пройти: это здание');return false;}
+  if(player.escort&&(!keepTarget||player.navDest)){
+    player.escort=false;if(companion){companion.trail=null;companion.joinPlan=null;}updateCompBox();
+  }
   // близко и по прямой ничего не мешает (через парк, двор, площадь) — напрямик, без крюка по дорожкам
   const smart=!(player.replans>0);   // застряли и ищем путь заново — только по дорожкам
   if(smart&&Math.hypot(wx-player.x,wy-player.y)<450&&clearLine(player.x,player.y,wx,wy)){player.waitingStop=null;player.waypoints=[[wx,wy]];return true;}
@@ -553,11 +562,12 @@ function updatePlayer(dt){routeTick();player.stepping=false;
   if(player.state==='hurt'){player.hurtT+=dt;if(player.hurtT>60&&!cine&&!window.ambRideOn){player.hurtT=0;addEvent('Скорая доставила вас в больницу');playerToHospital(null);}return;}
   if(player.bus){player.x=player.bus.x;player.y=player.bus.y;return;}
   if(player.vehicle){updateVehicle(dt);return;}
+  if(chatNpc)return;
   if(player.talkTarget){const t=player.talkTarget;if(t.bus||player.busy||t.state==='hurt'){player.talkTarget=null;}else if(dist(t.x,t.y,player.x,player.y)<5){player.talkTarget=null;player.waypoints=null;openChat(t);return;}}
   let mx=player.busy?0:walkInputX(),my=player.busy?0:walkInputY();
   const m=Math.hypot(mx,my);const run=keys.shift||keys.ShiftLeft;
   if(typeof cityBenchHold==='function'&&cityBenchHold(m>0.08))return;
-  if(m>0.05&&player.escort){player.escort=false;updateCompBox();}
+  if(m>0.05&&player.escort){player.escort=false;if(companion){companion.trail=null;companion.joinPlan=null;}updateCompBox();}
   if(m<=0.05&&player.escort&&companion&&escortStep(dt))return;
   if(m>0.05){if(cam.free)followPlayer();if(player.waypoints)navPause();player.waypoints=null;player.waitingStop=null;player.talkTarget=null;mx/=m;my/=m;let dk=1;[mx,my,dk]=drunkSway(mx,my);const wetK=player.inside?1:(weather.kind==='rain'&&!player.umbrella?1.12:(weather.kind==='snow'||weather.ice)?0.84:1);const sp=(run?RUN_SPEED:WALK_SPEED)*Math.min(1,m)*(player.energy<10?0.6:1)*dk*SIT.speedMul*wetK;tryMove(mx*sp*dt,my*sp*dt);player.hx=mx;player.hy=my;player.stepping=true;player.phase+=dt*(run?15:12);if(run)player.energy=clamp(player.energy-dt*0.12,0,100);}
   else if(player.waypoints&&player.waypoints.length){const w=player.waypoints[0];const d=dist(w[0],w[1],player.x,player.y);if(d<0.6){player.waypoints.shift();if(!player.waypoints.length)player.waypoints=null;}else{let [sx,sy,dk]=drunkSway((w[0]-player.x)/d,(w[1]-player.y)/d);const sp=WALK_SPEED*dt*dk;let dx=(w[0]-player.x)/d,dy=(w[1]-player.y)/d;const step=Math.min(sp,d);if(!inBuilding(player.x+sx*step,player.y+sy*step)){dx=sx;dy=sy;}const nx=player.x+dx*step,ny=player.y+dy*step;player.hx=dx;player.hy=dy;
@@ -725,6 +735,7 @@ async function boot(){
     if(prof){addEvent(`${player.name} снова в городе`);if(!flags.howtoSeen)showHowto();else maybeAskHome();}else showProfile();
     addEvent(world.meta.chunks?'Казань: '+Object.keys(world.meta.chunks).length+' кварталов по 2×2 км, '+world.crossings.length.toLocaleString('ru-RU')+' переходов. Дома вокруг подгружаются, пока вы идёте или едете':'Центр Казани: '+world.buildings.length.toLocaleString('ru-RU')+' зданий, '+world.roads.length.toLocaleString('ru-RU')+' улиц, '+world.crossings.length+' переходов');
     engineInit();initCaps();gameStarted=true;requestAnimationFrame(frame);
+    if(Net.syncReady)acctSave(); // Telegram мог подтвердить аккаунт до восстановления кошелька
     $('#loading').hidden=true;bt('shown');
   }catch(e){
     gameStarted=false;

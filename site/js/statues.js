@@ -9,7 +9,7 @@
   document.body.append(panel);
   const el=id=>panel.querySelector('#'+id),note=el('statueNote'),buy=el('statuePay'),mail=el('statueEmail'),pose=el('statuePose');
   let items=[],stamp=0,offset=0,selecting=false,point=null,ready=false,busy=false,version=0,request=null;
-  const web=()=>window.cityPlatform?.id==='web'&&!window.Telegram?.WebApp?.initData;
+  const web=()=>window.cityPlatform?.id==='web'&&!window.zkTg?.on&&!window.Telegram?.WebApp?.initData;
   const time=()=>Date.now()+offset;
   const fmt=t=>new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Moscow',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}).format(t);
   const msg={road:'Здесь проезжая часть. Нажмите чуть дальше от края дороги.',bounds:'Выберите место внутри карты Казани.',
@@ -31,7 +31,7 @@
     if(!web()){show('Городские статуи','Нажмите на статую на карте, чтобы увидеть имя персонажа и узнать, когда она исчезнет.');return;}
     selecting=true;cam.free=true;pose.value='classic';
     show('Где поставить статую?','Нажмите на карту, чтобы примерить статую. Цена за 24 часа — 500 настоящих рублей.');
-    try{mail.value=localStorage.getItem('zkMail')||'';}catch{}update();
+    mail.value='';update();
   }
   async function preview(x,y){
     const seq=++version;point={x:Math.round(x*2)/2,y:Math.round(y*2)/2};ready=false;request=null;point.checking=true;update();
