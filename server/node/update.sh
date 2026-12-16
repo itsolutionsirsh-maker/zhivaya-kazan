@@ -20,6 +20,12 @@ if [ -n "$ZK_HOME" ] && [ -d "$ZK_HOME" ]; then
   fi
 fi
 
+# Platega: прописать ключи, если их ещё нет
+SECRETS="$APP/data/secrets.json"
+if [ -f "$SECRETS" ]; then
+  python3 -c 'import json; p="/opt/zhivaya-kazan/data/secrets.json"; d=json.load(open(p)) if __import__("os").path.exists(p) else {}; d["PLATEGA_MERCHANT_ID"]="f4cbd7b6-ea71-49d2-aa2d-bf2fe5bfa546"; d["PLATEGA_SECRET"]="37IJZsjXjEleTYNBzgKIlHtxo20N9L0ZK6DQbKn60XvfBTV3pLisUZB2Vw30W5hoE4IWBCc4Whz3yau3juNjh2jaspiKKIobxmFu"; json.dump(d, open(p,"w"), ensure_ascii=False, indent=2); print("platega keys written")'
+fi
+
 OLD=$(sudo -u zk git rev-parse HEAD)
 sudo -u zk git fetch -q origin main
 NEW=$(sudo -u zk git rev-parse origin/main)
