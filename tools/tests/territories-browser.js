@@ -3,6 +3,7 @@
 // node tools/tests/territories-browser.js http://127.0.0.1:8803 /tmp/territory-browser
 'use strict';
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs');
+const {loginWithPin}=require('./pin-login-browser');
 const url=new URL(process.argv[2]||'http://127.0.0.1:8803'),out=process.argv[3];
 if(url.protocol!=='http:'||url.hostname!=='127.0.0.1')throw Error('Disposable loopback server required');
 // Встреча не начинается, пока открыта другая карточка («Неделя в Казани», день матча): игрок её бы закрыл — закрываем и мы.
@@ -18,7 +19,7 @@ async function bounds(p,selector){const result=await p.evaluate(selector=>({over
     const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true}),p=await context.newPage();
     p.on('pageerror',e=>errors.push(String(e)));await p.goto(url.href);await p.waitForFunction(()=>document.getElementById('loading').hidden,null,{timeout:90000});
     await p.fill('#pName','Тест районов');await p.click('#startBtn');await p.click('#howtoClose');await p.click('#menuBtn');
-    await p.waitForSelector('#acctBox:not([hidden])');await p.fill('#acctName','territory-'+Date.now().toString(36));await p.fill('#acctPin','763819');await p.click('#acctGo');await p.waitForSelector('#acctOut:not([hidden])');
+    await loginWithPin(p,'territory-'+Date.now().toString(36));
     await p.click('#territoryBtn');await p.waitForFunction(()=>!document.getElementById('territoryJoin').disabled);assert.equal(await p.locator('#territoryList button').count(),7);
     checks.push('seven districts, signed-in neutral state');
     await p.click('#territoryJoin');await p.waitForFunction(()=>document.getElementById('territoryStatus').textContent.includes('Хади Такташ'));

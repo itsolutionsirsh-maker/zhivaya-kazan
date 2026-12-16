@@ -2,6 +2,7 @@
 // node tools/tests/yard-story-browser.js http://127.0.0.1:8807 /tmp/yard-browser
 'use strict';
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs');
+const {loginWithPin}=require('./pin-login-browser');
 const url=new URL(process.argv[2]||'http://127.0.0.1:8807'),out=process.argv[3];
 if(url.protocol!=='http:'||url.hostname!=='127.0.0.1')throw Error('Disposable loopback DATA_DIR required');
 async function open(p){await p.waitForFunction(()=>typeof Net!=='undefined'&&Net.syncReady&&!player.busy,null,{timeout:90000});await p.click('#menuBtn');await p.click('#yardStoryBtn');await p.waitForFunction(()=>!cityTerritories.connection().pending&&cityTerritories.snapshot());}
@@ -18,7 +19,7 @@ async function fit(p){return p.evaluate(()=>({overflow:document.documentElement.
   try{for(const ending of ['home','away','bridge']){
     const ctx=await b.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true}),p=await ctx.newPage(),errors=[];p.on('pageerror',e=>{errors.push(String(e));console.error(String(e));});
     await p.goto(url.href);await p.waitForSelector('#loading',{state:'hidden',timeout:90000});await p.fill('#pName','Тест двора');await p.click('#startBtn');await p.click('#howtoClose');await p.waitForSelector('#nextGoal:not([hidden])');assert.match(await p.textContent('#goalContext'),/Первые шаги/);
-    await p.click('#menuBtn');await p.fill('#acctName','yard-ui-'+ending+'-'+Date.now().toString(36));await p.fill('#acctPin','763819');await p.click('#acctGo');await p.waitForSelector('#acctOut:not([hidden])');
+    await p.click('#menuBtn');await loginWithPin(p,'yard-ui-'+ending+'-'+Date.now().toString(36));
     await p.click('#menuClose');await p.waitForSelector('#nextGoal:not([hidden])');
     for(const [width,height] of [[360,640],[390,844],[412,915],[844,390],[1280,800]]){
       await p.setViewportSize({width,height});await p.waitForTimeout(600);

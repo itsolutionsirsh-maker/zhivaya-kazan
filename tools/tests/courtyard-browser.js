@@ -1,6 +1,7 @@
 // Real Node server, three independent accounts, public observer. No mocked game API.
 // node tools/tests/courtyard-browser.js <build> [port=8993]
 const {chromium}=require('playwright'),{spawn}=require('node:child_process'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto'),assert=require('node:assert/strict');
+const {loginWithPin}=require('./pin-login-browser');
 const DEV=path.resolve(process.argv[2]),PORT=+process.argv[3]||8993,BASE=`http://127.0.0.1:${PORT}`,DATA=fs.mkdtempSync(path.join(os.tmpdir(),'yard-browser-')),MOD=crypto.randomBytes(16).toString('hex');
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 (async()=>{let srv,b,logs='',errors=[];
@@ -13,7 +14,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
       const pg=await(await b.newContext({viewport:{width:i===3?1280:390,height:i===3?800:844}})).newPage();pg.on('pageerror',e=>errors.push(e.message));
       await pg.goto(BASE);await pg.waitForFunction(()=>document.getElementById('loading').hidden,null,{timeout:90000});
       await pg.fill('#pName','Сосед '+i);await pg.click('#startBtn');await pg.click('#howtoClose');
-      if(i<3){await pg.click('#menuBtn');await pg.fill('#acctName','yard-'+crypto.randomBytes(4).toString('hex'));await pg.fill('#acctPin','763819');await pg.click('#acctGo');await pg.waitForFunction(()=>Net.syncReady&&acct?.token);await pg.click('#menuClose');}
+      if(i<3){await pg.click('#menuBtn');await loginWithPin(pg,'yard-'+crypto.randomBytes(4).toString('hex'));await pg.waitForFunction(()=>Net.syncReady&&acct?.token);await pg.click('#menuClose');}
       await pg.evaluate(()=>{window.zkNoStory=true;SIT.card=null;SIT.queue=[];document.getElementById('sitCard').hidden=true;const p=cityCourtyard.point();Object.assign(player,{x:p.x,y:p.y,waypoints:null,busy:false});Object.assign(cam,{x:p.x,y:p.y});pushPresence();});
       await sleep(1200);await pg.evaluate(()=>cityCourtyard.open());players.push(pg);
     }

@@ -97,6 +97,62 @@ test('a late web boot error cannot clear a newly selected account',async()=>{
   assert.equal(p.run('acct.token'),'current');
 });
 
+test('wrong PIN returns focus to the PIN field for a retry',async()=>{
+  const p=page({request:()=>({err:'wrong_pin'})});
+  let focused=false;
+  p.elements['#acctPin']={focus(){focused=true;}};
+  await p.run("acctLogin('Алия','1234')");
+  assert.equal(focused,true);
+  assert.match(p.elements['#acctMsg'].textContent,/Неверный PIN/);
+  assert.equal(p.run('acct'),null);
+});
+
+test('switching away from PIN ignores its late success',async()=>{
+  let release;
+  const p=page({request:()=>new Promise(resolve=>{release=resolve;})});
+  const pending=p.run("acctLogin('Алия','1234')");
+  await new Promise(setImmediate);
+  p.run('pinAttempt++');
+  release({...login,tg:false});
+  await pending;
+  assert.equal(p.run('acct'),null);
+  assert.equal(p.local.getItem('zk.acct'),null);
+  assert.equal(p.g.reloads,0);
+});
+
+test('cancelling while the bot confirmation is in flight ignores its late success',async()=>{
+  let release;
+  const p=page({request:b=>b.a==='tgweb'?challenge:new Promise(resolve=>{release=resolve;})});
+  await p.run('acctTgStart()');
+  const pending=p.run('tgwPoll()');
+  await new Promise(setImmediate);
+  p.run('tgwClear()');
+  release({...login,tgId:'12345'});
+  await pending;
+  assert.deepEqual(p.calls.map(c=>c.a),['tgweb','tgwebpoll']);
+  assert.equal(p.run('acct'),null);
+  assert.equal(p.local.getItem('zk.acct'),null);
+  assert.equal(p.session.getItem('zk.tgWebPending'),null);
+});
+
+test('cancelling before a bot challenge arrives never opens the bot or resumes polling',async()=>{
+  let release;const visits=[];
+  const p=page({request:()=>new Promise(resolve=>{release=resolve;})});
+  const tab={closed:false,document:{body:{}},location:{replace:url=>visits.push(url)},close(){this.closed=true;}};
+  p.g.open=url=>{visits.push(url);return tab;};
+  const pending=p.run('acctTgStart()');
+  await new Promise(setImmediate);
+  p.run('tgwClear()');
+  release(challenge);
+  await pending;
+  p.windowEvents.pageshow();
+  assert.deepEqual(visits,['about:blank']);
+  assert.equal(tab.closed,true);
+  assert.equal(p.run('TGW.poll'),null);
+  assert.equal(p.session.getItem('zk.tgWebPending'),null);
+  assert.deepEqual(p.calls.map(c=>c.a),['tgweb']);
+});
+
 test('early login cannot save the starting purse as a spend before loadState',async()=>{
   const local=store();local.setItem('zk.state',JSON.stringify({money:50000}));
   const p=page({local,request:()=>({...login})});

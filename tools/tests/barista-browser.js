@@ -5,6 +5,7 @@
 // Без смены — подсказка, аккаунт моложе суток — подсказка. Ушла из кафе — у Булата заказа больше нет.
 // node tools/tests/barista-browser.js <сборка> [порт, 8989]
 const {chromium}=require('playwright');
+const {loginWithPin}=require('./pin-login-browser');
 const {spawn}=require('child_process');
 const fs=require('fs'),os=require('os'),path=require('path'),crypto=require('crypto');
 const DEV=path.resolve(process.argv[2]||'/tmp/zk-dev'),PORT=+process.argv[3]||8989,BASE=`http://127.0.0.1:${PORT}`;
@@ -25,7 +26,7 @@ const mod=body=>api('mod',body,{'x-mod-token':MOD});
     pg.on('console',m=>{if(m.type()==='error'&&!/404|Failed to load resource/.test(m.text()))errors.push(name+': '+m.text());});
     await pg.goto(BASE+'/');await pg.waitForFunction('document.querySelector("#loading").hidden===true',null,{timeout:90000});await sleep(500);
     await pg.fill('#pName',name);await pg.click('#startBtn');await sleep(300);await pg.click('#howtoClose');await sleep(1500);
-    if(login){await pg.click('#menuBtn');await pg.fill('#acctName',login);await pg.fill('#acctPin','763819');await pg.click('#acctGo');await pg.waitForSelector('#acctOut:not([hidden])',{timeout:20000});await pg.click('#menuClose');
+    if(login){await pg.click('#menuBtn');await loginWithPin(pg,login);await pg.click('#menuClose');
       await pg.waitForFunction('Net.syncReady&&WAL.who',null,{timeout:30000});}
     await pg.evaluate(()=>{window.zkNoStory=true;zkSetTime((clock.day-1)*1440+13*60);
       window.__ev=[];const ae=addEvent;addEvent=function(t){__ev.push(String(t));return ae.apply(this,arguments);};});
