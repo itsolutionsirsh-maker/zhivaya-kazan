@@ -1,0 +1,75 @@
+/* Личные сообщения внутри уже существующего телефона. */
+html body #zkToday.has-letter {
+  background:#173f32!important;border-color:#76dfac!important;color:#fff!important;
+}
+#zkToday.has-letter::before {
+  content:"";display:inline-block;width:8px;height:8px;border-radius:50%;
+  margin:0 7px 1px 0;background:#94f3b4;
+}
+html body #zkTodayPanel {box-sizing:border-box;overscroll-behavior:contain}
+html body #zkTodayPanel[data-tab="people"] {
+  color:#f5f7ef!important;background:#10241e!important;border:1px solid #395249;
+  padding:12px!important;box-shadow:0 16px 42px #041e1740!important;
+}
+#zkTodayPanel .life-tabs {
+  display:flex;margin:0 0 10px;gap:3px;flex-wrap:wrap;align-items:center;
+}
+#zkTodayPanel .life-tabs [data-tab] {
+  flex:1 0 auto;min-height:44px!important;min-width:42px!important;line-height:1.2;
+  padding:6px 5px!important;font:600 13px/1.2 var(--sans,system-ui)!important;
+  border-radius:12px!important;border:0!important;
+}
+#zkTodayPanel[data-tab="people"] .life-tabs [aria-pressed="true"] {
+  background:#d3f6db!important;color:#153426!important;
+}
+#zkTodayPanel .life-tabs [aria-pressed="false"] {background:transparent!important;color:inherit!important}
+#zkTodayPanel .life-person {
+  position:relative;border-radius:16px;border:1px solid #385347;background:#19342b;
+  padding:14px;display:grid;gap:10px;min-width:0;text-align:left;
+}
+#zkTodayPanel .life-person+.life-person {margin-top:10px}
+#zkTodayPanel .life-person-head {display:flex;align-items:center;gap:12px}
+#zkTodayPanel .life-face {
+  position:relative;display:grid;place-items:center;overflow:hidden;border-radius:50%;
+  flex:0 0 50px;height:50px;background:#285042;font-weight:700;font-size:20px;
+}
+#zkTodayPanel .life-face img {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 20%}
+#zkTodayPanel .life-who {min-width:0}
+#zkTodayPanel .life-name {display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:18px;line-height:1.2}
+#zkTodayPanel .life-job,#zkTodayPanel .life-note {display:block;color:#b9d1c5!important;font-size:13px;margin:2px 0 0}
+#zkTodayPanel .life-dot {color:#052919!important;background:#96e6ac;border-radius:13px;font-size:11px;padding:3px 7px}
+#zkTodayPanel .life-status {font-size:13px;font-weight:600;color:#a6e9ba!important}
+#zkTodayPanel [data-phase="hurt"] .life-status {color:#ffd590!important}
+#zkTodayPanel .life-speech {font-size:15px;line-height:1.45;margin:0;text-wrap:pretty}
+#zkTodayPanel .life-place {color:#ffdc88!important;font-size:14px;font-weight:600;line-height:1.4}
+#zkTodayPanel .life-title {margin:14px 0 6px;font-size:18px}
+#zkTodayPanel .life-empty {color:#c7dacf!important;margin:0 0 12px}
+#zkTodayPanel .life-buttons {display:flex;gap:6px;flex-wrap:wrap;align-items:stretch}
+#zkTodayPanel .life-buttons button,.resident-options .btn {
+  flex:1 1 auto;min-height:44px;min-width:44px;white-space:normal;
+  cursor:pointer;font:600 14px/1.25 system-ui;padding:9px 10px;border-radius:12px;touch-action:manipulation;
+}
+#zkTodayPanel .life-secondary {background:#29483b;color:#f6faf8!important;border:1px solid #426152}
+#zkTodayPanel .life-buttons .life-primary,.resident-options .btn {
+  color:#0e291b!important;border:0;background:#97e3ae;flex-basis:100%;
+}
+#zkTodayPanel .life-buttons [data-reply="mute"] {
+  color:#c1d5ca!important;font-size:13px;font-weight:400;background:transparent;
+  flex-basis:100%;border:0;margin:-3px 0 -7px;
+}
+#zkTodayPanel button:focus-visible,.resident-options button:focus-visible {outline:3px solid #f4c864;outline-offset:1px}
+#zkTodayPanel .life-buttons button:hover,.resident-options .btn:hover {filter:brightness(1.09)}
+#chatLog .resident-options {display:flex;align-self:stretch}
+@media(min-width:641px) and (min-height:501px){
+  html body #zkTodayPanel .ui-today-close {
+    display:block;position:sticky;top:0;float:right;z-index:2;min-height:44px;
+    width:44px;margin:0 0 0 5px;padding:0;font-size:21px;border-radius:12px;
+    color:inherit;background:#78938533;border:1px solid #718c8059;
+  }
+  html body #zkTodayPanel{width:min(380px,calc(100vw - 32px))!important;max-height:calc(100dvh - 152px)!important}
+}
+@media(max-width:640px),(pointer:coarse) and (max-height:500px){
+  html body #zkTodayPanel .life-tabs [aria-pressed="true"] {
+    background:#d3f6db!important;color:#153426!important;
+  }
+}

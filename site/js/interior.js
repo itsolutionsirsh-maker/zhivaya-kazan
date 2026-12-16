@@ -98,8 +98,10 @@ function makeInterior(kind,name,key,room){
   }
   return it;}
 function enterInterior(src){if(window.citySaveShot&&src&&src.kind==='metro')citySaveShot('Метро');const key=src.key,room=sharedVenueKey(src),cacheKey=room||key;let it=interiorCache.get(cacheKey);if(!it){it=makeInterior(src.kind,src.name,key,room);interiorCache.set(cacheKey,it);}it.room=room;window.socialEvenings?.prepareRoom(it,room);refreshCrowd(it);folkInterior(it);homeItemsSync(it);
+  if(typeof resetSceneAction==='function')resetSceneAction();
   interior=it;scene='interior';player.inside=true;it.st=src&&src.st||it.st||'';it.place=src&&src.place||it.place||'';companionEnter(it);if(src.together)seatHomeTogether(it);sitOnEnter(it);it.ret={x:player.x,y:player.y,hx:player.hx,hy:player.hy};if(!src.together){player.ix=it.spawn?it.spawn.x:it.w/2;player.iy=it.spawn?it.spawn.y:it.h-1.1;player.ihx=it.spawn?it.spawn.hx:0;player.ihy=it.spawn?it.spawn.hy:-1;}player.iwp=null;player.waypoints=null;player.talkTarget=null;sharedTransition();
-  addEvent(`Вы зашли в ${qName(src.name)}`);if(!flags.enteredOnce){flags.enteredOnce=true;setHint('Подойдите к столику, стойке или человеку и выберите действие. Выход — внизу');}}
+  addEvent(`Вы зашли в ${qName(src.name)}`);if(!flags.enteredOnce){flags.enteredOnce=true;setHint('Подойдите к столику, стойке или человеку и выберите действие. Выход — внизу');}
+  globalThis.residentLife?.onEnter(it,src);}
 function seatHomeTogether(it){if(!companion)return;const npc=it.npcs.find(n=>n.companionOf===companion.w);if(!npc)return;
   const table=it.furn.find(f=>f.spot==='table'),sofa=it.furn.find(f=>f.t==='sofa');
   const onSofa=it.kind==='home'&&sofa;
@@ -128,7 +130,7 @@ function interiorBackdrop(it){const photo=it&&venuePhoto(it);if(photo?.image)ret
 function interiorPhoto(it){const table=it&&it===interior&&typeof tableFrameCanvas==='function'?tableFrameCanvas():null;return table||interiorBackdrop(it);}
 function privateTogether(){if(scene!=='interior'||!interior||typeof companion==='undefined'||!companion)return false;const k=interior.kind;
   if(k==='home'||k==='guest'||k==='hotelroom')return true;const npc=interior.npcs&&interior.npcs.find(n=>n.companionOf===companion.w);return !!(npc&&npc.seated);}
-function exitInterior(){const it=interior;if(!it)return;const backRoom=it.kind==='hotelroom'&&typeof stayLive==='function'&&stayLive();for(const f of it.furn){f.comp=null;f.ordered=null;}it.npcs=it.npcs.filter(n=>!n.companionOf);if(orderCtx)closeOrder();scene='city';interior=null;showVenuePhotoCredit(null);player.inside=false;player.x=it.ret.x;player.y=it.ret.y;cam.x=player.x;cam.y=player.y;player.iwp=null;sharedTransition();if(backRoom)setHint('Вы на улице у гостиницы. Номер оплачен до 12:00 — у двери можно вернуться.');}
+function exitInterior(){const it=interior;if(!it)return;if(typeof resetSceneAction==='function')resetSceneAction();globalThis.residentLife?.leave(it);const backRoom=it.kind==='hotelroom'&&typeof stayLive==='function'&&stayLive();for(const f of it.furn){f.comp=null;f.ordered=null;}it.npcs=it.npcs.filter(n=>!n.companionOf);if(orderCtx)closeOrder();scene='city';interior=null;showVenuePhotoCredit(null);player.inside=false;player.x=it.ret.x;player.y=it.ret.y;cam.x=player.x;cam.y=player.y;player.iwp=null;sharedTransition();if(backRoom)setHint('Вы на улице у гостиницы. Номер оплачен до 12:00 — у двери можно вернуться.');}
 function blockedInside(x,y,r){const it=interior;
   if(x<0.35+r||x>it.w-0.35-r||y<0.35+r){return true;}
   if(y>it.h-0.35-r){if(Math.abs(x-it.door.x)<0.85)return y>it.h+0.8;return true;}
@@ -143,6 +145,7 @@ function updateInterior(dt){const it=interior;let mx=0,my=0;player.stepping=fals
     const d=dist(n.tx,n.ty,n.x,n.y);if(d>0.1){const dx=(n.tx-n.x)/d,dy=(n.ty-n.y)/d;const st=Math.min(0.8*dt,d);const nx=n.x+dx*st,ny=n.y+dy*st;if(!blockedInside(nx,ny,0.3)){n.x=nx;n.y=ny;n.hx=dx;n.hy=dy;n.phase+=dt*5;}else n.t=0;}}}
 function findActionInterior(){{const sa=sitActionInterior();if(sa)return sa;}const it=interior;const px=player.ix,py=player.iy;let best=null,bd=1e9;
   const pa=sharedPeerAction();if(pa)return pa;
+  const visit=globalThis.residentMeet?.action(it);if(visit)return visit;
   if(it.kind==='metro'&&py<3.8&&typeof metroTrainAction==='function'){const ma=metroTrainAction();if(ma)return ma;}   // у края платформы — поезд важнее разговора
   for(const n of it.npcs){if(n.companionOf&&n.tableF&&!n.tableF.ordered)continue;const d=dist(n.x,n.y,px,py);if(d<1.6&&d<bd){bd=d;best=actTarget({label:`Поговорить: ${n.p.name}${n.companionOf?'':', '+n.p.job}`,run:()=>openChat(n)},n,'person');}}
   if(best)return best;
@@ -389,7 +392,7 @@ function foodMenu(it){if(it?.restaurant)return it.restaurant.menu;const n=String
 function openOrder(f,it){const takeaway=!!it.restaurant&&f.spot==='counter';const cn=takeaway||window.socialEvenings?.seated(myPid(),it)?null:f.comp||(compNpcInside()&&!it.furn.some(t=>t.comp)?compNpcInside():null);orderCtx={f,it,cn};player.busy=true;
   $('#orderTitle').textContent=`«${it.name}» — меню`;
   $('#orderSub').textContent=cn?`За столиком вы и ${cn.p.name}. Можно угостить — заказ на двоих, ${cn.p.female?'ей':'ему'} будет приятно. Или каждый платит за себя.`:'Выберите, что заказать.';
-  $('#orderTreatRow').hidden=!cn;if(cn){$('#orderTreatLbl').textContent='Я угощаю (заказ на двоих)';$('#orderTreat').checked=true;}
+  $('#orderTreatRow').hidden=!cn;if(cn){$('#orderTreatLbl').textContent='Я угощаю (заказ на двоих)';$('#orderTreat').checked=!cn.residentMeet;}
   renderOrder();$('#orderModal').hidden=false;}
 function renderOrder(){if(!orderCtx)return;const {it,cn}=orderCtx;const treat=!!cn&&$('#orderTreat').checked;const list=$('#orderList');list.innerHTML='';
   for(const m of foodMenu(it)){const cost=m.p*(treat?2:1);const b=document.createElement('button');b.className='order-item';b.disabled=player.money<cost;

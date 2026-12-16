@@ -422,7 +422,7 @@ function acctRestore(j,switchAccount){
   const keepLocal=!switchAccount&&typeof journeyKeepLocal==='function'&&journeyKeepLocal(j.state);
   window.zkNoSave=true;
   try{setRev(j.updated||0);if(!keepLocal){
-    if(switchAccount)for(const key of ['zk.profile','zk.prog','zk.photos','zk.errand'])localStorage.removeItem(key);
+    if(switchAccount)for(const key of ['zk.profile','zk.prog','zk.photos','zk.errand','zk.folk'])localStorage.removeItem(key);
     if(j.state&&j.state.wal)delete j.state.wal;   // состояние кошелька — только своё (wallet.js); загруженная игра начинает с баланса сервера
     const state=j.state&&typeof j.state==='object'?Object.assign({},j.state):j.state;
     if(state&&Object.prototype.hasOwnProperty.call(j.state,'photos')){const photos=acctPhotoList(j.state.photos);if(photos)localStorage.setItem('zk.photos',JSON.stringify(photos));delete state.photos;}

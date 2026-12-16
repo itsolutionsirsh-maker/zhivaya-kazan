@@ -17,7 +17,7 @@ function guestState(id){PROG.guest=PROG.guest||{};return PROG.guest[id]||(PROG.g
 function guestFolk(w){const ww=w&&(w.companionOf||w);return ww&&typeof folkOf==='function'?folkOf(ww):null;}
 function guestHomeAt(f){const h=f&&f.places&&f.places.home;return h&&Number.isFinite(h.x)&&Number.isFinite(h.y)?h:null;}
 // можно ли сейчас позвать: есть данные, знакомы достаточно, время подходящее, сегодня ещё не были, игрок на улице
-function guestCan(f){const g=f&&guestData(f.id);if(!g||!guestHomeAt(f)||scene!=='city'||player.vehicle||player.bus)return false;
+function guestCan(f){if(f&&globalThis.residentLife?.current(f.id)?.phase==='hurt')return false;const g=f&&guestData(f.id);if(!g||!guestHomeAt(f)||scene!=='city'||player.vehicle||player.bus)return false;
   const inv=g.invite||{},h=gHour(),hr=Array.isArray(inv.hours)?inv.hours:[10,21];
   return (f.met||0)>=(inv.met||2)&&h>=hr[0]&&h<hr[1]&&guestState(f.id).day!==clock.day;}
 // для ИИ (companion.js, npcThink): можно позвать к себе — тогда есть action=home

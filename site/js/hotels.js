@@ -181,7 +181,7 @@ function inviteToMyRoom(w){
 }
 function stayInviteSync(){const b=document.getElementById('chatStay');if(!b)return;const w=typeof chatNpc!=='undefined'?chatNpc:null;const who=w&&(w.companionOf||w);
   const ok=!!(typeof stayLive==='function'&&stayLive()&&who&&who.p&&!hotelOnDuty(who)&&who.role!=='staff'&&!/админ|ресепш/.test(String(who.p.job||'').toLowerCase())&&!(companion&&companion.inRoom&&companion.w===who));
-  b.hidden=!ok;}
+  b.hidden=!ok||!!globalThis.residentLife?.boundary(w);}
 function hotelReply(w,text){
   const last=text??hotelLastUser(w),t=hotelNorm(last),dated=hotelDateOf(w);
   if(npcDeclines(t)||npcFarewell(t)){
@@ -190,6 +190,7 @@ function hotelReply(w,text){
   }
   const ask=hotelAskText(last),block=hotelOnDuty(w);
   if(!ask&&!dated)return null;
+  const pause=globalThis.residentLife?.boundary(w);if(pause)return ask?npcSays(pause):null;
   if(block)return ask?npcSays(hotelLine(w,block)):null;
   if(ask&&typeof stayLive==='function'&&stayLive()&&stayInviteText(last))
     return {...npcSays('Давай. Номер уже оплачен.'),hotelChoice:'stay'};
