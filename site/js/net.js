@@ -217,28 +217,112 @@ async function acctSave(buyPortrait){if(!acct||window.zkNoSave||Net.saving)retur
     if(j.err==='conflict'){if(typeof walletDrop==='function')walletDrop();acctConflict();return;}   // на сервере новее: игра открыта на другом устройстве (или там «Начать заново»)
     if(j.err==='too_big'&&!Net.bigTold){Net.bigTold=true;setHint('Сохранение слишком большое — на сервер не уходит. Напишите нам');}
     if(j.err==='auth'){acct=null;try{localStorage.removeItem('zk.acct');}catch(e){}renderAcct();}}catch(e){}finally{Net.saving=false;}}
-async function acctLogin(name,pin){const j=await acctCall('login',{name,pin,ref:pendingRef()}).catch(()=>({err:'net'}));
+let pinAttempt=0;
+async function acctLogin(name,pin){const attempt=++pinAttempt;
+  const j=await acctCall('login',{name,pin,ref:pendingRef()}).catch(()=>({err:'net'}));
+  if(attempt!==pinAttempt||acct)return;
   const E={name:'Имя — от 2 букв',pin:'PIN — от 4 до 8 цифр',wrong_pin:'Неверный PIN для этого имени',locked:'Слишком много попыток. Подождите 15 минут',rate_limited:'Слишком часто. Попробуйте через минуту',net:'Нет связи с сервером'};
-  if(j.err){$('#acctMsg').textContent=E[j.err]||'Не получилось';return;}
+  if(j.err){
+    $('#acctMsg').textContent=E[j.err]||'Не получилось';
+    if(j.err==='wrong_pin'||j.err==='pin')$('#acctPin').focus();
+    else if(j.err==='name')$('#acctName').focus();
+    return;
+  }
   if(!j.created&&j.state&&localHasGame()&&!confirm('У этого игрока на сервере уже есть игра — загрузить её? Прогресс этого браузера заменится.')){$('#acctMsg').textContent='Вход отменён: остаётся игра этого браузера';return;}
   acct={token:j.token,name:j.name,ref:j.ref};try{localStorage.setItem('zk.acct',JSON.stringify(acct));}catch(e){}
-  if(j.created)clearPendingRef();if(!j.created&&j.state){stashBonus(j);acctApply(j);return;}
+  if(j.created)clearPendingRef();if(!j.created&&j.state){stashBonus(j);acctRestore(j,true);return;}
   acctBonus(j);
-  setRev(j.updated||0);Net.syncReady=true;await acctSave();$('#acctMsg').textContent=j.created?'Аккаунт создан. Прогресс сохраняется на сервере':'Вошли. Прогресс сохраняется на сервере';renderAcct();}
-function renderAcct(){window.paySync?.();if(typeof updatePortraitControls==='function')updatePortraitControls();const hud=$('#acctHud');if(hud)hud.hidden=!!acct||!Net.acct;const box=$('#acctBox');if(!box)return;box.hidden=!Net.acct;if(!Net.acct)return;const inForm=$('#acctForm'),out=$('#acctOut');
-  const tg=acct&&acct.tg;const p=inForm.querySelector('p');const go=$('#acctGo');const ob=$('#acctOutBtn');
-  const inTg=typeof TG!=='undefined'&&TG.on;const tr=$('#acctTgRow');if(tr)tr.hidden=!Net.tg||inTg||!!acct;const pr=$('#pTgRow');if(pr)pr.hidden=!Net.tg||inTg||!!acct;
-  if(tg){inForm.hidden=false;out.hidden=false;$('#acctWho').textContent=acct.name+' (Телеграм)';if(p)p.textContent='Уже играли на сайте под именем с PIN? Введите их — Телеграм будет открывать того игрока.';if(go)go.textContent='Привязать';if(ob)ob.hidden=inTg;return;}
-  if(p)p.textContent='Войдите — деньги, работа и репутация будут храниться на сервере и откроются с любого устройства. Нового игрока создаст первый вход.';if(go)go.textContent='Войти';if(ob)ob.hidden=false;
-  if(acct){inForm.hidden=true;out.hidden=false;$('#acctWho').textContent=acct.name;}else{inForm.hidden=false;out.hidden=true;}
-  const ib=$('#inviteBtn');if(ib)ib.hidden=false;}
-if($('#acctGo'))$('#acctGo').addEventListener('click',async()=>{
-  const name=$('#acctName').value,pin=$('#acctPin').value;
-  if(typeof TG!=='undefined'&&TG.on&&!await TG.ensureSession())return;
-  if(acct?.tg&&typeof tgLink==='function')tgLink(name,pin);else acctLogin(name,pin);
+  setRev(j.updated||0);Net.syncReady=true;pinMode=false;await acctSave();$('#acctMsg').textContent=j.created?'Аккаунт создан. Прогресс сохраняется на сервере':'Вошли. Прогресс сохраняется на сервере';renderAcct();}
+let loginSource='',pinMode=false;
+function openAccount(source='hud',pin=false){
+  if(!Net.acct)return;
+  loginSource=source;pinMode=pin;
+  if(source==='menu')$('#menuModal').hidden=true;
+  if(source==='profile')$('#profileModal').hidden=true;
+  if(pin)tgwClear();
+  $('#acctMsg').textContent='';$('#acctPin').value='';
+  $('#loginModal').hidden=false;player.busy=true;renderAcct();
+  if(TGW.poll&&!acct)tgwWait();
+  if(!$('#acctForm').hidden)$('#acctName').focus();
+}
+function closeAccount(done=false){
+  pinAttempt++;
+  const source=loginSource;
+  loginSource='';pinMode=false;
+  $('#loginModal').hidden=true;$('#acctPin').value='';
+  if(source==='menu')$('#menuModal').hidden=false;
+  if(source==='profile')$('#profileModal').hidden=false;
+  player.busy=!!document.querySelector('.modal:not([hidden])');
+  if(source==='shop')window.payResume?.();
+  else if(done&&source==='hud'&&acct)setHint('Вы вошли · '+acct.name);
+}
+function renderAcct(){
+  window.paySync?.();
+  if(typeof updatePortraitControls==='function')updatePortraitControls();
+  const hud=$('#acctHud'),menu=$('#menuLogin'),box=$('#acctBox');
+  const mini=!!window.zkTg?.on;
+  if(hud)hud.hidden=!!acct||!Net.acct||mini;
+  if(menu){
+    menu.hidden=!Net.acct;
+    menu.textContent=acct?'Аккаунт · '+acct.name:mini?'Мой аккаунт':'Войти в игру';
+  }
+  if(!box)return;
+  box.hidden=!Net.acct;if(!Net.acct)return;
+  const tg=!!acct?.tg,canTg=!!Net.tg&&!mini&&!acct;
+  const linking=tg&&pinMode,form=linking||!acct&&!mini&&(pinMode||!canTg);
+  $('#loginTitle').textContent=linking?'Привязать игрока':acct?'Мой аккаунт':form?'Вход по PIN':'Вход в игру';
+  $('#loginClose').textContent=loginSource==='menu'?'В меню':loginSource==='shop'?'К пополнению':'Вернуться в игру';
+  $('#acctTgRow').hidden=!canTg||form;
+  $('#acctOut').hidden=!acct||form;
+  $('#acctOutBtn').hidden=mini||!acct||form;
+  $('#acctWho').textContent=acct?acct.name+(tg?' · Telegram':''):'';
+  $('#acctForm').hidden=!form;
+  $('#acctPinSwitch').hidden=!tg&&!canTg;
+  $('#acctPinSwitch').textContent=form?tg?'Вернуться':'Войти через Telegram':tg?'Привязать игрока с PIN':'Войти по имени и PIN';
+  $('#acctPinSwitch').setAttribute('aria-expanded',String(form));
+  $('#acctPinHelp').textContent=linking?'После привязки Telegram будет открывать игрока с этим именем.':'Если имя свободно, игра создаст новый аккаунт.';
+  $('#acctGo').textContent=linking?'Привязать':'Войти';
+  if(mini&&!acct&&!$('#acctMsg').textContent)$('#acctMsg').textContent='Проверяем вход в Telegram…';
+  const pr=$('#pTgRow');
+  if(pr){
+    const editing=typeof loadProfile==='function'&&!!loadProfile();
+    pr.hidden=!canTg||editing;
+    $('#profileTitle').textContent=editing?'Персонаж':acct?'Ваш персонаж':'Живая Казань';
+    $('#startBtn').textContent=editing?'Сохранить':pr.hidden?'Выйти в город':'Играть гостем';
+    $('#startBtn').classList.toggle('guestAction',!pr.hidden);
+    $('#profileHello').hidden=!acct||editing;
+    if(acct&&!editing){
+      $('#profileHello').textContent='Вы вошли · '+acct.name;
+      if(!$('#pName').value)$('#pName').value=(tg?acct.name.split(/\s+/)[0]:acct.name).slice(0,24);
+    }
+  }
+  if(acct&&!$('#loginModal').hidden&&['shop','profile','hud'].includes(loginSource))closeAccount(true);
+}
+$('#acctForm')?.addEventListener('submit',async e=>{
+  e.preventDefault();const go=$('#acctGo');if(go.disabled)return;
+  const name=$('#acctName').value.trim(),pin=$('#acctPin').value;
+  go.disabled=true;$('#acctMsg').textContent='Проверяем…';
+  try{
+    if(window.zkTg?.on&&!await window.zkTg.ensureSession())return;
+    if(acct?.tg){await tgLink(name,pin);if(acct?.name===name){pinMode=false;renderAcct();}}
+    else await acctLogin(name,pin);
+  }finally{go.disabled=false;$('#acctPin').value='';}
 });
-if($('#acctOutBtn'))$('#acctOutBtn').addEventListener('click',async()=>{await acctSave();acct=null;try{localStorage.removeItem('zk.acct');}catch(e){}$('#acctMsg').textContent='Вы вышли. Прогресс остался на сервере';renderAcct();});
-if($('#acctHud'))$('#acctHud').addEventListener('click',e=>{e.stopPropagation();$('#menuBtn').click();const box=$('#acctBox');if(box)box.scrollIntoView({block:'center'});if(!acct){const n=$('#acctName');if(n)n.focus();}});
+$('#acctPinSwitch')?.addEventListener('click',()=>{
+  pinAttempt++;tgwClear();$('#acctMsg').textContent='';$('#acctPin').value='';pinMode=!pinMode;renderAcct();
+  if(!pinMode&&!acct){acctTgStart();return;}
+  (pinMode?$('#acctName'):$('#acctPinSwitch')).focus();
+});
+$('#acctOutBtn')?.addEventListener('click',async()=>{
+  await acctSave();acct=null;Net.syncReady=false;tgwClear();pinMode=false;
+  try{localStorage.removeItem('zk.acct');}catch(e){}
+  $('#acctMsg').textContent='Вы вышли. Прогресс сохранён.';renderAcct();
+});
+$('#acctHud')?.addEventListener('click',e=>{e.stopPropagation();openAccount();});
+$('#menuLogin')?.addEventListener('click',()=>openAccount('menu'));
+$('#pPinBtn')?.addEventListener('click',()=>openAccount('profile',true));
+$('#loginClose')?.addEventListener('click',()=>{if(!acct)tgwClear();closeAccount();});
+$('#startBtn')?.addEventListener('click',()=>{if(!acct)tgwClear();});
 setInterval(acctSave,30000);
 window.addEventListener('pagehide',()=>{if(!acct||!navigator.sendBeacon||window.zkNoSave||!Net.syncReady)return;const snap=acctSnapshot();if(!snap||!snap.state)return;try{navigator.sendBeacon('api.php',new Blob([JSON.stringify(Object.assign({a:'save',token:acct.token,base:syncRev||undefined},snap))],{type:'application/json'}));}catch(e){}});
 // ---------- вход на сайте через Телеграм: тот же аккаунт и прогресс, что в мини-приложении ----------
@@ -246,7 +330,8 @@ window.addEventListener('pagehide',()=>{if(!acct||!navigator.sendBeacon||window.
 const TGW={poll:null,timer:null,until:0,link:'',starting:false,checking:false};
 const tgwStorage='zk.tgWebPending';
 function tgwClear(){
-  clearTimeout(TGW.timer);TGW.poll=null;TGW.until=0;TGW.link='';
+  clearTimeout(TGW.timer);TGW.poll=null;TGW.until=0;TGW.link='';TGW.starting=false;
+  if($('#pAuthNote'))$('#pAuthNote').textContent='';
   try{sessionStorage.removeItem(tgwStorage);}catch(e){}
   document.querySelectorAll('[data-tgw-link]').forEach(a=>a.remove());
 }
@@ -256,39 +341,58 @@ function tgwValid(p){return p&&typeof p.poll==='string'&&/^[\w-]{12,64}$/.test(p
 function tgwMsg(t){
   const m=$('#acctMsg');if(m)m.textContent=t;
   const shop=$('#shopModal'),after=$('#shopAfter');if(shop&&!shop.hidden&&after&&!acct){after.hidden=false;after.textContent=t;}
-  if($('#profileModal')&&!$('#profileModal').hidden)setHint(t);
+  const note=$('#pAuthNote');if(note)note.textContent=acct?'':t;
 }
 function tgwShowLink(){
-  for(const id of ['#acctMsg','#pTgRow','#shopAfter']){
+  for(const id of ['#acctMsg','#pAuthNote','#shopAfter']){
     const host=$(id);if(!host||host.querySelector('[data-tgw-link]'))continue;
-    const a=document.createElement('a');a.dataset.tgwLink='';a.className='btn';a.href=TGW.link;
-    a.target='_blank';a.rel='noopener noreferrer';a.textContent='Открыть бота в Телеграме';
+    const a=document.createElement('a');a.dataset.tgwLink='';a.className='btn tgAction';a.href=TGW.link;
+    a.target='_blank';a.rel='noopener noreferrer';a.textContent='Открыть Telegram';
     host.append(a);if(id==='#shopAfter')host.hidden=false;
   }
 }
-function tgwWait(){tgwMsg('В чате с ботом нажмите «Запустить», затем «Да, войти» и вернитесь в игру.');tgwShowLink();}
-function tgwOpen(){try{window.open(TGW.link,'_blank','noopener,noreferrer');}catch(e){}tgwWait();}
+function tgwWait(){tgwMsg('В боте нажмите «Запустить» → «Да, войти». Затем вернитесь в эту вкладку.');tgwShowLink();}
+function tgwOpen(tab){
+  try{
+    if(tab&&!tab.closed)tab.location.replace(TGW.link);
+    else window.open(TGW.link,'_blank','noopener,noreferrer');
+  }catch(e){try{tab?.close();}catch{}}
+  tgwWait();
+}
 async function acctTgStart(){
-  if(typeof TG!=='undefined'&&TG.on)return TG.ensureSession();
+  if(window.zkTg?.on)return window.zkTg.ensureSession();
+  if(acct||TGW.starting)return;
   if(TGW.poll&&Date.now()<TGW.until){tgwOpen();return;}
-  if(TGW.starting)return;
-  TGW.starting=true;let j;try{j=await acctCall('tgweb',{});}catch(e){}finally{TGW.starting=false;}
-  if(!j?.ok){tgwMsg(j?.err==='rate_limited'?'Слишком часто. Попробуйте через пару минут':j?.err==='no_tg'?'Вход через Телеграм ещё не настроен на сервере':'Нет связи с сервером');return;}
-  const pending={poll:j.poll,link:j.link,until:Date.now()+Math.min(300,j.ttl||300)*1000};
-  if(!tgwValid(pending)){tgwMsg('Не удалось получить ссылку для входа. Попробуйте ещё раз.');return;}
+  // Окно создаём в самом нажатии, пока iOS ещё разрешает переход в приложение.
+  let tab=null;
+  try{
+    tab=window.open('about:blank','_blank');
+    if(tab){tab.opener=null;tab.document.title='Живая Казань';tab.document.body.textContent='Открываем Telegram…';}
+  }catch{}
+  const attempt=Symbol();TGW.starting=attempt;
+  tgwMsg('Открываем Telegram…');
+  let j;try{j=await acctCall('tgweb',{});}catch{}
+  const pending={poll:j?.poll,link:j?.link,until:Date.now()+Math.min(300,j?.ttl||300)*1000};
+  if(TGW.starting!==attempt||acct||!j?.ok||!tgwValid(pending)){
+    try{tab?.close();}catch{}
+    if(TGW.starting!==attempt)return;
+    TGW.starting=false;
+    if(!acct)tgwMsg(j?.err==='rate_limited'?'Подождите пару минут и повторите вход.':j?.err==='no_tg'?'Telegram временно недоступен.':'Не удалось открыть Telegram. Повторите вход.');
+    return;
+  }
   tgwClear();Object.assign(TGW,pending);try{sessionStorage.setItem(tgwStorage,JSON.stringify(pending));}catch(e){}
-  tgwOpen();TGW.timer=setTimeout(tgwPoll,2500);
+  tgwOpen(tab);TGW.timer=setTimeout(tgwPoll,2000);
 }
 async function tgwPoll(){
-  if(!TGW.poll||TGW.checking||document.hidden)return;if(acct){tgwClear();return;}
+  if(!TGW.poll||TGW.checking===TGW.poll||document.hidden)return;if(acct){tgwClear();return;}
   clearTimeout(TGW.timer);
-  if(Date.now()>=TGW.until){tgwClear();tgwMsg('Время на вход вышло. Нажмите «Войти через Телеграм» ещё раз');return;}
-  const poll=TGW.poll;TGW.checking=true;let j;
-  try{j=await acctCall('tgwebpoll',{poll,ref:pendingRef()});}catch(e){}finally{TGW.checking=false;}
+  if(Date.now()>=TGW.until){tgwClear();tgwMsg('Время на вход вышло. Повторите вход');return;}
+  const poll=TGW.poll;TGW.checking=poll;let j;
+  try{j=await acctCall('tgwebpoll',{poll,ref:pendingRef()});}catch(e){}finally{if(TGW.checking===poll)TGW.checking=false;}
   if(poll!==TGW.poll)return;
   if(acct){tgwClear();return;}
   if(!j||j.wait||j.err==='rate_limited'){TGW.timer=setTimeout(tgwPoll,j?.err==='rate_limited'?10000:2000);return;}
-  tgwClear();if(!j.ok||!j.token){tgwMsg(j.err==='denied'?'Вход отменён в Телеге':'Ссылка устарела. Нажмите «Войти через Телеграм» ещё раз');return;}
+  tgwClear();if(!j.ok||!j.token){tgwMsg(j.err==='denied'?'Вход отменён в Telegram':'Ссылка устарела. Повторите вход');return;}
   // в Телеге уже есть игра — загрузится она (как при входе по имени и PIN); новый аккаунт — положим туда то, что уже есть в браузере
   if(!j.created&&j.state){
     // спрашиваем, только если в браузере уже своя игра: персонаж создан и деньги или время ушли от стартовых
@@ -297,7 +401,7 @@ async function tgwPoll(){
   acct={token:j.token,name:j.name,tg:true,tgId:j.tgId,ref:j.ref};try{localStorage.setItem('zk.acct',JSON.stringify(acct));}catch(e){}
   if(j.created)clearPendingRef();if(!j.created&&j.state){stashBonus(j);acctRestore(j,true);return;}
   acctBonus(j);
-  setRev(j.updated||0);Net.syncReady=true;renderAcct();acctSave();tgwMsg('Вы вошли через Телеграм. Прогресс сохраняется на сервере и открывается и в Телеге, и здесь');}
+  setRev(j.updated||0);Net.syncReady=true;renderAcct();acctSave();tgwMsg('Вход через Telegram подтверждён.');}
 function tgwResume(){
   if(typeof TG!=='undefined'&&TG.on){tgwClear();return;}
   if(!TGW.poll){
@@ -326,6 +430,7 @@ function acctRestore(j,switchAccount){
     localStorage.setItem('zk.state',JSON.stringify(state));
     if(j.state&&j.state.prog)localStorage.setItem('zk.prog',JSON.stringify(j.state.prog));
     if(j.profile)localStorage.setItem('zk.profile',JSON.stringify(j.profile));
+    if(switchAccount&&j.profile?.name&&j.state&&!window.zkTg?.on)localStorage.setItem('zk.howto','1');
     if(j.city)localStorage.setItem('zk.citylife',JSON.stringify(j.city));else localStorage.removeItem('zk.citylife');
   }}catch(e){}
   const m=$('#acctMsg');if(m)m.textContent=keepLocal?'Поездка уже оплачена — продолжаем сохранённую игру…':'Прогресс загружен с сервера — перезапускаем…';location.reload();
