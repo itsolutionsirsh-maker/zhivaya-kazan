@@ -52,7 +52,7 @@ function sqliteBackend(db){
 // запасное хранилище: журнал по аккаунтам в порядке времени; чистится только по сроку (номера помнятся keepDays),
 // на диск — раз в 3 с и при остановке сервера (flush)
 function jsonBackend(file,fs){let S={w:{},ops:{}};if(file&&fs){try{S=JSON.parse(fs.readFileSync(file,'utf8'))||S;}catch(e){}}S.w=S.w||{};S.ops=S.ops||{};let dirty=false;
-  const flush=()=>{if(!dirty||!file||!fs)return;dirty=false;try{fs.writeFileSync(file+'.tmp',JSON.stringify(S));fs.renameSync(file+'.tmp',file);}catch(e){}};
+  const flush=()=>{if(!dirty||!file||!fs)return;try{fs.writeFileSync(file+'.tmp',JSON.stringify(S));fs.renameSync(file+'.tmp',file);dirty=false;}catch(e){return false;}};
   if(file&&fs)setInterval(flush,3000).unref();
   const list=k=>S.ops[k]||(S.ops[k]=[]);
   return {kind:'json',get:k=>S.w[k]?Object.assign({},S.w[k]):null,put:w=>{const c=Object.assign({},w);delete c.migrated;S.w[w.k]=c;dirty=true;},

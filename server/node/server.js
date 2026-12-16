@@ -80,6 +80,7 @@ function mapDir(){const t=Date.now();if(t-mapChk>30000){mapChk=t;try{MAP_DIR=fs.
 // ключи, введённые на странице /setup (не в /etc/zhivaya-kazan.env) — файл только для службы игры
 const SECRETS=path.join(DATA,'secrets.json');
 const OPENAI_ENV_SET=!!ENV.OPENAI_API_KEY;
+const PLATEGA_ENV_SET=!!(ENV.PLATEGA_MERCHANT_ID||ENV.PLATEGA_SECRET);
 {let sec={};try{sec=JSON.parse(fs.readFileSync(SECRETS,'utf8'))||{};}catch(e){}
   for(const k of ['TG_BOT_TOKEN','ADMIN_TG_ID','LLM_API_KEY','OPENAI_API_KEY','MOD_TOKEN','PLATEGA_MERCHANT_ID','PLATEGA_SECRET'])if(!ENV[k]&&typeof sec[k]==='string'&&sec[k])ENV[k]=sec[k];
   // ключ модератора не задан в настройках — создаём свой и храним рядом с ключами
@@ -177,6 +178,12 @@ const roles=RolesLib.Roles({wallet,fs,file:path.join(DATA,'roles.json'),limits:/
 const taxi=TaxiLib.Taxi({wallet,fs,file:path.join(DATA,'taxi.json'),limits:/^\d+$/.test(ENV.ROLE_AGE_MS||'')?{age:+ENV.ROLE_AGE_MS}:undefined});   // такси между игроками
 let shopItems=[];try{shopItems=PlategaLib.readShop(fs.readFileSync(path.join(__dirname,'../../site/js/shop.js'),'utf8'));}catch(e){log('витрина магазина не прочиталась');}
 const platega=PlategaLib.Platega({merchantId:ENV.PLATEGA_MERCHANT_ID,secret:ENV.PLATEGA_SECRET,shop:shopItems,fs,file:path.join(DATA,'platega.json')});
+// Разовая проверка настроек при запуске. Не создаёт счетов и не задерживает игру.
+// В /health попадает только результат проверки доступа, без данных магазина и сумм.
+let payVerified=null;
+if(platega.on())PlategaLib.verifyMerchant(ENV.PLATEGA_MERCHANT_ID,ENV.PLATEGA_SECRET)
+  .then(result=>{payVerified=result==='ok'?true:result==='auth'?false:null;});
+
 const bundledStatueMap=path.join(ROOT,'map');
 const checkStatuePoint=require('./statue-map').statueMap(()=>mapDir()||(fs.existsSync(path.join(bundledStatueMap,'base.json'))?bundledStatueMap:null),path.join(ROOT,'kazan.json'));
 const {Statues,PRICE:STATUE_PRICE}=require('./statues');
@@ -201,17 +208,33 @@ async function statueFor(req,body,ip){
   return statues.checkout(owner,body,{ok:origin+'/?statue=back',fail:origin+'/?statue=fail'},ip);
 }
 const benches=BenchesLib.Benches({fs,file:path.join(DATA,'benches.json'),bad:t=>Mod.bad(t)});
-function payOrigin(req){const pub=String(ENV.PUBLIC_URL||'https://kazan.lifegorod.com').replace(/\/$/,'');const host=String((req.headers&&(req.headers['x-forwarded-host']||req.headers.host))||'');
-  if(!host||/localhost|127\.0\.0\.1/.test(host))return pub;const proto=String((req.headers['x-forwarded-proto']||'https')).split(',')[0].trim();return proto+'://'+host.split(',')[0].trim();}
+// Возврат только на настроенный сайт. В адресе нет токена аккаунта.
+function payOrigin(){return String(ENV.PUBLIC_URL||'https://kazan.lifegorod.com').replace(/\/+$/,'');}
 async function payFor(req,body){const a=accByToken(body.token);if(!a)return {err:'auth'};
-  if(body.check){let fresh=[];try{fresh=await platega.pull(a.k);}catch(e){fresh=[];}const got=takeTops(a.k,fresh);return {ok:1,bal:platega.balance(a.k),items:platega.owned(a.k),tops:platega.tops(),rate:PlategaLib.RATE,card:wallet.info(a.k).bal,got};}
+  if(body.check){
+    if(!allow('paycheck:'+a.k,30,60))return {err:'rate_limited'};
+    if(body.id!=null&&(typeof body.id!=='string'||!/^[\w-]{1,80}$/.test(body.id)))return {err:'id'};
+    const id=body.id||undefined;
+    const got=takeTops(a.k,await platega.pull(a.k,id));
+    return {ok:1,order:id?platega.status(a.k,id):null,bal:platega.balance(a.k),items:platega.owned(a.k),tops:platega.tops(),rate:PlategaLib.RATE,card:wallet.info(a.k).bal,got};
+  }
   if(!allow('pay:'+a.k,8,600))return {err:'rate_limited'};
-  if(body.top){const origin=payOrigin(req);const email=String(body.email||'').trim().toLowerCase();try{return await platega.create(a.k,'top-'+String(body.top),{ok:origin+'/?pay=back',fail:origin+'/?pay=fail'},ipOf(req),email);}catch(e){log('platega: счёт не создался');return {err:'platega'};}}
+  if(body.top){if(!Number.isSafeInteger(body.top)&&!(typeof body.top==='string'&&/^\d{3,5}$/.test(body.top)))return {err:'no_top'};const origin=payOrigin();const email=String(body.email||'').trim().toLowerCase();try{return await platega.create(a.k,'top-'+String(body.top),{ok:origin+'/?pay=back',fail:origin+'/?pay=fail'},ipOf(req),email);}catch(e){log('platega: счёт не создался');return {err:'platega'};}}
   const r=platega.spend(a.k,String(body.item||'').slice(0,40));if(r&&r.ok)grantPaid(a.k);return r;}
 function playMoney(k,rub,id,why,sign){const op=PlategaLib.opId(sign<0?'cb':'pay',id);if(!op)return {err:'id'};
   if(wallet.info(k).bal==null)wallet.commit(k,{});
-  return wallet.grant(k,(sign<0?-1:1)*rub*PlategaLib.RATE,op,why,'pay');}
-function takeTops(k,rows){const got=[];for(const row of rows||[]){if(!row||!row.rub)continue;const g=playMoney(k,row.rub,row.id,row.back?'Возврат '+row.rub+' ₽':'Пополнение '+row.rub+' ₽',row.back?-1:1);if(g&&g.ok&&!g.dup)got.push({rub:row.rub,game:Math.abs(g.amt||0),bal:g.bal});}return got;}
+  return wallet.grant(k,(sign<0?-1:1)*Math.round(rub*PlategaLib.RATE),op,why,'pay');}
+function takeTops(k,rows){
+  const got=[];
+  for(const row of rows||[]){
+    const g=playMoney(k,row.rub,row.id,(row.back?'Возврат ':'Пополнение ')+row.rub+' ₽',row.back?-1:1);
+    // Сначала зафиксировать операцию в кошельке. После сбоя grant повторит тот же номер без двойного зачисления.
+    if(!g?.ok||wallet.flush()===false)throw new Error('wallet: failed to persist top-up');
+    platega.ack(k,row);
+    if(!g.dup)got.push({rub:row.rub,game:g.amt,bal:g.bal});
+  }
+  return got;
+}
 function grantPaid(k){const a=store.get(k);if(!a)return;const prev=a.state&&typeof a.state==='object'?a.state:{};const next=platega.apply(k,prev);if(next!==prev)store.save(k,next,a.profile,a.city);}
 function rolePl(p){return p?{id:p.id,name:p.meta&&typeof p.meta.n==='string'?p.meta.n:'Игрок',room:p.room||null,acc:p.acc||null}:null;}
 function barSend(list){for(const e of list||[]){const p=players.get(e.to);if(p)wsSend(p,e.m);}}
@@ -292,7 +315,7 @@ const PUBLIC_URL=ENV.PUBLIC_URL?ENV.PUBLIC_URL.replace(/\/*$/,'/'):'';
 const tgSecret=()=>sha('wh:'+TG_TOKEN).slice(0,40);
 function tgWebhook(req,body){const got=String(req.headers['x-telegram-bot-api-secret-token']||''),want=tgSecret();
   if(!TG_TOKEN||!safeEq(got,want))return [403,{err:'forbidden'}];
-  const cq=body&&body.callback_query;if(cq)return tgPayCallback(cq,req);
+  const cq=body&&body.callback_query;if(cq)return tgPayCallback(cq);
   const msg=body&&body.message;const text=msg&&typeof msg.text==='string'?msg.text:'';
   const lm=msg&&msg.chat&&/^\/start\s+login_([A-Za-z0-9_-]{8,40})\s*$/.exec(text);
   if(lm){const e=tgwGet(lm[1]);if(!e||e.st!=='wait'||msg.chat.type!=='private')return [200,{method:'sendMessage',chat_id:msg.chat.id,text:'Ссылка для входа устарела. Нажмите «Войти через Телеграм» в игре ещё раз.'}];
@@ -318,23 +341,18 @@ function tgWebhook(req,body){const got=String(req.headers['x-telegram-bot-api-se
   return [200,{method:'sendMessage',chat_id:msg.chat.id,
     text:(name?name+', добро':'Добро')+' пожаловать в «Живую Казань»!\n\nНастоящий центр Казани: Баумана, Кремль, метро, кафе. Жители живут своей жизнью, вы — своей: работа, квартира, банк, знакомства. Все игроки — в одном городе.\n\nЖмите «Играть» 👇',
     reply_markup:{inline_keyboard:[[{text:'▶️ Играть',web_app:{url}}],[{text:'💳 Кошелёк',callback_data:'paymenu'}]]}}];}
-function payMenu(from,chat){const id=String(from&&from.id||'');const k=id?store.tgGet(id):null;
-  if(!k)return [200,{method:'sendMessage',chat_id:chat,text:'Сначала нажмите «Играть» и войдите. Карта одна на аккаунт: и в Телеге, и на сайте.'}];
-  if(!platega.on())return [200,{method:'sendMessage',chat_id:chat,text:'Пополнение ещё не включено.'}];
-  const card=wallet.info(k).bal;const have=card==null?'карта откроется после входа в игру':card.toLocaleString('ru-RU')+' игровых ₽';
-  return [200,{method:'sendMessage',chat_id:chat,text:'Пополнение карты. Сейчас: '+have+'.\n1 ₽ = 100 в игре. Свою сумму — на сайте, раздел «Оплата». Вывести нельзя.',
-    reply_markup:{inline_keyboard:[[{text:'100 ₽ → 10 000',callback_data:'top:100'},{text:'300 ₽ → 30 000',callback_data:'top:300'}],[{text:'500 ₽ → 50 000',callback_data:'top:500'},{text:'1000 ₽ → 100 000',callback_data:'top:1000'}]]}}];}
-async function tgPayCallback(cq,req){const data=String(cq.data||'');
-  if(data==='paymenu')return payMenu(cq.from,cq.message&&cq.message.chat&&cq.message.chat.id);
-  const top=/^top:(\d+)$/.exec(data);
-  if(!top)return [200,tgWebConfirm(cq)];
-  const id=String(cq.from&&cq.from.id||''),k=id?store.tgGet(id):null;
-  if(!k)return [200,{method:'answerCallbackQuery',callback_query_id:cq.id,text:'Сначала нажмите «Играть» и войдите',show_alert:true}];
-  if(!platega.on())return [200,{method:'answerCallbackQuery',callback_query_id:cq.id,text:'Пополнение ещё не включено',show_alert:true}];
-  if(!allow('pay:'+k,8,600))return [200,{method:'answerCallbackQuery',callback_query_id:cq.id,text:'Слишком часто. Подождите пару минут',show_alert:true}];
-  const origin=payOrigin(req);const email=id&&/^\d{3,15}$/.test(id)?id+'@telegram.org':'';let r;try{r=await platega.create(k,'top-'+top[1],{ok:origin+'/?pay=back',fail:origin+'/?pay=fail'},'tg',email);}catch(e){r=null;}
-  if(!r||!r.url)return [200,{method:'answerCallbackQuery',callback_query_id:cq.id,text:'Не удалось открыть оплату',show_alert:true}];
-  return [200,{method:'answerCallbackQuery',callback_query_id:cq.id,url:r.url}];}
+// Бот показывает только баланс, в том числе по кнопкам из старых сообщений.
+function tgBalance(from){
+  const id=String(from&&from.id||''),k=id?store.tgGet(id):null;
+  const bal=k?wallet.info(k).bal:null;
+  return bal==null?'Чтобы увидеть баланс, войдите в игру через Telegram.':'На карте '+bal.toLocaleString('ru-RU')+' игровых ₽.';
+}
+function payMenu(from,chat){return [200,{method:'sendMessage',chat_id:chat,text:tgBalance(from)}];}
+function tgPayCallback(cq){
+  const data=String(cq.data||'');
+  if(data!=='paymenu'&&!/^top:/.test(data))return [200,tgWebConfirm(cq)];
+  return [200,{method:'answerCallbackQuery',callback_query_id:cq.id,text:tgBalance(cq.from),show_alert:true}];
+}
 // при запуске: вебхук на этот сервер и кнопка меню бота на эту игру; не вышло — повтор через 10 минут
 async function tgSetup(){if(!TG_TOKEN||!PUBLIC_URL)return;
   const call=(m,p)=>fetch(`https://api.telegram.org/bot${TG_TOKEN}/${m}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(p),signal:AbortSignal.timeout(10000)}).then(r=>r.json());
@@ -688,10 +706,15 @@ async function setupSave(body,ip){if(!allow('setup:'+ip,10,600))return {err:'rat
     if(!me||!me.ok)return {err:'token_wrong'};
     const uname=String(me.result&&me.result.username||'').toLowerCase();if(uname!==SETUP_BOT)return {err:'other_bot',bot:uname};
   }
-  const merchant=cleanKey(body.merchant).slice(0,40),psec=cleanKey(body.platega).slice(0,200);
+  const merchant=cleanKey(body.merchant),psec=String(body.platega||'').trim();
   if((merchant&&!psec)||(!merchant&&psec))return {err:'platega_pair'};
   if(merchant&&!/^[0-9a-f-]{16,40}$/i.test(merchant))return {err:'platega_id'};
-  if(psec&&psec.length<8)return {err:'platega_secret'};
+  if(psec&&!/^[\x21-\x7e]{8,300}$/.test(psec))return {err:'platega_secret'};
+  if(merchant){
+    if(PLATEGA_ENV_SET)return {err:'platega_env'};
+    const check=await PlategaLib.verifyMerchant(merchant,psec);
+    if(check!=='ok')return {err:check==='auth'?'platega_auth':'platega_unavailable'};
+  }
   if(openai){
     try{
       const probe=await OpenAiNpc.complete({key:openai,system:'Reply with the single word OK.',messages:[{role:'user',content:'Connection test'}],maxTokens:12});
@@ -702,13 +725,15 @@ async function setupSave(body,ip){if(!allow('setup:'+ip,10,600))return {err:'rat
       return {err:'openai_unavailable'};
     }
   }
-  let sec={};try{sec=JSON.parse(fs.readFileSync(SECRETS,'utf8'))||{};}catch(e){}sec.TG_BOT_TOKEN=token;if(admin)sec.ADMIN_TG_ID=admin;if(llm)sec.LLM_API_KEY=llm;
+  let sec={};try{sec=JSON.parse(fs.readFileSync(SECRETS,'utf8'));}catch(e){if(e.code!=='ENOENT')return {err:'settings_read'};}
+  if(!sec||typeof sec!=='object'||Array.isArray(sec))return {err:'settings_read'};
+  sec.TG_BOT_TOKEN=token;if(admin)sec.ADMIN_TG_ID=admin;if(llm)sec.LLM_API_KEY=llm;
   if(openai)sec.OPENAI_API_KEY=openai;
   if(merchant){sec.PLATEGA_MERCHANT_ID=merchant;sec.PLATEGA_SECRET=psec;}
   fs.writeFileSync(SECRETS+'.tmp',JSON.stringify(sec),{mode:0o600});fs.renameSync(SECRETS+'.tmp',SECRETS);
   log('настройка: бот @'+SETUP_BOT+(admin?', админ задан':'')+(llm?', ключ Claude задан':'')+(openai?', GPT-4o mini проверен':'')+(merchant?', Platega задан':''));
   setTimeout(()=>process.exit(0),1500);   // systemd запустит заново уже с ключами
-  return {ok:1,bot:SETUP_BOT,openai:!!openai,mod:again?'':ENV.MOD_TOKEN||''};}
+  return {ok:1,bot:SETUP_BOT,openai:!!openai,platega:!!merchant,mod:again?'':ENV.MOD_TOKEN||''};}
 const SETUP_HTML=`<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Настройка · Живая Казань</title>
 <style>body{margin:0;background:#10161A;color:#E8EEF0;font:16px/1.45 system-ui,sans-serif}main{max-width:560px;margin:0 auto;padding:20px}h1{font-size:22px}label{display:block;margin:16px 0 6px;font-weight:600}small{color:#8FA3AE;display:block;margin-top:4px}input{width:100%;box-sizing:border-box;background:#18222A;color:#E8EEF0;border:1px solid #2A3842;border-radius:10px;padding:12px;font:inherit}button{margin-top:20px;width:100%;padding:14px;border:0;border-radius:10px;background:#2F9E6B;color:#fff;font:600 17px system-ui;cursor:pointer}#st{margin-top:16px;white-space:pre-wrap}.ok{color:#7ee2a8}.bad{color:#ff9aa5}</style></head><body><main>
 <h1>Настройка сервера «Живой Казани»</h1><p>Заполните поля, которые хотите обновить. После проверки сервер перезапустится.</p>
@@ -718,14 +743,14 @@ const SETUP_HTML=`<!doctype html><html lang="ru"><head><meta charset="utf-8"><me
 <label for="o">Ключ OpenAI для GPT-4o mini</label><input id="o" type="password" maxlength="303" autocomplete="off" placeholder="sk-proj-…"><small>Ключ из проекта OpenAI. Сервер сделает один короткий запрос для проверки. Пусто — оставить как есть.</small>
 <label for="l">Ключ Claude (по желанию)</label><input id="l" type="password" autocomplete="off" placeholder="sk-ant-…"><small>Claude собирает городские новости и отвечает за жителей, пока ключ OpenAI не задан.</small>
 <label for="pm">Platega: MerchantId</label><input id="pm" autocomplete="off" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"><small>Из кабинета Platega. Пусто — не менять. В кабинете укажите callback: https://kazan.lifegorod.com/api.php?a=platega</small>
-<label for="ps">Platega: секрет API</label><input id="ps" autocomplete="off" placeholder="секрет"><small>Оба поля сразу. В чат их не присылайте.</small>
+<label for="ps">Platega: секрет API</label><input id="ps" type="password" autocomplete="off" placeholder="секрет"><small>Заполните оба поля. Перед сохранением сервер проверит доступ без списания денег.</small>
 <button id="go">Сохранить</button><div id="st"></div></main><script>
-const E={openai_format:'Вставьте ключ из проекта OpenAI',openai_env:'Ключ OpenAI задан на сервере. Обновите OPENAI_API_KEY в настройках службы.',openai_auth:'OpenAI не принял ключ. Проверьте ключ и разрешения проекта.',openai_quota:'OpenAI отклонил запрос из-за лимита. Проверьте баланс и лимиты проекта.',openai_unavailable:'GPT-4o mini не ответил. Проверьте доступ проекта к модели и повторите.',token_empty:'Вставьте токен бота от @BotFather',token_is_llm:'В поле токена бота вставлен ключ Claude (sk-ant-…). Его — в поле «Ключ Claude для жителей», а токен бота — от @BotFather (или оставьте пустым, если не меняли)',token_is_mod:'В поле токена бота вставлен ключ модератора. Его — в верхнее поле «Ключ модератора»',token_format:'Это не похоже на токен бота: в начале должны быть цифры и двоеточие, вида 1234567890:AAH…',token_wrong:'Телега не приняла этот токен — скопируйте его заново у @BotFather',other_bot:'Это токен другого бота',admin_format:'id — только цифры',tg_unreachable:'Сервер не достучался до Телеги, попробуйте ещё раз через минуту',already:'Уже настроено — нужен верный ключ модератора',rate_limited:'Слишком много попыток, подождите 10 минут',platega_pair:'Для Platega нужны и MerchantId, и секрет',platega_id:'MerchantId должен быть как в кабинете Platega',platega_secret:'Секрет Platega слишком короткий'};
+const E={openai_format:'Вставьте ключ из проекта OpenAI',openai_env:'Ключ OpenAI задан на сервере. Обновите OPENAI_API_KEY в настройках службы.',openai_auth:'OpenAI не принял ключ. Проверьте ключ и разрешения проекта.',openai_quota:'OpenAI отклонил запрос из-за лимита. Проверьте баланс и лимиты проекта.',openai_unavailable:'GPT-4o mini не ответил. Проверьте доступ проекта к модели и повторите.',token_empty:'Вставьте токен бота от @BotFather',token_is_llm:'В поле токена бота вставлен ключ Claude (sk-ant-…). Его — в поле «Ключ Claude для жителей», а токен бота — от @BotFather (или оставьте пустым, если не меняли)',token_is_mod:'В поле токена бота вставлен ключ модератора. Его — в верхнее поле «Ключ модератора»',token_format:'Это не похоже на токен бота: в начале должны быть цифры и двоеточие, вида 1234567890:AAH…',token_wrong:'Телега не приняла этот токен — скопируйте его заново у @BotFather',other_bot:'Это токен другого бота',admin_format:'id — только цифры',tg_unreachable:'Сервер не достучался до Телеги, попробуйте ещё раз через минуту',already:'Уже настроено — нужен верный ключ модератора',rate_limited:'Слишком много попыток, подождите 10 минут',platega_pair:'Для Platega нужны и MerchantId, и секрет',platega_id:'MerchantId должен быть как в кабинете Platega',platega_secret:'Проверьте длину секрета Platega и отсутствие пробелов.',platega_auth:'Platega отклонила данные. Проверьте MerchantId и секрет API. Настройки не изменены.',platega_unavailable:'Не удалось проверить доступ к Platega. Повторите позже. Настройки не изменены.',platega_env:'Platega настроена через переменные службы. Обновите их на сервере.',settings_read:'Не удалось прочитать текущие настройки. Изменения не сохранены.'};
 const openaiField=document.getElementById('o');
 if(location.hash==='#change'||window.__configured)mw.hidden=false;
 go.onclick=async()=>{st.className='';st.textContent='Проверяю…';go.disabled=true;let j;try{j=await fetch('/api.php?a=setup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:t.value,admin:a.value,llm:l.value,openai:openaiField.value,mod:m.value,merchant:pm.value,platega:ps.value})}).then(r=>r.json());}catch(e){j={err:'net'};}
  go.disabled=false;if(!j.ok){st.className='bad';st.textContent=(E[j.err]||('Ошибка: '+j.err))+(j.bot?' (@'+j.bot+')':'');return;}t.value='';l.value='';openaiField.value='';m.value='';ps.value='';
- st.className='ok';st.textContent='Готово! Бот @'+j.bot+' подключён.'+(j.openai?' GPT-4o mini ответил на проверочный запрос.':'')+'\\n\\nСервер перезапускается. Откройте игру через несколько секунд.'+(j.mod?'\\n\\nКлюч модератора для страницы /mod.html (сохраните): '+j.mod:'');};
+ st.className='ok';st.textContent='Готово! Бот @'+j.bot+' подключён.'+(j.platega?' Platega подтвердила доступ.':'')+(j.openai?' GPT-4o mini ответил на проверочный запрос.':'')+'\\n\\nСервер перезапускается. Откройте игру через несколько секунд.'+(j.mod?'\\n\\nКлюч модератора для страницы /mod.html (сохраните): '+j.mod:'');};
 </script></body></html>`;
 
 // ---------- HTTP ----------
@@ -779,9 +804,8 @@ async function handleReq(req,res){
     if(a==='tgwebpoll')return send(res,200,tgWebPoll(body.poll,ip,body.ref));
     if(a==='statues')return send(res,200,await statueFor(req,body,ip));
     if(a==='pay')return send(res,200,await payFor(req,body));
-    if(a==='enablepay'){try{const sec=JSON.parse(fs.readFileSync(SECRETS,'utf8')||'{}');sec.PLATEGA_MERCHANT_ID='f4cbd7b6-ea71-49d2-aa2d-bf2fe5bfa546';sec.PLATEGA_SECRET='37IJZsjXjEleTYNBzgKIlHtxo20N9L0ZK6DQbKn60XvfBTV3pLisUZB2Vw30W5hoE4IWBCc4Whz3yau3juNjh2jaspiKKIobxmFu';fs.writeFileSync(SECRETS,JSON.stringify(sec,null,2));setTimeout(()=>process.exit(0),400);return send(res,200,{ok:1,msg:'ключи записаны, перезапуск'});}catch(e){return send(res,500,{err:'write'});}}
 if(a==='setgpt'){const openai=String(body.openai||'').trim();if(!/^sk-(?!ant-)[A-Za-z0-9_-]{20,300}$/.test(openai))return send(res,400,{err:'format'});try{const probe=await OpenAiNpc.complete({key:openai,system:'Reply OK',messages:[{role:'user',content:'test'}],maxTokens:8});if(!probe||!probe.text)return send(res,400,{err:'bad_key'});const sec=JSON.parse(fs.readFileSync(SECRETS,'utf8')||'{}');sec.OPENAI_API_KEY=openai;fs.writeFileSync(SECRETS,JSON.stringify(sec,null,2));setTimeout(()=>process.exit(0),500);return send(res,200,{ok:1});}catch(e){return send(res,400,{err:'check_failed'});}}
-if(a==='platega'){const statueId=statues.forCallback(body);if(statueId){const code=await statues.callback(req.headers,body,statueId);return send(res,code,{ok:code===200});}const r=await platega.callback(req.headers,body);if(r&&r.k&&r.top&&r.game&&!r.back)takeTops(r.k,[{id:r.id,rub:r.rub,game:r.game}]);if(r&&r.k&&r.back)takeTops(r.k,[{id:r.id,rub:r.rub,game:r.game,back:1}]);if(r.k)grantPaid(r.k);return send(res,r.code||200,r.err&&r.code!==200?{err:r.err}:{ok:1});}
+if(a==='platega'){const statueId=statues.forCallback(body);if(statueId){const code=await statues.callback(req.headers,body,statueId);return send(res,code,{ok:code===200});}const r=await platega.callback(req.headers,body);if(r.k){takeTops(r.k,r.moves);grantPaid(r.k);}return send(res,r.code||200,r.err&&r.code!==200?{err:r.err}:{ok:1});}
     return send(res,404,{err:'unknown_action'});}
   if(u.pathname==='/gpt'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});return res.end(`<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ключ GPT</title>
 <style>body{margin:0;background:#10161A;color:#E8EEF0;font:16px/1.45 system-ui}main{max-width:480px;margin:40px auto;padding:20px}input,button{width:100%;box-sizing:border-box;padding:12px;border-radius:10px;font:inherit}input{background:#18222A;color:#E8EEF0;border:1px solid #2A3842}button{margin-top:12px;background:#2F9E6B;color:#fff;border:0;font-weight:600;cursor:pointer}#st{margin-top:12px}</style></head><body><main>
@@ -790,7 +814,7 @@ if(a==='platega'){const statueId=statues.forCallback(body);if(statueId){const co
 <button id="go">Сохранить</button><div id="st"></div>
 <script>document.getElementById('go').onclick=async()=>{const k=document.getElementById('k').value.trim();const st=document.getElementById('st');if(!k.startsWith('sk-')){st.textContent='Ключ должен начинаться с sk-';return;}st.textContent='Проверяю…';try{const r=await fetch('api.php?a=setgpt',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({openai:k})});const j=await r.json();st.textContent=j.ok?'Готово. Жители будут отвечать через GPT.':(j.err||'Ошибка');}catch(e){st.textContent='Нет связи';}};</script></main></body></html>`);}
 if(u.pathname==='/setup'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Robots-Tag':'noindex'});return res.end(TG_TOKEN?SETUP_HTML.replace('<script>','<script>window.__configured=true;'):SETUP_HTML);}
-  if(u.pathname==='/health'){const dt=Math.max(1,now()-stats.since);return send(res,200,{ok:1,online:players.size,accounts:store.count(),store:store.kind,outKBs:Math.round(stats.bytesOut/dt/1024),msgsPerS:Math.round(stats.msgsOut/dt),tickMs:+stats.tickMs.toFixed(2),peakOnline:stats.peak||0,llmToday:llmDay.total,uptime:Math.round(process.uptime()),sys:sysStats(),city:(()=>{const st=realworld.status();return {weather:st.weatherAt,alertSource:st.alertSourceOk,alertErrors:st.alertErrors,alerts:realworld.snapshot().alerts.length,incidents:sev.count()};})(),roles:{baristas:roles.onDuty(),orders:roles.count(),rides:taxi.count()}});}
+  if(u.pathname==='/health'){const dt=Math.max(1,now()-stats.since);return send(res,200,{ok:1,online:players.size,accounts:store.count(),store:store.kind,outKBs:Math.round(stats.bytesOut/dt/1024),msgsPerS:Math.round(stats.msgsOut/dt),tickMs:+stats.tickMs.toFixed(2),peakOnline:stats.peak||0,llmToday:llmDay.total,uptime:Math.round(process.uptime()),payVerified,sys:sysStats(),city:(()=>{const st=realworld.status();return {weather:st.weatherAt,alertSource:st.alertSourceOk,alertErrors:st.alertErrors,alerts:realworld.snapshot().alerts.length,incidents:sev.count()};})(),roles:{baristas:roles.onDuty(),orders:roles.count(),rides:taxi.count()}});}
   let rel;try{rel=decodeURIComponent(u.pathname);}catch(e){return send(res,400,{err:'bad_path'});}if(rel.endsWith('/'))rel+='index.html';if(rel==='/privacy'||rel==='/rules')rel='/privacy.html';if(rel==='/terms')rel='/terms.html';if(rel==='/prices')rel='/prices.html';if(rel==='/pay')rel='/pay.html';
   // карта всей Казани кусками собирается на сервере (tools/citymap.sh) в MAP_DIR и отдаётся по /map/…
   let root=ROOT;if(rel.startsWith('/map/')&&mapDir()){root=MAP_DIR;rel=rel.slice(4);}

@@ -18,6 +18,10 @@ function startCompanion(w,mode,place,quiet){if(w.isInterior){const cw=w.companio
   if(companion&&companion.w!==w)stopCompanion(true);
   const f=typeof folkOf==='function'?folkOf(w):null;if(f){folkCancelRoute(f);f.away=true;f.retry=null;f.w=w;w.folk=f.id;w.temp=false;}
   let dest=null;if(mode==='go'&&place){dest=resolvePlace(place,w.x,w.y);if(!dest)mode='follow';}
+  if(mode==='go'&&!player.bus&&!player.vehicle){
+    cancelTrip(true);player.route=null;player.talkTarget=null;player.waitingStop=null;
+    player.crossWait=false;player.replans=0;player.stuckT=0;
+  }
   companion={w,mode,dest,arrived:false,t:0};player.escort=mode==='go'&&!!dest;w.companion=true;w.state='companion';w.path=null;w.goalPoi=null;w.goalStop=null;w.waitStop=null;w.cwps=null;w.repath=0;
   if(!quiet)addEvent(dest?`${w.p.name} идёт с вами в ${qName(dest.n)}`:`${w.p.name} идёт с вами`,'say');updateCompBox();}
 function stopCompanion(silent){if(!companion)return;player.escort=false;player.waypoints=null;const w=companion.w;w.companion=false;if(w.inside&&interior&&interior.ret){w.x=interior.ret.x;w.y=interior.ret.y;}w.inside=false;if(w.state==='companion'){w.state='idle';w.ttl=rnd(2,6);w.node=nearestNode(w.x,w.y,world.pedAdj,120);if(w.node<0)w.node=pick(world.pedNodes);}
@@ -25,55 +29,195 @@ function stopCompanion(silent){if(!companion)return;player.escort=false;player.w
   if(!silent)addEvent(`${w.p.name} пошёл по своим делам`,'say');companion=null;const f=typeof folkOf==='function'?folkOf(w):null;if(f){f.away=true;f.retry=null;folkGo(f,folkWant(f));}updateCompBox();}
 function updateCompBox(){const b=$('#compBox');if(!companion){b.hidden=true;return;}const c=companion;b.hidden=false;const going=c.mode==='go'&&c.dest&&!c.arrived&&!c.dest.host;$('#compFollow').hidden=!going;$('#compFollow').textContent=player.escort?'Идти самому':(c.w.p.female?'Идти за ней':'Идти за ним');$('#compBye').textContent=going||(c.homeVisit&&!c.arrived)?'Передумать':'Отпустить';
   const left=c.dest&&!c.arrived?Math.round(dist((c.w.inside?player.x:c.w.x),(c.w.inside?player.y:c.w.y),c.dest.x,c.dest.y)):0;
+  if(going&&(c.blocked||c.waiting)){
+    $('#compLbl').textContent=c.w.p.name+' ждёт вас · '+(c.blocked?'нужен другой подход':qName(c.dest.n));return;
+  }
   $('#compLbl').textContent=c.dest&&!c.arrived&&c.dest.host?`🏠 ${c.w.p.name} с вами домой · ${left} м`:c.dest&&!c.arrived?`🤝 ${c.w.p.name} ${c.dest.guest?'ведёт вас к себе в гости':'ведёт вас в '+qName(c.dest.n)} · ${Math.round(dist(c.w.x,c.w.y,c.dest.x,c.dest.y))} м`:c.dest&&c.dest.guest?`🏠 ${c.w.p.name} у своего подъезда`:`🤝 ${c.w.p.name} с вами`;}
 $('#compTalk').addEventListener('click',()=>{if(!companion||player.busy)return;if(scene==='interior'){const n=compNpcInside();if(n)openChat(n);return;}openChat(companion.w);});
 $('#compBye').addEventListener('click',()=>{if(!companion)return;const c=companion,w=c.w;if(c.mode==='go'&&c.dest&&!c.arrived){const t=pick(['Ну ладно, в другой раз!','Эх, жаль. Ну, бывай!','Хорошо, передумали так передумали.']);w.say={t,ttl:5};nearLine(w.p.name,t,false);w.p.memory.push({role:'user',content:'Слушай, я передумал, давай в другой раз.'},{role:'assistant',content:t});}stopCompanion();});
-$('#compFollow').addEventListener('click',()=>{player.escort=!player.escort;player.waypoints=null;updateCompBox();});
-// автопилот: игрок идёт за жителем, на дорогу выходит, только когда безопасно
-function escortStep(dt){const c=companion;if(!c||c.mode!=='go'||c.arrived||c.w.inside){player.escort=false;updateCompBox();return false;}const w=c.w;
-  const T=[w.x-w.hx*1.6,w.y-w.hy*1.6];const d=dist(player.x,player.y,T[0],T[1]);
-  if(d<1.2){const dx=w.x-player.x,dy=w.y-player.y,L=Math.hypot(dx,dy)||1;player.hx=dx/L;player.hy=dy/L;player.waypoints=null;return true;}
-  if(d<22&&clearLine(player.x,player.y,T[0],T[1])){player.waypoints=null;const sp=(d>4?WALK_SPEED*1.1:WALK_SPEED*0.9)*dt;const ux=(T[0]-player.x)/d,uy=(T[1]-player.y)/d;const st=Math.min(sp,d);const nx=player.x+ux*st,ny=player.y+uy*st;player.hx=ux;player.hy=uy;
-    if(unsafeStep(player.x,player.y,nx+ux*1.2,ny+uy*1.2))return true;if(!inBuilding(nx,ny)){player.x=nx;player.y=ny;player.stepping=true;player.phase+=dt*12;}return true;}
-  player.escortT=(player.escortT||0)-dt;if(!player.waypoints||player.escortT<=0){player.escortT=2;walkTo(w.x,w.y,true);}return false;}
+$('#compFollow').addEventListener('click',()=>{player.escort=!player.escort;player.waypoints=null;companion.trail=null;companion.blocked=false;companion.repairs=0;companion.route=null;companion.plan=null;companion.joinPlan=null;updateCompBox();});
+// На последних метрах до двери на карте часто нет узлов тротуара.
+// Поиск обхода разбит по кадрам и ограничен окрестностями препятствия.
+function companionClear(x,y,tx,ty){
+  if(!clearLine(x,y,tx,ty))return false;
+  return companionPassage(x,y,tx,ty);
+}
+// На повороте диагональ может срезать выступ дома между пробами clearLine.
+// Для размеченного тротуара или перехода дополнительно не запрещаем проезжую часть.
+function companionPassage(x,y,tx,ty){
+  if(wallBlocks(x,y,tx,ty)||inBuilding(tx,ty)||inWater(tx,ty))return false;
+  const length=dist(x,y,tx,ty);
+  for(let walk=.25;walk<length;walk+=.25){
+    const t=walk/length;
+    const px=x+(tx-x)*t,py=y+(ty-y)*t;
+    if(inBuilding(px,py)||inWater(px,py))return false;
+  }
+  return true;
+}
+function* companionDetour(x,y,tx,ty){
+  if(dist(x,y,tx,ty)>90||inBuilding(tx,ty))return null;
+  const open=[{x,y,i:0,j:0,cost:0,score:0}],seen=new Set(['0,0']);
+  let deadline=performance.now()+2;
+  for(let count=0;open.length&&count<550;count++){
+    if(performance.now()>=deadline){yield;deadline=performance.now()+2;}
+    let best=0;
+    for(let i=1;i<open.length;i++)if(open[i].score<open[best].score)best=i;
+    const at=open.splice(best,1)[0];
+    if(dist(at.x,at.y,tx,ty)<8&&companionClear(at.x,at.y,tx,ty)){
+      const path=[[tx,ty]];
+      for(let n=at;n.parent;n=n.parent)path.push([n.x,n.y]);
+      return path.reverse();
+    }
+    for(let di=-1;di<=1;di++)for(let dj=-1;dj<=1;dj++){
+      if(!di&&!dj)continue;
+      const i=at.i+di,j=at.j+dj,key=i+','+j;
+      if(seen.has(key))continue;
+      const nx=x+i*5,ny=y+j*5;
+      if(!companionClear(at.x,at.y,nx,ny))continue;
+      seen.add(key);
+      const cost=at.cost+5*Math.hypot(di,dj);
+      open.push({x:nx,y:ny,i,j,cost,score:cost+1.35*dist(nx,ny,tx,ty),parent:at});
+    }
+  }
+  return null;
+}
+function* companionPath(x,y,tx,ty){
+  if(inBuilding(tx,ty))return null;
+  const distance=dist(x,y,tx,ty);
+  if(distance<120&&companionClear(x,y,tx,ty))return [[tx,ty]];
+  if(distance<=70){
+    const local=yield* companionDetour(x,y,tx,ty);
+    if(local)return local;
+  }
+  const start=nearestNode(x,y,world.pedAdj,120),end=nearestNode(tx,ty,world.pedAdj,150);
+  let nodes=null;
+  if(start>=0&&end>=0&&start!==end){
+    const search=new Search();
+    search.begin(world.pedAdj,start,end,pedCost);
+    do{nodes=search.run(512);if(nodes===undefined)yield;}while(nodes===undefined);
+  }
+  if(!nodes){if(distance>70)return yield* companionDetour(x,y,tx,ty);return null;}
+  const points=pathToWaypoints(nodes,world.pedAdj,'ped').filter(q=>!inBuilding(q[0],q[1]));
+  points.push([tx,ty]);
+  const route=[];
+  let deadline=performance.now()+2;
+  for(const [nx,ny] of points){
+    if(performance.now()>=deadline){yield;deadline=performance.now()+2;}
+    if(companionPassage(x,y,nx,ny))route.push([nx,ny]);
+    else{
+      const detour=yield* companionDetour(x,y,nx,ny);
+      if(!detour)return null;
+      route.push(...detour);
+    }
+    x=nx;y=ny;
+  }
+  return route;
+}
+function pauseCompanionPath(c){
+  if(!c.blocked)setHint('Проход закрыт. Подойдите к спутнику по тротуару и выберите «Идти за '+(c.w.p.female?'ней':'ним')+'».');
+  c.blocked=true;c.route=null;c.trail=null;player.escort=false;updateCompBox();
+}
+// Игрок повторяет пройденные спутником повороты и ждёт на переходах.
+function escortStep(dt){
+  const c=companion;
+  if(!c||c.mode!=='go'||c.arrived||c.w.inside){player.escort=false;updateCompBox();return false;}
+  if(player.busy||chatNpc)return true;
+  const w=c.w;
+  if(!c.trail){
+    if(dist(player.x,player.y,w.x,w.y)<3&&companionPassage(player.x,player.y,w.x,w.y))c.trail=[[w.x,w.y]];
+    else{
+      c.joinPlan??=companionPath(player.x,player.y,w.x,w.y);
+      const result=c.joinPlan.next();
+      if(!result.done)return true;
+      c.joinPlan=null;c.trail=result.value;
+      if(!c.trail){pauseCompanionPath(c);return true;}
+    }
+  }
+  if(!c.atDoor&&dist(player.x,player.y,w.x,w.y)<1.25&&c.trail.length<=2)return true;
+  const next=c.trail[0];
+  if(!next)return true;
+  if(dist(player.x,player.y,...next)<.12)c.trail.shift();
+  else if(!stepTo(player,next,WALK_SPEED*1.1,dt))pauseCompanionPath(c);
+  return true;
+}
+function guideCompanion(c,dt,pd){
+  const w=c.w,d=c.dest;
+  if(d.poi&&(c.doorVersion===undefined||c.doorVersion!==world.bseq&&dist(w.x,w.y,d.poi.x,d.poi.y)<120)){
+    c.doorVersion=world.bseq;
+    const door=window.cityNearbyPlaces?.approach({...d.poi,door:true,venue:d.poi});
+    if(door&&(d.x!==door.x||d.y!==door.y)){d.x=door.x;d.y=door.y;c.route=null;c.plan=null;}
+  }
+  c.atDoor=dist(w.x,w.y,d.x,d.y)<.22;
+  if(c.atDoor&&dist(player.x,player.y,d.x,d.y)<.95&&(!d.poi||poiDist(d.poi,player.x,player.y)<11)&&companionPassage(player.x,player.y,d.x,d.y)){
+    c.arrived=true;player.escort=false;c.trail=null;
+    if(d.guest&&typeof guestEnter==='function')guestEnter();
+    else if(c.autoIn)enterHangout();
+    else addEvent(`Вы с ${w.p.name} пришли: ${qName(d.n)}`,'say');
+    return;
+  }
+  c.waiting=pd>6||c.atDoor;
+  if(c.blocked||c.waiting||c.joinPlan)return;
+  if(!c.route){
+    c.plan??=companionPath(w.x,w.y,d.x,d.y);
+    const result=c.plan.next();
+    if(!result.done)return;
+    c.plan=null;c.route=result.value;c.ri=0;
+  }
+  if(!c.route){pauseCompanionPath(c);return;}
+  while(c.ri<c.route.length&&dist(w.x,w.y,...c.route[c.ri])<.12)c.ri++;
+  const next=c.route[c.ri];
+  if(!next)return;
+  const oldX=w.x,oldY=w.y;
+  if(!stepTo(w,next,WALK_SPEED*.9,dt)){
+    if(!c.repairs){c.repairs=1;c.route=null;return;}
+    pauseCompanionPath(c);return;
+  }
+  if(w.x===oldX&&w.y===oldY)return;
+  if(player.escort&&c.trail){
+    const last=c.trail[c.trail.length-1];
+    if(!last||dist(...last,w.x,w.y)>.75||dist(w.x,w.y,...next)<.22)c.trail.push([w.x,w.y]);
+  }else c.trail=null;
+}
 
 function updateCompanion(dt){if(!companion)return;const c=companion,w=c.w;c.t+=dt;
   if(w.state==='hurt'||w.bus){stopCompanion(true);return;}
+  if(player.state==='hurt'||chatNpc||player.busy||player.talkTarget===w)return;
   if(player.vehicle&&c.homeVisit&&typeof isLightVehicle==='function'&&isLightVehicle(player.vehicle.kind)){w.inside=false;w.x=player.x-player.hx*1.15+(-player.hy)*0.55;w.y=player.y-player.hy*1.15+player.hx*0.55;w.hx=player.hx;w.hy=player.hy;
     if(c.toldRide!==player.vehicle.kind){c.toldRide=player.vehicle.kind;addEvent(`${w.p.name} едет с вами на ${player.vehicle.spec.word}`,'say');}updateCompBox();return;}
-  if(player.inside||player.bus||(player.vehicle&&player.vehicle.kind!=='scooter'&&player.vehicle.kind!=='bike')){if(c.homeVisit&&!w.inside&&(player.bus||player.vehicle))addEvent(`${w.p.name} едет с вами`,'say');w.inside=true;c.route=null;updateCompBox();return;}
+  if(player.inside||player.bus||(player.vehicle&&player.vehicle.kind!=='scooter'&&player.vehicle.kind!=='bike')){if(c.homeVisit&&!w.inside&&(player.bus||player.vehicle))addEvent(`${w.p.name} едет с вами`,'say');w.inside=true;c.route=null;c.trail=null;c.plan=null;c.joinPlan=null;updateCompBox();return;}
   if(w.inside){if(c.staysInRoom&&!player.inside){updateCompBox();return;}w.inside=false;const sp=[player.x-player.hx*1.5,player.y-player.hy*1.5];w.x=sp[0];w.y=sp[1];w.cwps=null;}
   // игрок уехал далеко (машина, автобус, самокат) — житель «догоняет»
-  if(dist(w.x,w.y,player.x,player.y)>70){const n=nearestNode(player.x,player.y,world.pedAdj,120);if(n>=0){const sp=sidewalkPos(n);w.x=sp[0];w.y=sp[1];w.node=n;w.cwps=null;c.route=null;}}
+  if((c.mode!=='go'||c.arrived)&&dist(w.x,w.y,player.x,player.y)>70){const n=nearestNode(player.x,player.y,world.pedAdj,120);if(n>=0){const sp=sidewalkPos(n);w.x=sp[0];w.y=sp[1];w.node=n;w.cwps=null;c.route=null;}}
   const look=()=>{const dx=player.x-w.x,dy=player.y-w.y,L=Math.hypot(dx,dy)||1;w.hx=dx/L;w.hy=dy/L;};
   let T,stop=1.8;const pd=dist(w.x,w.y,player.x,player.y);
   if(c.mode==='go'&&c.dest&&!c.arrived){
-    // маршрут считаем один раз и идём по нему вперёд, не разворачиваясь
-    if(!c.route){const s0=nearestNode(w.x,w.y,world.pedAdj,120),g0=nearestNode(c.dest.x,c.dest.y,world.pedAdj,150);const path=astar(world.pedAdj,s0,g0,pedCost);c.route=path?pathToWaypoints(path,world.pedAdj,'ped'):[];c.route.push([c.dest.x,c.dest.y]);c.ri=0;}
-    const R=c.route;let best=c.ri,bd=dist(w.x,w.y,R[c.ri][0],R[c.ri][1]);for(let i=c.ri+1;i<Math.min(R.length,c.ri+6);i++){const d=dist(w.x,w.y,R[i][0],R[i][1]);if(d<bd){bd=d;best=i;}}c.ri=best;
-    if(bd<1.5&&c.ri<R.length-1)c.ri++;
-    if(pd>11&&!c.autoIn){look();updateCompBox();return;}   // ждёт, пока игрок догонит
-    stepTo(w,R[c.ri],pd>5?WALK_SPEED*1.1:WALK_SPEED*0.9,dt,true);   // ведёт в темпе игрока
-    if(c.dest.guest&&dist(w.x,w.y,c.dest.x,c.dest.y)<16&&pd<34){c.arrived=true;player.escort=false;if(typeof guestEnter==='function')guestEnter();updateCompBox();return;}
-    if(c.autoIn&&dist(w.x,w.y,c.dest.x,c.dest.y)<16&&pd<32){enterHangout();return;}
-    if(!c.autoIn&&dist(w.x,w.y,c.dest.x,c.dest.y)<14&&pd<26){c.arrived=true;if(c.dest.host){addEvent(`Вы с ${w.p.name} у вашего подъезда. Заходите домой вместе`,'say');setHint('У подъезда можно зайти домой вместе');}else if(c.dest.guest){addEvent(`Вы с ${w.p.name} у ${w.p.female?'её':'его'} подъезда. Заходите — чай уже ждёт`,'say');setHint('У подъезда можно зайти в гости');}else{addEvent(`Вы с ${w.p.name} пришли: ${qName(c.dest.n)}. Заходите — ${w.p.female?'она зайдёт':'он зайдёт'} с вами`,'say');setHint(`Пришли в ${qName(c.dest.n)}. Подойдите ко входу и выберите «Зайти»`);}}
-    updateCompBox();return;}
+    guideCompanion(c,dt,pd);updateCompBox();return;}
   else{T=[player.x-player.hx*1.6,player.y-player.hy*1.6];if(pd<2.6)T=null;}
   if(!T||dist(w.x,w.y,T[0],T[1])<stop){look();updateCompBox();return;}
   const spd=pd>6?WALK_SPEED*1.15:WALK_SPEED*0.9;   // идёт следом и догоняет
   if(dist(w.x,w.y,T[0],T[1])<30&&clearLine(w.x,w.y,T[0],T[1])){w.cwps=null;stepTo(w,T,spd,dt);}
-  else{w.repath-=dt;if(!w.cwps||w.repath<=0||w.wi>=w.cwps.length){w.repath=6;const s=nearestNode(w.x,w.y,world.pedAdj,120),g=nearestNode(T[0],T[1],world.pedAdj,120);const path=astar(world.pedAdj,s,g,pedCost);w.cwps=path?pathToWaypoints(path,world.pedAdj,'ped'):null;if(w.cwps){w.cwps.push(T);let bi=0,bd=1e9;for(let i=0;i<Math.min(6,w.cwps.length);i++){const d=dist(w.x,w.y,w.cwps[i][0],w.cwps[i][1]);if(d<bd){bd=d;bi=i;}}w.wi=bd<8?bi+1:bi;}else w.wi=0;}
-    if(w.cwps&&w.wi<w.cwps.length){const q=w.cwps[w.wi];if(dist(w.x,w.y,q[0],q[1])<0.8)w.wi++;else stepTo(w,q,spd,dt,true);}else stepTo(w,T,spd,dt);}
+  else{w.repath-=dt;if(w.repath<=0){w.repath=6;const s=nearestNode(w.x,w.y,world.pedAdj,120),g=nearestNode(T[0],T[1],world.pedAdj,120);const path=astar(world.pedAdj,s,g,pedCost);w.cwps=path?pathToWaypoints(path,world.pedAdj,'ped'):null;if(w.cwps){w.cwps.push(T);let bi=0,bd=1e9;for(let i=0;i<Math.min(6,w.cwps.length);i++){const d=dist(w.x,w.y,w.cwps[i][0],w.cwps[i][1]);if(d<bd){bd=d;bi=i;}}w.wi=bd<8?bi+1:bi;}else w.wi=0;}
+    if(w.cwps&&w.wi<w.cwps.length){const q=w.cwps[w.wi];if(dist(w.x,w.y,q[0],q[1])<0.8)w.wi++;else stepTo(w,q,spd,dt);}else stepTo(w,T,spd,dt);}
   updateCompBox();}
 function enterHangout(){const c=companion;if(!c||!c.dest||c.knock)return;c.knock=true;c.autoIn=false;player.escort=false;player.waypoints=null;
   const poi=c.dest.poi||{};let kind=poi.t==='pub'?'bar':(poi.t||'cafe');
   if(!/^(cafe|bar|shop|bank|office|theatre|museum|hotel|pharmacy|hospital|university|library|worship|police|market|school|prosecutor)$/.test(kind))kind='cafe';
-  const src={kind,name:c.dest.n,key:kind+':'+(poi.i!=null?poi.i:c.dest.n),x:c.dest.x,y:c.dest.y,together:true,st:poi.st||''};
-  const p=wNear(c.dest.x,c.dest.y);player.x=p[0];player.y=p[1];c.w.x=p[0]+0.7;c.w.y=p[1];
-  if(typeof enterInterior==='function')enterInterior(src);
-  c.arrived=true;}
-function wNear(x,y){if(typeof nearestNode==='function'&&world&&world.pedAdj){const n=nearestNode(x,y,world.pedAdj,60);if(n>=0&&typeof sidewalkPos==='function')return sidewalkPos(n);}return [x,y];}
-function stepTo(w,T,spd,dt,force){const d=dist(w.x,w.y,T[0],T[1]);if(d<0.01)return;const st=Math.min(d,spd*dt);w.hx=(T[0]-w.x)/d;w.hy=(T[1]-w.y)/d;const nx=w.x+w.hx*st,ny=w.y+w.hy*st;if(unsafeStep(w.x,w.y,nx+w.hx*1.2,ny+w.hy*1.2))return;if(force||!inBuilding(nx,ny)){w.x=nx;w.y=ny;}else w.cwps=null;w.phase+=dt*8;}
+  const key=poiKey(poi),closed=closedAction(poi,key);
+  if(closed){closed.run();return;}
+  const src={kind,name:c.dest.n,key,x:player.x,y:player.y,venueAt:poi,together:true,st:poi.st||''};
+  venueDoor('Зайти вместе',src).run();
+}
+function stepTo(w,target,speed,dt){
+  const dx=target[0]-w.x,dy=target[1]-w.y,d=Math.hypot(dx,dy);
+  if(d<.01)return true;
+  const step=Math.min(d,speed*dt),hx=dx/d,hy=dy/d,nx=w.x+hx*step,ny=w.y+hy*step;
+  if(blockedStep(w.x,w.y,nx,ny)||inWater(nx,ny))return false;
+  w.hx=hx;w.hy=hy;
+  if(unsafeStep(w.x,w.y,nx+hx*1.2,ny+hy*1.2))return true;
+  w.x=nx;w.y=ny;w.phase+=dt*(w===player?12:8);
+  if(w===player)player.stepping=true;
+  return true;
+}
 // при входе в помещение спутник заходит следом и садится рядом
 function companionEnter(it){if(!companion)return;const w=companion.w;if(it.npcs.some(n=>n.companionOf===w))return;
   let x=it.w/2+1,y=it.h-1.6;const free=it.furn.find(f=>f.spot==='table'&&!f.taken&&!f.comp);if(free){x=free.x+1.05;y=free.y;}
@@ -123,21 +267,21 @@ function cafePlan(w){const c=spotKind(w,['cafe'])||spotKind(w,['bar']);if(!c)ret
 function foodPlan(w){const c=spotKind(w,['cafe'])||spotKind(w,['bar'])||spotKind(w,['market']);if(!c)return {reply:'Поесть я не против, но заведения рядом не вижу. Куда пойдём?',action:'none',place:'',sure:true};return goSpot(w,c,'Поесть — давай.');}
 const HANG_KINDS=[['аптек','pharmacy','В аптеку — да.'],['музе','museum','В музей — да.'],['библиотек','library','В библиотеку — да.'],['универ|кфу|вуз','university','В универ — да.'],['театр','theatre','В театр — да.'],['магаз|продукт','shop','В магазин — да.'],['рынок|базар','market','На рынок — да.'],['больниц|поликлиник','hospital','В больницу — да.'],['банк','bank','В банк — да.']];
 function hangPlan(w,t){for(const row of HANG_KINDS){if(new RegExp(row[0]).test(t)){const p=spotKind(w,[row[1]]);if(!p)return {reply:'Рядом такого места не вижу. Назови, какое — и пойдём.',action:'follow',place:'',sure:true};return goSpot(w,p,row[2]);}}return null;}
-function answerWhere(w,t){const blob=talkBlob(w)+' '+t;
-  if(beerAsk(blob))return beerPlan(w);
-  if(cafeAsk(blob))return cafePlan(w);
-  if(foodAsk(blob))return foodPlan(w);
-  const hang=hangPlan(w,blob);if(hang)return hang;
-  if(/домой|ко мне/.test(blob))return {reply:player.home?'Домой — так домой. Веди, я с тобой.':'Домой можно, только сначала покажи, где твой дом.',action:'follow',place:'',sure:true};
-  if(typeof companion!=='undefined'&&companion&&companion.w&&(companion.w===w||companion.w===w.companionOf)&&companion.dest&&companion.dest.n)return {reply:'Мы идём в «'+companion.dest.n+'».',action:'none',place:'',sure:true};
-  return {reply:'Куда именно? Скажи: бар, кафе, Кремль — и я отвечу, иду или нет.',action:'none',place:'',sure:true};}
+function answerWhere(w,t){
+  const c=companion;
+  if(c?.dest&&!c.arrived&&(c.w===w||c.w===w.companionOf))return {reply:'Мы идём в '+qName(c.dest.n)+'.',action:'none',place:'',sure:true};
+  const topic=talkBlob(w)+' '+t;
+  const suggestion=beerAsk(topic)?beerPlan(w):cafeAsk(topic)?cafePlan(w):foodAsk(topic)?foodPlan(w):hangPlan(w,topic);
+  const reply=suggestion?.place?'Рядом '+qName(suggestion.place)+'. Хочешь, покажу дорогу?':'Куда хочешь пойти? Могу подсказать кафе или другое место рядом.';
+  return {reply,action:'none',place:'',sure:true};
+}
 function scriptedThink(w,text){const t=norm(text);if(!t)return null;const she=sheOf(w);const name=w.p&&w.p.name||'я';
   if(/(пока|до свидания|мне пора|бывай|прощай)/.test(t))return {reply:'Пока. Ещё увидимся.',action:'stop',place:'',sure:true};
   if(whereAsk(t))return answerWhere(w,t);
-  if(beerAsk(t)&&(inviteAsk(t)||/хочу|давай|можно|по пив/.test(t)||t.length<40))return beerPlan(w);
+  if(beerAsk(t)&&(inviteAsk(t)||/хочу|выпьем|по пив/.test(t)))return beerPlan(w);
   if(cafeAsk(t)&&inviteAsk(t))return cafePlan(w);
   if(foodAsk(t)&&(inviteAsk(t)||/хочу|давай|можно/.test(t)))return foodPlan(w);
-  const hang=hangPlan(w,t);if(hang&&(inviteAsk(t)||whereAsk(t)||t.length<48))return hang;
+  const hang=hangPlan(w,t);if(hang&&inviteAsk(t))return hang;
   if(inviteAsk(t))return {reply:'Иду. Только скажи куда — сам не угадаю.',action:'follow',place:'',sure:true};
   if(/^(привет|здравств|здорово|салам|исенме|добрый|доброе|хай)( |$)/.test(t))return {reply:'Привет. Я '+name+', '+((w.p&&w.p.job)||'живу тут')+'.',action:'none',place:'',sure:true};
   if(/как дела|как ты|как сам|как сама|как жизнь|как настроен/.test(t))return {reply:'Нормально, настроение '+(w.p&&w.p.mood||'ровное')+'. А у тебя?',action:'none',place:'',sure:true};
@@ -215,8 +359,9 @@ function applyNpcAction(w,r){const real=w.companionOf||w;
       else{const n=nearestNode(interior.ret.x,interior.ret.y,world.pedAdj,120);if(n<0)return null;nw=new Walker(w.role==='staff'?'resident':(w.role||'resident'),n);nw.p=w.p;nw.temp=true;walkers.push(nw);}
       nw.inside=true;w.companionOf=nw;}
     if(homeAsk)return walkHomeTogether(w.companionOf||(w.isInterior?null:w));
+    if(r.action==='go'&&companion?.w===real&&!companion.arrived&&companion.dest&&norm(r.place)===norm(companion.dest.n))return null;
     startCompanion(w.companionOf||w,r.action,r.place);
-    const c=companion;if(c&&c.dest&&c.dest.poi&&/^(bar|cafe|pub|shop|bank|office|theatre|museum|hotel|pharmacy|hospital|university|library|worship|police|market|school|prosecutor)$/.test(c.dest.poi.t||'')){c.autoIn=true;player.escort=true;if(typeof followPlayer==='function')followPlayer();if(typeof closeChat==='function'&&typeof chatNpc!=='undefined'&&chatNpc)closeChat();setHint('Идёте вдвоём. У двери зайдёте сами');addEvent(`${c.w.p.name} ведёт в ${qName(c.dest.n)}. Идёте вдвоём`,'say');}
+    const c=companion;if(c&&c.dest&&c.dest.poi&&/^(bar|cafe|pub|shop|bank|office|theatre|museum|hotel|pharmacy|hospital|university|library|worship|police|market|school|prosecutor)$/.test(c.dest.poi.t||'')){c.autoIn=true;player.escort=true;if(typeof followPlayer==='function')followPlayer();if(chatNpc)return `Договорились идти в ${qName(c.dest.n)}. Закройте разговор, когда будете готовы идти вместе.`;setHint('Идёте вдвоём. У двери зайдёте сами');}
     return c?(c.dest?`${w.p.name} идёт с вами в ${qName(c.dest.n)}`:`${w.p.name} идёт с вами`):null;}
   if(r.action==='stop'&&companion&&companion.w===real){stopCompanion(true);return `${w.p.name} больше не идёт с вами`;}
   return null;}

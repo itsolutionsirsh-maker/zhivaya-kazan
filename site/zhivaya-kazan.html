@@ -524,7 +524,23 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
 @media (pointer:coarse){#actBtn kbd,#scBtns kbd,.keyboard-instruction{display:none}}
 .places-pin{display:none}
 #balanceTopUp{appearance:none;-webkit-appearance:none;display:inline-grid;place-items:center;flex:none;width:36px;height:36px;padding:0;border-radius:10px;border:1px solid #557565;background:#254437;color:#f5fff6;font:600 22px/1 system-ui;cursor:pointer;touch-action:manipulation}
-#shopModal #shopGet{font-size:15px;color:var(--gold);margin:0}#shopTops{flex-wrap:wrap}#shopModal .legal{margin:0}
+#shopModal .box{width:min(100%,430px)}
+#shopModal .ui-sheet-body{gap:12px}
+#shopModal input{font:inherit;font-size:16px;box-sizing:border-box;width:100%;min-height:44px;padding:9px 12px;color:var(--fg);background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:10px}
+#shopModal input[aria-invalid=true]{border-color:#ffb49a}
+#shopModal .btn{min-height:44px;white-space:normal}
+#shopModal .btn:disabled{opacity:.65;cursor:wait}
+#shopModal #shopBal,#shopModal #shopAfter{color:var(--fg);line-height:1.45;overflow-wrap:anywhere}
+#shopModal #shopGet{font-size:16px;font-weight:700;color:var(--gold);margin:0}
+#shopModal #shopTops{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+#shopTops .btn{padding:7px 2px;font-size:14px;font-variant-numeric:tabular-nums}
+#shopTops .btn[aria-pressed=true]{color:#a7f4cb;background:#244934;border-color:var(--accent)}
+#shopModal .legal{margin:0;line-height:1.65}
+#shopModal #shopAfter[data-kind=err]{color:#ffb49a}
+#shopModal #shopAfter[data-kind=ok]{color:#91ecba}
+#shopAfter a{display:block;text-align:center;margin-top:8px}
+#shopGo,#shopTg{flex:1}
+#shopLogin{display:grid;gap:8px}
 @media (max-width:640px),(pointer:coarse) and (max-height:500px){
   #hud .clock{width:100%;grid-template-columns:52px minmax(0,1fr) repeat(3,44px);gap:0;padding:2px 3px;background:#1b302c}
   #hud .clock #clock{grid-area:1/1;z-index:2;pointer-events:none;justify-self:center}
@@ -763,14 +779,22 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
 
 <div class="modal" id="shopModal" hidden>
   <div class="box">
-    <h2>Пополнить игровую карту</h2>
+    <h2 id="shopTitle">Пополнить игровую карту</h2>
     <p class="hint" id="shopBal"></p>
-    <div class="field" id="shopMailRow"><label for="shopMail">Почта для оплаты</label><input id="shopMail" type="email" maxlength="80" autocomplete="email" placeholder="name@mail.ru"></div>
-    <p class="hint" id="shopMailNote">Этот адрес нужен платёжному сервису.</p>
-    <div class="field" id="shopSumRow"><label for="shopSum">Сумма в рублях</label><input id="shopSum" type="number" inputmode="numeric" min="100" max="10000" step="1" value="500"></div>
-    <p id="shopGet" aria-live="polite"></p>
-    <div id="shopTops" class="row"></div><p class="hint" id="shopAvailability" role="status" hidden></p><p class="hint" id="shopAfter" role="status" hidden></p>
-    <p class="legal"><a href="pay.html" target="_blank" rel="noopener">Оплата</a> · <a href="prices.html" target="_blank" rel="noopener">Цены</a> · <a href="terms.html" target="_blank" rel="noopener">Соглашение</a> · <a href="privacy.html" target="_blank" rel="noopener">Конфиденциальность</a> · <a href="mailto:support@lifegorod.com">Поддержка</a></p>
+    <p class="hint" id="shopAvailability" role="status" hidden></p>
+    <div id="shopLogin" hidden>
+      <button class="btn primary" type="button" id="shopTg">Войти через Telegram</button>
+      <button class="btn" type="button" id="shopPin">Войти по имени и PIN</button>
+    </div>
+    <p class="hint" id="shopAfter" role="status" hidden></p>
+    <button class="btn" id="shopRetry" type="button" hidden>Проверить платёж</button>
+    <button class="btn" id="shopOther" type="button" hidden>Вернуться к выбору суммы</button>
+    <div class="field" id="shopSumRow" hidden><label for="shopSum">Сумма в рублях</label><input id="shopSum" type="number" inputmode="numeric" min="100" max="10000" step="1" value="500" required aria-describedby="shopGet"></div>
+    <div id="shopTops" hidden></div>
+    <p id="shopGet" aria-live="polite" hidden></p>
+    <div class="field" id="shopMailRow" hidden><label for="shopMail">Почта для оплаты</label><input id="shopMail" type="email" inputmode="email" maxlength="80" autocomplete="email" placeholder="name@mail.ru" required aria-describedby="shopMailNote"></div>
+    <p class="hint" id="shopMailNote" hidden>Почту получит Platega. 1 ₽ даёт 100 игровых ₽. Вывод денег из игры недоступен.</p>
+    <p class="legal" id="shopLegal"><a href="prices.html" target="_blank" rel="noopener">Цены</a> · <a href="terms.html" target="_blank" rel="noopener">Соглашение</a> · <a href="privacy.html" target="_blank" rel="noopener">Конфиденциальность</a> · <a href="mailto:support@lifegorod.com">Поддержка</a></p>
     <div class="row"><button class="btn primary" id="shopGo" type="button">Перейти к оплате</button><button class="btn" id="shopClose" type="button">Закрыть</button></div>
   </div>
 </div>
@@ -895,7 +919,7 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
     <div class="row"><button class="btn" id="adminBtn" type="button">Аналитика</button><button class="btn" id="ferzBtn" type="button">Статус Ферзя</button></div>
     <div class="row menu-options"><button class="btn" id="changeChar">Сменить персонажа</button><button class="btn" id="wearBtn">Мои вещи</button><button type="button" class="btn" id="statueBtn">Моя статуя</button><button class="btn" id="courtyardBtn">🏡 Свой двор</button><button class="btn primary" id="inviteBtn">Позвать друга</button><button class="btn danger" id="resetBtn">Начать заново</button></div>
     <div class="row"><button class="btn" id="menuClose">Закрыть</button><button class="btn" id="howtoBtn">Как играть</button></div>
-    <p class="legal"><a href="pay.html" target="_blank" rel="noopener">Оплата</a> · <a href="terms.html" target="_blank" rel="noopener">соглашение</a> · <a href="privacy.html" target="_blank" rel="noopener">конфиденциальность</a> · <a href="prices.html" target="_blank" rel="noopener">цены</a> · <a href="mailto:support@lifegorod.com">support@lifegorod.com</a></p>
+    <p class="legal"><span id="menuPayment"><a href="pay.html" id="menuPayLink">Оплата</a> · </span><a href="terms.html" target="_blank" rel="noopener">соглашение</a> · <a href="privacy.html" target="_blank" rel="noopener">конфиденциальность</a> · <a href="prices.html" target="_blank" rel="noopener">цены</a> · <a href="mailto:support@lifegorod.com">support@lifegorod.com</a></p>
   </div>
 </div>
 
@@ -1011,7 +1035,7 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
 <script src="js/events.js"></script>
 <script src="js/people.js?v=2"></script>
 <script src="js/story-ui.js"></script><script src="js/phone.js"></script>
-<script src="js/fixtures.js"></script><script src="js/landmarks.js"></script><script src="js/roles.js"></script><script src="js/season.js"></script><script src="js/tutorial.js"></script><script src="js/folk2.js"></script><script src="js/folk-color.js?v=1"></script><script src="js/home-spots.js"></script><script src="js/engine.js"></script><script src="js/season-run.js"></script><script src="js/pay.js?v=6"></script><script src="js/render.js?v=9"></script><script src="js/ferz.js?v=5"></script><script src="js/venue-vibes.js"></script><script src="js/shop-plus.js"></script>
+<script src="js/fixtures.js"></script><script src="js/landmarks.js"></script><script src="js/roles.js"></script><script src="js/season.js"></script><script src="js/tutorial.js"></script><script src="js/folk2.js"></script><script src="js/folk-color.js?v=1"></script><script src="js/home-spots.js"></script><script src="js/engine.js"></script><script src="js/season-run.js"></script><script src="js/pay.js?v=7"></script><script src="js/render.js?v=9"></script><script src="js/ferz.js?v=5"></script><script src="js/venue-vibes.js"></script><script src="js/shop-plus.js"></script>
 <script src="js/city-people.js"></script><script src="js/city-texts.js"></script><script src="js/prosecutor.js"></script><script src="js/folk-acts.js?v=2"></script><script src="js/neighbour-story.js"></script><script src="js/flats.js"></script><script src="js/housing.js"></script><script src="js/paper.js"></script><script src="js/gossip.js"></script><script src="js/weather-lines.js"></script><script src="js/gangs.js"></script><script src="js/realworld-lines.js"></script><script src="js/citymemory.js"></script><script src="js/fans.js"></script><script src="js/matchday.js"></script>
 <script src="js/stories.js"></script>
 <script src="js/story.js"></script>

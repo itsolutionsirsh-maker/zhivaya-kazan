@@ -1,14 +1,11 @@
-// ===== Где запущена игра и чем там можно платить =====
-// tg — мини-приложение Телеги (звёзды через бота), yandex — Яндекс Игры (их SDK покупок), vk — VK Play / VK Mini Apps, web — просто сайт.
-// Гость играет сразу везде: имя на старте, без бота и без регистрации. Вход через Телегу — только внутри Телеги.
-// Покупки (витрина shop.js, платная ветка сезона) показываем только там, где платформа умеет платить; на сайте и до подключения SDK — скрыты.
+// Platega доступна только на сайте. Признаки запуска Mini App учитываем ещё до загрузки SDK.
 const PLATFORM=(()=>{const q=new URLSearchParams(location.search);const forced=q.get('platform');
-  let id='web';if(window.Telegram&&window.Telegram.WebApp&&window.Telegram.WebApp.initData)id='tg';
+  let id='web';if(window.Telegram?.WebApp?.initData||window.zkTg?.on||/[?&#]tgWebApp(Data|Platform|Version)=/.test(location.search+location.hash))id='tg';
   else if(/yandex/i.test(document.referrer)||q.has('yandex')||window.YaGames)id='yandex';
   else if(q.has('vk_app_id')||/vk(play)?\.com/i.test(document.referrer))id='vk';
-  if(forced&&/^(tg|yandex|vk|web)$/.test(forced))id=forced;
+  if(id==='web'&&forced&&/^(tg|yandex|vk|web)$/.test(forced))id=forced;
   return {id,
-    // true после ответа сервера, если заданы ключи Platega и это сайт или Телега, не каталог
+    // true после ответа сервера, только для веб-версии с настроенной Platega
     canPay:false,
     async pay(item){return {ok:false,err:'no_payments',platform:id};}};})();
 window.cityPlatform=PLATFORM;

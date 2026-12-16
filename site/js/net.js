@@ -201,13 +201,16 @@ function acctErrandPack(raw){
   return JSON.parse(s);
 }
 // снимок для сервера; wallet — изменения денег операциями (wallet.js), проводятся только вместе с этим сохранением
-function acctSnapshot(){if(window.zkNoSave)return null;const wo=typeof walletOut==='function'?walletOut():undefined;try{saveState();}catch(e){}let state=null,profile=null,city=null;try{state=JSON.parse(localStorage.getItem('zk.state')||'null');const prog=JSON.parse(localStorage.getItem('zk.prog')||'null');if(state&&prog)state=Object.assign({},state,{prog});profile=JSON.parse(localStorage.getItem('zk.profile')||'null');city=JSON.parse(localStorage.getItem('zk.citylife')||'null');}catch(e){}if(state)delete state.wal;if(state){try{const rawP=localStorage.getItem('zk.photos');if(rawP!=null){const photos=acctPhotoList(rawP);if(photos&&photos.length)state.photos=photos;}}catch(e){}try{const rawE=localStorage.getItem('zk.errand');if(rawE!=null){const errand=acctErrandPack(rawE);if(errand)state.errand=errand;}}catch(e){}}if(profile&&profile.photo&&profile.photo.length>9000)profile=Object.assign({},profile,{photo:null});return {state,profile,city,wallet:wo?{who:wo.who,ops:wo.ops}:undefined,wsnap:wo?wo.snap:undefined};}
+// Быстрый ответ Telegram может опередить spawnAll/loadState. До восстановления карты
+// стартовые 20 000 не являются ни сохранением, ни расходом по отношению к балансу сервера.
+function acctSnapshot(){if(window.zkNoSave||typeof gameStarted!=='undefined'&&!gameStarted)return null;const wo=typeof walletOut==='function'?walletOut():undefined;try{saveState();}catch(e){}let state=null,profile=null,city=null;try{state=JSON.parse(localStorage.getItem('zk.state')||'null');const prog=JSON.parse(localStorage.getItem('zk.prog')||'null');if(state&&prog)state=Object.assign({},state,{prog});profile=JSON.parse(localStorage.getItem('zk.profile')||'null');city=JSON.parse(localStorage.getItem('zk.citylife')||'null');}catch(e){}if(state)delete state.wal;if(state){try{const rawP=localStorage.getItem('zk.photos');if(rawP!=null){const photos=acctPhotoList(rawP);if(photos&&photos.length)state.photos=photos;}}catch(e){}try{const rawE=localStorage.getItem('zk.errand');if(rawE!=null){const errand=acctErrandPack(rawE);if(errand)state.errand=errand;}}catch(e){}}if(profile&&profile.photo&&profile.photo.length>9000)profile=Object.assign({},profile,{photo:null});return {state,profile,city,wallet:wo?{who:wo.who,ops:wo.ops}:undefined,wsnap:wo?wo.snap:undefined};}
 // одно сохранение за раз: второе с той же base, пока первое в пути, сервер счёл бы чужим (конфликт)
 function ownsMapPortrait(){return !!(acct&&Net.portraitToken===acct.token&&Net.portraitOwned);}
 async function acctSave(buyPortrait){if(!acct||window.zkNoSave||Net.saving)return;if(!Net.syncReady){if(Net.acct&&!(typeof TG!=='undefined'&&TG.on))acctSyncOnBoot();return;}const snap=acctSnapshot();if(!snap||!snap.state)return;
   Net.saving=true;const token=acct.token;const {wsnap,...body}=snap;
   if(buyPortrait===true&&body.wallet)body.wallet.buyMapPortrait=true;
   try{const j=await acctCall('save',Object.assign({token,base:syncRev||undefined},body));if(acct?.token!==token)return;if(j.ok){if(j.updated)setRev(j.updated);rememberRef(j);acctBonus(j);if(typeof walletAfter==='function')walletAfter(j.wallet,wsnap);
+      window.payBalanceSync?.();
       Net.portraitToken=typeof j.wallet?.portraitOwned==='boolean'?token:null;Net.portraitOwned=j.wallet?.portraitOwned===true;
       if(typeof updatePortraitControls==='function')updatePortraitControls();
       return j.wallet;}
@@ -222,49 +225,100 @@ async function acctLogin(name,pin){const j=await acctCall('login',{name,pin,ref:
   if(j.created)clearPendingRef();if(!j.created&&j.state){stashBonus(j);acctApply(j);return;}
   acctBonus(j);
   setRev(j.updated||0);Net.syncReady=true;await acctSave();$('#acctMsg').textContent=j.created?'Аккаунт создан. Прогресс сохраняется на сервере':'Вошли. Прогресс сохраняется на сервере';renderAcct();}
-function renderAcct(){if(typeof updatePortraitControls==='function')updatePortraitControls();const hud=$('#acctHud');if(hud)hud.hidden=!!acct||!Net.acct;const box=$('#acctBox');if(!box)return;box.hidden=!Net.acct;if(!Net.acct)return;const inForm=$('#acctForm'),out=$('#acctOut');
+function renderAcct(){window.paySync?.();if(typeof updatePortraitControls==='function')updatePortraitControls();const hud=$('#acctHud');if(hud)hud.hidden=!!acct||!Net.acct;const box=$('#acctBox');if(!box)return;box.hidden=!Net.acct;if(!Net.acct)return;const inForm=$('#acctForm'),out=$('#acctOut');
   const tg=acct&&acct.tg;const p=inForm.querySelector('p');const go=$('#acctGo');const ob=$('#acctOutBtn');
   const inTg=typeof TG!=='undefined'&&TG.on;const tr=$('#acctTgRow');if(tr)tr.hidden=!Net.tg||inTg||!!acct;const pr=$('#pTgRow');if(pr)pr.hidden=!Net.tg||inTg||!!acct;
   if(tg){inForm.hidden=false;out.hidden=false;$('#acctWho').textContent=acct.name+' (Телеграм)';if(p)p.textContent='Уже играли на сайте под именем с PIN? Введите их — Телеграм будет открывать того игрока.';if(go)go.textContent='Привязать';if(ob)ob.hidden=inTg;return;}
   if(p)p.textContent='Войдите — деньги, работа и репутация будут храниться на сервере и откроются с любого устройства. Нового игрока создаст первый вход.';if(go)go.textContent='Войти';if(ob)ob.hidden=false;
   if(acct){inForm.hidden=true;out.hidden=false;$('#acctWho').textContent=acct.name;}else{inForm.hidden=false;out.hidden=true;}
   const ib=$('#inviteBtn');if(ib)ib.hidden=false;}
-if($('#acctGo'))$('#acctGo').addEventListener('click',()=>acct&&acct.tg&&typeof tgLink==='function'?tgLink($('#acctName').value,$('#acctPin').value):acctLogin($('#acctName').value,$('#acctPin').value));
+if($('#acctGo'))$('#acctGo').addEventListener('click',async()=>{
+  const name=$('#acctName').value,pin=$('#acctPin').value;
+  if(typeof TG!=='undefined'&&TG.on&&!await TG.ensureSession())return;
+  if(acct?.tg&&typeof tgLink==='function')tgLink(name,pin);else acctLogin(name,pin);
+});
 if($('#acctOutBtn'))$('#acctOutBtn').addEventListener('click',async()=>{await acctSave();acct=null;try{localStorage.removeItem('zk.acct');}catch(e){}$('#acctMsg').textContent='Вы вышли. Прогресс остался на сервере';renderAcct();});
 if($('#acctHud'))$('#acctHud').addEventListener('click',e=>{e.stopPropagation();$('#menuBtn').click();const box=$('#acctBox');if(box)box.scrollIntoView({block:'center'});if(!acct){const n=$('#acctName');if(n)n.focus();}});
 setInterval(acctSave,30000);
 window.addEventListener('pagehide',()=>{if(!acct||!navigator.sendBeacon||window.zkNoSave||!Net.syncReady)return;const snap=acctSnapshot();if(!snap||!snap.state)return;try{navigator.sendBeacon('api.php',new Blob([JSON.stringify(Object.assign({a:'save',token:acct.token,base:syncRev||undefined},snap))],{type:'application/json'}));}catch(e){}});
 // ---------- вход на сайте через Телеграм: тот же аккаунт и прогресс, что в мини-приложении ----------
 // сервер даёт ссылку на бота с одноразовым кодом; игрок жмёт в боте «Да, войти»; сайт ждёт по своему секрету (до 5 минут)
-const TGW={poll:null,timer:null,until:0,link:''};
-function tgwMsg(t){const m=$('#acctMsg');if(m)m.textContent=t;if(!$('#profileModal').hidden)setHint(t);}
-async function acctTgStart(){if(TGW.poll&&performance.now()<TGW.until){if(TGW.link)window.open(TGW.link,'_blank');return;}
-  const j=await acctCall('tgweb',{}).catch(()=>({err:'net'}));
-  if(!j.ok){tgwMsg(j.err==='rate_limited'?'Слишком часто. Попробуйте через пару минут':j.err==='no_tg'?'Вход через Телеграм ещё не настроен на сервере':'Нет связи с сервером');return;}
-  TGW.poll=j.poll;TGW.link=j.link;TGW.until=performance.now()+(j.ttl||300)*1000;window.open(j.link,'_blank');
-  tgwMsg('Откройте Телеграм: в чате с ботом нажмите «Запустить», потом «Да, войти». Ждём…');clearTimeout(TGW.timer);TGW.timer=setTimeout(tgwPoll,2500);}
-async function tgwPoll(){if(!TGW.poll)return;if(performance.now()>TGW.until){TGW.poll=null;tgwMsg('Время на вход вышло. Нажмите «Войти через Телеграм» ещё раз');return;}
-  let j=null;try{j=await acctCall('tgwebpoll',{poll:TGW.poll,ref:pendingRef()});}catch(e){}
-  if(!j||j.wait){TGW.timer=setTimeout(tgwPoll,document.hidden?5000:2000);return;}
-  TGW.poll=null;if(!j.ok){tgwMsg(j.err==='denied'?'Вход отменён в Телеге':'Ссылка устарела. Нажмите «Войти через Телеграм» ещё раз');return;}
+const TGW={poll:null,timer:null,until:0,link:'',starting:false,checking:false};
+const tgwStorage='zk.tgWebPending';
+function tgwClear(){
+  clearTimeout(TGW.timer);TGW.poll=null;TGW.until=0;TGW.link='';
+  try{sessionStorage.removeItem(tgwStorage);}catch(e){}
+  document.querySelectorAll('[data-tgw-link]').forEach(a=>a.remove());
+}
+function tgwValid(p){return p&&typeof p.poll==='string'&&/^[\w-]{12,64}$/.test(p.poll)&&
+  typeof p.link==='string'&&/^https:\/\/t\.me\/[A-Za-z0-9_]+\?start=login_[A-Za-z0-9_-]{8,40}$/.test(p.link)&&
+  Number.isFinite(p.until)&&p.until>Date.now()&&p.until<=Date.now()+300000;}
+function tgwMsg(t){
+  const m=$('#acctMsg');if(m)m.textContent=t;
+  const shop=$('#shopModal'),after=$('#shopAfter');if(shop&&!shop.hidden&&after&&!acct){after.hidden=false;after.textContent=t;}
+  if($('#profileModal')&&!$('#profileModal').hidden)setHint(t);
+}
+function tgwShowLink(){
+  for(const id of ['#acctMsg','#pTgRow','#shopAfter']){
+    const host=$(id);if(!host||host.querySelector('[data-tgw-link]'))continue;
+    const a=document.createElement('a');a.dataset.tgwLink='';a.className='btn';a.href=TGW.link;
+    a.target='_blank';a.rel='noopener noreferrer';a.textContent='Открыть бота в Телеграме';
+    host.append(a);if(id==='#shopAfter')host.hidden=false;
+  }
+}
+function tgwWait(){tgwMsg('В чате с ботом нажмите «Запустить», затем «Да, войти» и вернитесь в игру.');tgwShowLink();}
+function tgwOpen(){try{window.open(TGW.link,'_blank','noopener,noreferrer');}catch(e){}tgwWait();}
+async function acctTgStart(){
+  if(typeof TG!=='undefined'&&TG.on)return TG.ensureSession();
+  if(TGW.poll&&Date.now()<TGW.until){tgwOpen();return;}
+  if(TGW.starting)return;
+  TGW.starting=true;let j;try{j=await acctCall('tgweb',{});}catch(e){}finally{TGW.starting=false;}
+  if(!j?.ok){tgwMsg(j?.err==='rate_limited'?'Слишком часто. Попробуйте через пару минут':j?.err==='no_tg'?'Вход через Телеграм ещё не настроен на сервере':'Нет связи с сервером');return;}
+  const pending={poll:j.poll,link:j.link,until:Date.now()+Math.min(300,j.ttl||300)*1000};
+  if(!tgwValid(pending)){tgwMsg('Не удалось получить ссылку для входа. Попробуйте ещё раз.');return;}
+  tgwClear();Object.assign(TGW,pending);try{sessionStorage.setItem(tgwStorage,JSON.stringify(pending));}catch(e){}
+  tgwOpen();TGW.timer=setTimeout(tgwPoll,2500);
+}
+async function tgwPoll(){
+  if(!TGW.poll||TGW.checking||document.hidden)return;if(acct){tgwClear();return;}
+  clearTimeout(TGW.timer);
+  if(Date.now()>=TGW.until){tgwClear();tgwMsg('Время на вход вышло. Нажмите «Войти через Телеграм» ещё раз');return;}
+  const poll=TGW.poll;TGW.checking=true;let j;
+  try{j=await acctCall('tgwebpoll',{poll,ref:pendingRef()});}catch(e){}finally{TGW.checking=false;}
+  if(poll!==TGW.poll)return;
+  if(acct){tgwClear();return;}
+  if(!j||j.wait||j.err==='rate_limited'){TGW.timer=setTimeout(tgwPoll,j?.err==='rate_limited'?10000:2000);return;}
+  tgwClear();if(!j.ok||!j.token){tgwMsg(j.err==='denied'?'Вход отменён в Телеге':'Ссылка устарела. Нажмите «Войти через Телеграм» ещё раз');return;}
   // в Телеге уже есть игра — загрузится она (как при входе по имени и PIN); новый аккаунт — положим туда то, что уже есть в браузере
-  if(!j.created&&j.state){let local=null;try{local=JSON.parse(localStorage.getItem('zk.state')||'null');}catch(e){}
+  if(!j.created&&j.state){
     // спрашиваем, только если в браузере уже своя игра: персонаж создан и деньги или время ушли от стартовых
     const mine=localHasGame();
     if(mine&&!confirm('В Телеге у вас уже есть игра — загрузить её? Прогресс этого браузера заменится.')){tgwMsg('Вход отменён: остаётся игра этого браузера');return;}}
   acct={token:j.token,name:j.name,tg:true,tgId:j.tgId,ref:j.ref};try{localStorage.setItem('zk.acct',JSON.stringify(acct));}catch(e){}
-  if(j.created)clearPendingRef();if(!j.created&&j.state){stashBonus(j);acctApply(j);return;}
+  if(j.created)clearPendingRef();if(!j.created&&j.state){stashBonus(j);acctRestore(j,true);return;}
   acctBonus(j);
-  setRev(j.updated||0);Net.syncReady=true;await acctSave();tgwMsg('Вы вошли через Телеграм. Прогресс сохраняется на сервере и открывается и в Телеге, и здесь');renderAcct();}
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&TGW.poll){clearTimeout(TGW.timer);tgwPoll();}});
+  setRev(j.updated||0);Net.syncReady=true;renderAcct();acctSave();tgwMsg('Вы вошли через Телеграм. Прогресс сохраняется на сервере и открывается и в Телеге, и здесь');}
+function tgwResume(){
+  if(typeof TG!=='undefined'&&TG.on){tgwClear();return;}
+  if(!TGW.poll){
+    let p;try{p=JSON.parse(sessionStorage.getItem(tgwStorage));}catch(e){}
+    if(!p)return;if(acct||!tgwValid(p)){tgwClear();return;}
+    Object.assign(TGW,p);tgwWait();
+  }
+  tgwPoll();
+}
+window.addEventListener('pageshow',tgwResume);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)tgwResume();});
 for(const id of ['#acctTgBtn','#pTgBtn'])if($(id))$(id).addEventListener('click',acctTgStart);
 // загрузить прогресс с сервера и перезапустить (локальные сохранения на это время выключены)
-function acctApply(j){
+function acctApply(j){acctRestore(j,false);}
+function acctRestore(j,switchAccount){
   // Поздний ответ с тем же неоплаченным снимком не откатывает уже закрытый счёт.
   // Сохраняем весь локальный прогресс, включая профиль/город/задания, а не только деньги.
-  const keepLocal=typeof journeyKeepLocal==='function'&&journeyKeepLocal(j.state);
+  const keepLocal=!switchAccount&&typeof journeyKeepLocal==='function'&&journeyKeepLocal(j.state);
   window.zkNoSave=true;
   try{setRev(j.updated||0);if(!keepLocal){
+    if(switchAccount)for(const key of ['zk.profile','zk.prog','zk.photos','zk.errand'])localStorage.removeItem(key);
     if(j.state&&j.state.wal)delete j.state.wal;   // состояние кошелька — только своё (wallet.js); загруженная игра начинает с баланса сервера
     const state=j.state&&typeof j.state==='object'?Object.assign({},j.state):j.state;
     if(state&&Object.prototype.hasOwnProperty.call(j.state,'photos')){const photos=acctPhotoList(j.state.photos);if(photos)localStorage.setItem('zk.photos',JSON.stringify(photos));delete state.photos;}
@@ -277,9 +331,11 @@ function acctApply(j){
   const m=$('#acctMsg');if(m)m.textContent=keepLocal?'Поездка уже оплачена — продолжаем сохранённую игру…':'Прогресс загружен с сервера — перезапускаем…';location.reload();
 }
 // при запуске: если на сервере сохранение новее (играли с другого устройства) — взять его
-async function acctSyncOnBoot(){if(!acct||Net.syncing||Net.syncReady)return;if(acct.tg&&typeof TG!=='undefined'&&TG.on)return;   // в Телеге вход и загрузку делает tg.js
-  Net.syncing=true;try{const j=await acctCall('load',{token:acct.token});if(j.err==='auth'){acct=null;localStorage.removeItem('zk.acct');renderAcct();return;}
-  if(j.ok){rememberRef(j);stashBonus(j);if(!acctBootSync(j))showStashedBonus();}}catch(e){}finally{Net.syncing=false;}}
+async function acctSyncOnBoot(){if(!acct||Net.syncing||Net.syncReady||(typeof TG!=='undefined'&&TG.on))return;
+  const token=acct.token;
+  Net.syncing=true;try{const j=await acctCall('load',{token});if(acct?.token!==token||(typeof TG!=='undefined'&&TG.on))return;
+  if(j.err==='auth'){acct=null;localStorage.removeItem('zk.acct');renderAcct();return;}
+  if(j.ok){rememberRef(j);stashBonus(j);if(!acctBootSync(j)){showStashedBonus();renderAcct();}}}catch(e){}finally{Net.syncing=false;}}
 // Игра открыта на другом устройстве и оно сохранилось позже: здесь пауза и ни одного сохранения, пока игрок не выберет «Играть здесь»
 // (тогда берём свежую копию с сервера). Побеждает устройство, открытое последним, — без перезагрузок туда-сюда каждые 30 секунд.
 function acctConflict(){Net.syncReady=false;const m=$('#otherDevModal');if(!m||!m.hidden)return;m.hidden=false;player.busy=true;}
@@ -294,5 +350,5 @@ async function netInit(){
     if(r){roomNs=r;Net.mode='room';r.onPeers(()=>{const list=roomPeers();Net.peers=list;syncPeers(list);readRoomMsgs(list);setNetStatus(true);},()=>{roomNs=null;Net.mode='off';peerRender.clear();setNetStatus(false);});pushPresence();setNetStatus(true);return;}}
   if(location.protocol.startsWith('http')&&!/claude\.ai|claudeusercontent/.test(location.hostname)){
     try{const t0=Date.now();const r=await fetch('api.php?a=ping',{cache:'no-store'});if(r.ok){const j=await r.json();if(j&&j.ok){if(j.now>1e12){const off=j.now-(t0+Date.now())/2;if(Math.abs(off)>2000)clockOff=off;}   // часы игры у всех по серверу, даже если на телефоне время сбито
-      Net.llm=!!j.llm;Net.acct=!!j.acct;Net.tg=!!j.tg;Net.wallet=!!j.wallet;Net.territories=!!j.territories;Net.yardStory=!!j.yardStory;Net.yardReunion=!!j.yardReunion;Net.courtGame=!!j.courtGame;Net.roles=!!j.roles;Net.taxi=!!j.taxi;Net.contacts=!!j.contacts;Net.peerPhotos=!!j.peerPhotos;Net.socialTables=!!j.socialTables;Net.pay=!!j.pay;if(typeof paySync==='function')paySync();renderAcct();if(Net.acct)acctSyncOnBoot();if(j.llm)sampleFn=makeHttpSample();if(j.ws&&'WebSocket' in window){Net.mode='ws';wsConnect();}else{Net.mode='http';setNetStatus(true);httpLoop();}return;}}}catch(e){}}
+      Net.llm=!!j.llm;Net.acct=!!j.acct;Net.tg=!!j.tg;Net.wallet=!!j.wallet;Net.territories=!!j.territories;Net.yardStory=!!j.yardStory;Net.yardReunion=!!j.yardReunion;Net.courtGame=!!j.courtGame;Net.roles=!!j.roles;Net.taxi=!!j.taxi;Net.contacts=!!j.contacts;Net.peerPhotos=!!j.peerPhotos;Net.socialTables=!!j.socialTables;Net.pay=!!j.pay;renderAcct();if(Net.acct)acctSyncOnBoot();if(j.llm)sampleFn=makeHttpSample();if(j.ws&&'WebSocket' in window){Net.mode='ws';wsConnect();}else{Net.mode='http';setNetStatus(true);httpLoop();}return;}}}catch(e){}}
   Net.mode='off';setNetStatus(false);}

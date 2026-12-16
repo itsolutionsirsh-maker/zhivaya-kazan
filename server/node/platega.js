@@ -2,11 +2,30 @@
 // В кошелёк одежды эти деньги не кладутся и другому игроку не уходят. Вывести нельзя.
 'use strict';
 const crypto=require('crypto');
-const API='https://app.platega.io';
+const {isIP}=require('node:net');
+const API='https://api.payplatform.cc';
 const MIN=100,MAX=10000;
 const RATE=100;
 
 function same(a,b){const x=Buffer.from(String(a||'')),y=Buffer.from(String(b||''));return x.length>0&&x.length===y.length&&crypto.timingSafeEqual(x,y);}
+function headers(merchant,secret){return {'X-MerchantId':merchant,'X-Secret':secret,'Content-Type':'application/json'};}
+function orderReturnUrl(address,id){
+  if(!URL.canParse(address))return address;
+  const url=new URL(address);
+  if(url.protocol!=='https:'&&url.protocol!=='http:')return address;
+  url.searchParams.set('order',id);
+  return url.href;
+}
+async function verifyMerchant(merchant,secret,fetchFn=fetch){
+  if(!merchant||!secret)return 'auth';
+  try{
+    const r=await fetchFn(API+'/balance/all',{headers:headers(merchant,secret),redirect:'error',signal:AbortSignal.timeout(8000)});
+    if(r.status===401||r.status===403)return 'auth';
+    if(!r.ok)return 'unavailable';
+    const data=await r.json(),rows=Array.isArray(data)?data:[data];
+    return rows.every(v=>v&&typeof v.currency==='string'&&Number.isFinite(v.amount))?'ok':'unavailable';
+  }catch{return 'unavailable';}
+}
 function readShop(text){
   const out=[];
   const re=/\{id:'([^']+)'[\s\S]*?title:'([^']*)'[\s\S]*?rub:(\d+)/g;
@@ -18,9 +37,14 @@ function Platega(o){
   const now=o.now||Date.now,fs=o.fs,file=o.file,fetchFn=o.fetch||fetch;
   const merchant=String(o.merchantId||''),secret=String(o.secret||'');
   const shop=Array.isArray(o.shop)?o.shop:[];
-  let db={orders:[],bal:{},mail:{}};
-  function load(){if(!file||!fs)return;try{const j=JSON.parse(fs.readFileSync(file,'utf8'));if(j&&Array.isArray(j.orders))db={orders:j.orders,bal:j.bal&&typeof j.bal==='object'?j.bal:{},mail:j.mail&&typeof j.mail==='object'?j.mail:{}};}catch(e){}}
-  function flush(){if(!file||!fs)return;fs.writeFileSync(file+'.tmp',JSON.stringify(db));fs.renameSync(file+'.tmp',file);}
+  let db={orders:[],bal:{},mail:{}},storageError=false;
+  const creating=new Map();
+  function load(){if(!file||!fs)return;try{
+    const j=JSON.parse(fs.readFileSync(file,'utf8'));
+    if(!j||!Array.isArray(j.orders))throw new Error('orders');
+    db={orders:j.orders,bal:j.bal&&typeof j.bal==='object'?j.bal:{},mail:j.mail&&typeof j.mail==='object'?j.mail:{}};
+  }catch(e){if(e.code!=='ENOENT')storageError=true;}}
+  function flush(){if(storageError)throw new Error('payment storage');if(!file||!fs)return;fs.writeFileSync(file+'.tmp',JSON.stringify(db));fs.renameSync(file+'.tmp',file);}
   load();
   function item(id){
     const m=/^top-(\d+)$/.exec(String(id||''));
@@ -29,9 +53,8 @@ function Platega(o){
   }
   function order(id){return db.orders.find(x=>x.id===id)||null;}
   function byTx(tx){return db.orders.find(x=>x.tx===tx)||null;}
-  function headers(){return {'X-MerchantId':merchant,'X-Secret':secret,'Content-Type':'application/json'};}
   async function remote(tx){
-    const r=await fetchFn(API+'/transaction/'+encodeURIComponent(tx),{headers:headers(),signal:AbortSignal.timeout(12000)});
+    const r=await fetchFn(API+'/transaction/'+encodeURIComponent(tx),{headers:headers(merchant,secret),redirect:'error',signal:AbortSignal.timeout(12000)});
     if(!r.ok)throw new Error('status '+r.status);
     return r.json();
   }
@@ -39,11 +62,15 @@ function Platega(o){
     if(!merchant||!secret)return {err:'off'};
     if(!mailOk(email))return {err:'email'};
     const body={paymentDetails:{amount:it.rub,currency:'RUB'},description:it.title.slice(0,64),return:urls.ok,failedUrl:urls.fail,payload:id,
-      metadata:{userId:crypto.createHash('sha256').update(k).digest('hex').slice(0,16),userName:'player',clientIp:ip||'0.0.0.0',user_email:email}};
-    const r=await fetchFn(API+'/v2/transaction/process',{method:'POST',headers:headers(),body:JSON.stringify(body),signal:AbortSignal.timeout(12000)});
+      metadata:{userId:crypto.createHash('sha256').update(k).digest('hex').slice(0,16),user_email:email}};
+    if(typeof ip==='string'&&isIP(ip))body.metadata.clientIp=ip;
+    const r=await fetchFn(API+'/v2/transaction/process',{method:'POST',headers:headers(merchant,secret),redirect:'error',body:JSON.stringify(body),signal:AbortSignal.timeout(12000)});
     const j=await r.json().catch(()=>null),url=j&&(j.redirect||j.url);
-    if(!r.ok||typeof url!=='string'||!url.startsWith('https://')||!j.transactionId)return {err:'platega'};
-    return {url,transactionId:String(j.transactionId)};
+    if(!r.ok||typeof url!=='string'||!URL.canParse(url)||new URL(url).protocol!=='https:'||
+      typeof j.transactionId!=='string'||!j.transactionId||j.transactionId.length>128)return {err:'platega'};
+    const time=/^(\d+):([0-5]\d):([0-5]\d)$/.exec(j.expiresIn);
+    const ttl=time?(Number(time[1])*3600+Number(time[2])*60+Number(time[3]))*1000:12*60*1000;
+    return {url,transactionId:j.transactionId,expiresAt:now()+ttl};
   }
   function authenticated(h){return same(h['x-merchantid']||h['X-MerchantId'],merchant)&&same(h['x-secret']||h['X-Secret'],secret);}
   function balance(k){return db.bal&&db.bal[k]>0?db.bal[k]:0;}
@@ -64,24 +91,23 @@ function Platega(o){
   function mailOk(v){return /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(String(v||''))&&String(v).length<=80;}
   function remember(k,email){email=String(email||'').trim().toLowerCase();if(!mailOk(email))return db.mail[k]||'';db.mail[k]=email;return email;}
   async function create(k,itemId,urls,ip,email){
-    if(!merchant||!secret)return {err:'off'};
+    if(storageError||!merchant||!secret)return {err:'off'};
     const it=item(itemId);if(!it||!it.top)return {err:'no_top'};
     const who=remember(k,email);if(!who)return {err:'email'};
-    const fresh=db.orders.find(x=>x.k===k&&x.item===it.id&&x.status==='pending'&&x.url&&now()-x.at<12*60*1000);
+    const fresh=db.orders.find(x=>x.k===k&&x.item===it.id&&x.status==='pending'&&x.url&&now()<(x.expiresAt??x.at+12*60*1000));
     if(fresh)return {ok:1,url:fresh.url,id:fresh.id,bal:balance(k)};
-    const id=crypto.randomUUID();
-    const j=await invoice(k,it,id,urls,ip,who);if(j.err)return j;
-    db.orders.push({id,k,item:it.id,rub:it.rub,tx:String(j.transactionId),url:String(j.url),status:'pending',kind:'top',at:now(),email:who});
-    if(db.orders.length>4000)db.orders=db.orders.slice(-4000);
-    flush();
-    return {ok:1,url:j.url,id,bal:balance(k)};
-  }
-  function credit(row){
-    if(row.status==='paid')return false;
-    row.status='paid';row.paidAt=now();
-    if(row.kind==='top')row.game=row.rub*RATE;
-    else db.bal[row.k]=(db.bal[row.k]||0)+row.rub;
-    return true;
+    const key=JSON.stringify([k,it.id]);
+    if(creating.has(key))return creating.get(key);
+    async function issue(){
+      const id=crypto.randomUUID();
+      const returnUrls={ok:orderReturnUrl(urls.ok,id),fail:orderReturnUrl(urls.fail,id)};
+      const j=await invoice(k,it,id,returnUrls,ip,who);if(j.err)return j;
+      db.orders.push({id,k,item:it.id,rub:it.rub,tx:j.transactionId,url:j.url,status:'pending',kind:'top',at:now(),expiresAt:j.expiresAt});
+      try{flush();}catch(e){db.orders.pop();throw e;}
+      return {ok:1,url:j.url,id,bal:balance(k)};
+    }
+    creating.set(key,issue());
+    try{return await creating.get(key);}finally{creating.delete(key);}
   }
   function spend(k,itemId){
     const it=item(itemId);if(!it||it.top)return {err:'no_item'};
@@ -92,35 +118,90 @@ function Platega(o){
     flush();
     return {ok:1,bal:balance(k),item:it.id};
   }
-  async function callback(hdrs,body){
-    hdrs=hdrs||{};body=body||{};
-    if(!authenticated(hdrs))return {err:'auth',code:401};
-    const row=order(typeof body.payload==='string'?body.payload:'')||byTx(typeof body.id==='string'?body.id:'');
-    if(!row)return {err:'unknown',code:200};
-    let live;try{live=await remote(row.tx);}catch(e){return {err:'retry',code:500};}
-    const amount=live&&live.paymentDetails?+live.paymentDetails.amount:NaN;
-    const cur=live&&live.paymentDetails?live.paymentDetails.currency:'';
-    if(live.payload&&live.payload!==row.id)return {err:'payload',code:200};
-    if(live.status==='CONFIRMED'&&cur==='RUB'&&amount===row.rub){const fresh=credit(row);flush();return {ok:1,code:200,k:row.k,id:row.id,item:row.item,rub:row.rub,top:row.kind==='top',game:row.kind==='top'?row.rub*RATE:0,fresh:fresh?1:0,bal:balance(row.k)};}
-    if(live.status==='CHARGEBACKED'&&row.kind==='top'&&row.status==='paid'){row.status='chargeback';flush();return {ok:1,code:200,k:row.k,id:row.id,rub:row.rub,back:1,game:row.game||row.rub*RATE,bal:balance(row.k)};}
-    if(live.status==='CANCELED'&&row.status==='pending'){row.status='canceled';flush();}
-    return {ok:1,code:200,status:live.status||'',bal:balance(row.k)};
+  // Запись заказа и недоставленные операции кошелька сохраняются одним rename.
+  function saveRow(row,next){
+    const i=db.orders.indexOf(row);db.orders[i]=next;
+    try{flush();}catch(e){db.orders[i]=row;throw e;}
   }
-  async function pull(k){
-    const due=db.orders.filter(x=>x.k===k&&x.kind==='top'&&x.status==='pending'&&x.tx).slice(-5);
-    const fresh=[];let changed=false;
-    for(const row of due){
-      let live;try{live=await remote(row.tx);}catch(e){continue;}
-      const amount=live&&live.paymentDetails?+live.paymentDetails.amount:NaN;
-      const cur=live&&live.paymentDetails?live.paymentDetails.currency:'';
-      if(live&&live.payload&&live.payload!==row.id)continue;
-      if(live&&live.status==='CONFIRMED'&&cur==='RUB'&&amount===row.rub){if(credit(row)){fresh.push(row);changed=true;}}
-      else if(live&&live.status==='CANCELED'&&row.status==='pending'){row.status='canceled';changed=true;}
+  function move(row,game,id,back=false){
+    return {orderId:row.id,id,rub:game/RATE,game,...(back?{back:1}:{})};
+  }
+  function reconcile(id,live,event){
+    // Пока GET был в сети, колбэк или второй браузер могли уже поменять заказ.
+    const row=order(id),details=live?.paymentDetails;
+    if(!row||!live||live.id!==row.tx||live.payload&&live.payload!==id||
+      details?.currency!=='RUB'||Number(details.amount)!==row.rub)return;
+    if(row.status==='chargeback')return;
+    const state=live.status;
+    if(state==='CANCELED'){
+      if(row.status==='pending')saveRow(row,{...row,status:'canceled'});
+      return;
     }
-    if(changed)flush();
-    return fresh;
+    if(!['CONFIRMED','PARTIALLY_REFUNDED','CHARGEBACKED'].includes(state))return;
+    const wasPaid=row.status==='paid'||row.status==='partial';
+    if(row.kind!=='top'){
+      // Старые счета до введения пополнения городской карты.
+      if(state==='CONFIRMED'&&!wasPaid){
+        const old=balance(row.k);db.bal[row.k]=old+row.rub;
+        try{saveRow(row,{...row,status:'paid',paidAt:now()});}catch(e){db.bal[row.k]=old;throw e;}
+      }
+      return;
+    }
+    const game=Math.round(row.rub*RATE),prev=row.refundedGame||0;
+    let refunded=prev;
+    if(state==='PARTIALLY_REFUNDED'){
+      // GET подтверждает статус. Вебхук содержит накопительный итог, в том числе при доставке не по порядку.
+      if(event?.id!==row.tx||event.status!==state||event.refundStatus!=='Succeeded'||
+        event.amount!==row.rub||event.currency!=='RUB'||!Number.isFinite(event.refundedAmount))return;
+      refunded=Math.round(event.refundedAmount*RATE);
+      if(refunded<=prev||refunded>=game||Math.abs(event.refundedAmount*RATE-refunded)>1e-6)return;
+    }else if(state==='CHARGEBACKED'){
+      if(event?.status===state&&event.refundStatus==='Declined')return;
+      refunded=game;
+    }else if(wasPaid)return;
+    const moves=[...(row.moves||[])];
+    if(!wasPaid&&refunded<game)moves.push(move(row,game,row.id));
+    if(refunded>prev&&(wasPaid||refunded<game)){
+      const op=refunded===game?row.id:row.id+'p'+refunded;
+      moves.push(move(row,refunded-prev,op,true));
+    }
+    const status=refunded===game?'chargeback':refunded?'partial':'paid';
+    saveRow(row,{...row,status,paidAt:row.paidAt||now(),game,refundedGame:refunded,moves});
   }
-  return {invoice,remote,authenticated,on:()=>!!(merchant&&secret),item,owned,apply,create,spend,callback,pull,balance,tops:()=>[100,300,500,1000],min:()=>MIN,max:()=>MAX,orders:()=>db.orders};
+  function ack(k,m){
+    const row=order(m.orderId);
+    if(!row||row.k!==k||!row.moves?.length)return;
+    const moves=row.moves.filter(x=>x.id!==m.id||!!x.back!==!!m.back);
+    if(moves.length!==row.moves.length)saveRow(row,{...row,moves});
+  }
+  function status(k,id){
+    const row=order(id);
+    if(!row||row.k!==k||row.kind!=='top')return null;
+    return {id,status:row.moves?.length?'pending':row.status,rub:row.rub,game:Math.round(row.rub*RATE)-(row.refundedGame||(row.status==='chargeback'?Math.round(row.rub*RATE):0))};
+  }
+  async function callback(hdrs,body){
+    if(!authenticated(hdrs||{}))return {err:'auth',code:401};
+    if(storageError)return {err:'retry',code:503};
+    const row=typeof body?.id==='string'&&byTx(body.id);
+    if(!row)return {err:'unknown',code:200};
+    if(body.payload&&body.payload!==row.id)return {err:'payload',code:200};
+    let live;try{
+      live=await remote(row.tx);
+      if(!live||live.id!==row.tx||live.status==='PENDING'&&body.status&&body.status!=='PENDING')return {err:'retry',code:503};
+      reconcile(row.id,live,body);
+    }catch{return {err:'retry',code:503};}
+    return {ok:1,code:200,k:row.k,id:row.id,status:live?.status,moves:order(row.id).moves||[]};
+  }
+  async function pull(k,id){
+    const due=id?[order(id)]:db.orders.filter(x=>x.k===k&&x.kind==='top'&&x.status==='pending').slice(-5);
+    for(const row of due){
+      if(!merchant||!secret||!row||row.k!==k||row.kind!=='top'||!row.tx||row.status==='chargeback')continue;
+      let live;try{live=await remote(row.tx);}catch{continue;}
+      reconcile(row.id,live);
+    }
+    return db.orders.filter(x=>x.k===k&&(!id||x.id===id)).flatMap(x=>x.moves||[]);
+  }
+  return {invoice,remote,authenticated,on:()=>!!(merchant&&secret&&!storageError),item,owned,apply,create,spend,callback,pull,ack,status,balance,tops:()=>[100,300,500,1000],min:()=>MIN,max:()=>MAX,orders:()=>db.orders};
 }
 function opId(prefix,id){const s=(String(prefix||'')+String(id||'').replace(/[^A-Za-z0-9]/g,'')).slice(0,48);return s.length>=6?s:null;}
-module.exports={Platega,readShop,RATE,MIN,MAX,opId};
+module.exports={Platega,readShop,RATE,MIN,MAX,opId,verifyMerchant};
