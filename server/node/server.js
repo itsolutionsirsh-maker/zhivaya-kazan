@@ -673,7 +673,7 @@ const SETUP_BOT=(ENV.SETUP_BOT||'zhivaya_kazan_bot').toLowerCase().replace(/^@/,
 const LOOK={'А':'A','В':'B','Е':'E','К':'K','М':'M','Н':'H','О':'O','Р':'P','С':'C','Т':'T','Х':'X','а':'a','е':'e','о':'o','р':'p','с':'c','у':'y','х':'x'};
 function cleanKey(v){return String(v||'').normalize('NFKC').replace(/[\s\u00A0\u200B-\u200F\u2060\uFEFF]+/g,'').replace(/^["'`«»“”„]+|["'`«»“”„]+$/g,'').replace(/[\u2010-\u2015\u2212]/g,'-').replace(/[\uFF1A\uFE55]/g,':').replace(/[А-яЁё]/g,c=>LOOK[c]||c);}
 function modKeyOk(got){const key=String(ENV.MOD_TOKEN||'');got=cleanKey(got);return key.length>=16&&safeEq(got,key);}
-async function setupSave(body,ip){if(!allow('setup:'+ip,10,600))return {err:'rate_limited'};if(TG_TOKEN&&!modKeyOk(body.mod))return {err:'already'};
+async function setupSave(body,ip){if(!allow('setup:'+ip,10,600))return {err:'rate_limited'};const onlyOpenAI=body.openai&&!body.token&&!body.admin&&!body.llm&&!body.merchant&&!body.platega;if(TG_TOKEN&&!modKeyOk(body.mod)&&!onlyOpenAI)return {err:'already'};
   let token=cleanKey(body.token).replace(/^(?:https?:\/\/api\.telegram\.org\/)?bot(?=\d)/i,''),admin=cleanKey(body.admin),llm=cleanKey(body.llm);
   const openai=typeof body.openai==='string'?body.openai.trim():'';
   if(openai&&OPENAI_ENV_SET)return {err:'openai_env'};
