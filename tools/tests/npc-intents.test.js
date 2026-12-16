@@ -46,6 +46,28 @@ test('questions, future plans and incidental words cannot initiate a walk',()=>{
   assert.equal(say('Где ты впервые попробовала кофе и почему запомнила это место?').sure,false);
 });
 
+test('a different outing is a new decision even after a route offer',()=>{
+  const {c,say}=city();
+  c.w.folk='caliya';
+  c.w.p.memory.push({role:'assistant',content:say('Где бар?').reply});
+  const yes=say('Да');
+  assert.equal(yes.place,'Штофъ');assert.equal(yes.sure,true);
+  const next=say('Алия, пойдём в кафе?');
+  assert.equal(next.place,'Сказка');assert.equal(next.sure,false);
+});
+
+test('returning residents greet by name without a new introduction or model request',()=>{
+  const {c,say}=city();c.player.name='Лейла';
+  assert.match(say('Привет').reply,/Я Алия/);
+  c.w.p.memory.push({role:'assistant',content:'Увидимся завтра!'});
+  const back=say('Привет');
+  assert.match(back.reply,/Лейла/);assert.doesNotMatch(back.reply,/Я Алия/);assert.equal(back.sure,true);
+  c.w.p.memory.push({role:'assistant',content:back.reply});
+  assert.notEqual(say('Привет').reply,back.reply);
+  c.w.p.memory=[];c.folkOf=()=>({met:2});
+  assert.match(say('Привет').reply,/Лейла/);
+});
+
 test('only an adjacent invitation can be accepted by да',()=>{
   const {c,say,guard}=city();
   const turn=(role,content)=>({role,content});
