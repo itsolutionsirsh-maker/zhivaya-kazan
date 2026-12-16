@@ -1,6 +1,6 @@
 // ===== Свои люди сами подходят к игроку: подвезти, продать, попросить поесть, снять на телефон, поспорить, позвать, пожаловаться =====
 // Что умеет человек — поле do из folk3.js (второй программист). Раз в 1,5–2,5 минуты кто-то рядом подходит сам;
-// первая реплика — от ИИ в его манере (если ИИ подключён), иначе — его фраза. Дальше — карточка с выбором.
+// Карточки с точными условиями получают готовую реплику. Для свободного вступления можно попросить ИИ.
 // Каждый подходит не чаще раза в игровые сутки. Пока блогер снимает — w.filming (рисует render.js).
 const FA={t:30,cool:{},s:null};
 const FA_W={offer_ride:3,sell:2,ask_food:2.5,ask_change:1.5,film:3,challenge:1.5,drink_invite:1.5,complain:1.2,sing:2,gossip:0.8,tip:0.8,help_ask:1.2,yard_ask:2.4};
@@ -39,14 +39,25 @@ function faActsFor(f){const h=faHour(),out=[];const at=f.at,day=h>=8&&h<22;
   return out;}
 function faPickAct(acts){let s=0;for(const a of acts)s+=FA_W[a]||1;let r=Math.random()*s;for(const a of acts){r-=FA_W[a]||1;if(r<=0)return a;}return acts[0];}
 function faCanStart(){return scene==='city'&&!player.busy&&!player.vehicle&&!player.bus&&!player.inside&&!SIT.card&&!cine&&player.state!=='hurt'&&!chatNpc&&!(typeof companion!=='undefined'&&companion)&&!player.navDest&&!player.waypoints&&sitCanAuto()&&!sitActive('folkAct');}
-// реплика: ИИ в его манере под ситуацию, без ИИ — своя фраза или запасная
-async function faLine(w,situation,fallback){const f=faFolkOf(w);
-  if(typeof sampleFn==='function'&&sampleFn&&sampleFn.json){try{const ctx=contextForNpc(w).replace(' Отвечай на реплику ниже.','');
-      const r=await Promise.race([sampleFn.json([{role:'user',content:`${ctx}\nСитуация: ${situation}\nСкажи одну короткую реплику (до 15 слов) по-русски. Татарских слов не больше одного. Без мата, без политики. Ответ — JSON {"reply":"..."}.`}]),new Promise((_,j)=>setTimeout(()=>j('timeout'),4500))]);
-      const t=r&&typeof r.reply==='string'?r.reply.trim().slice(0,160):'';if(t)return t;}catch(e){}}
-  return fallback||(f&&f.lines?pick(f.lines):'Здравствуйте!');}
-function faSay(s,situation,fallback){const w=s.w;const fb=fallback||pick(w.p.lines||['Здравствуйте!']);say(w,fb,6);
-  if(typeof sampleFn==='function'&&sampleFn)faLine(w,situation,null).then(t=>{if(t&&!s.done&&t!==fb)say(w,t,6);});}
+// Карточка выбора открывается сразу. Точные цены и условия произносит сам сценарий.
+function faCanSpeak(s){return !s.done&&s.phase==='talk'&&s.w.sitBy===s&&SIT.card?.s===s&&
+  scene==='city'&&!player.inside&&!player.bus&&!player.vehicle&&!chatNpc&&!document.hidden&&dist(s.w.x,s.w.y,player.x,player.y)<8;}
+async function faSay(s,situation,fallback){
+  if(s.voice){s.voice.abort();s.voice=null;}
+  if(fallback){say(s.w,fallback,6);return;}
+  const w=s.w,p=w.p;
+  const local={ask_food:'Вы не могли бы угостить меня чем-нибудь поесть?',ask_change:'Простите, мелочь на дорогу не найдётся?',drink_invite:'Зайдём в бар рядом? Я собираюсь по пути.'}[s.act]||
+    pick(p.lines?.length?p.lines:['Слышали, что у нас в районе происходит?']);
+  const voice=new AbortController(),previous=w.say;s.voice=voice;
+  // faOpen ставит карточку после вызова faSay. Поставленная в очередь или уже закрытая карточка молчит.
+  await Promise.resolve();
+  try{
+    if(!faCanSpeak(s))return;
+    const prompt=`Ты — ${p.name}, ${p.job}. Характер: ${p.trait}. На улице в Казани ${situation}. Скажи одну фразу по-русски (до 15 слов). Не придумывай цен, обещаний и условий. JSON {"reply":"…"}.`;
+    const result=await npcAmbientSample(prompt,voice);
+    if(s.voice===voice&&faCanSpeak(s)&&(!w.say||w.say===previous))say(w,npcShortLine(result?.reply,160)||local,6);
+  }finally{if(s.voice===voice)s.voice=null;}
+}
 
 defSit('folkAct',{title:'Свои люди',quiet:true,
   start(s){const w=s.w,f=s.f;if(!w||!f)return false;takeActor(s,w,'sit');s.phase='come';s.mvT=0;FA.cool[f.id]=clock.day;s.t=0;return true;},
@@ -56,13 +67,13 @@ defSit('folkAct',{title:'Свои люди',quiet:true,
       else{if(!w.mv||!s.tg||dist(s.tg[0],s.tg[1],player.x,player.y)>4){s.tg=[player.x,player.y];moveActor(w,player.x,player.y,spd);}if(w.mv)stepActor(w,dt);}
       if(d<2.6){w.mv=null;faceTo(w,player.x,player.y);s.phase='talk';faOpen(s);return;}
       if(d>45||s.t>40||player.vehicle||player.inside){say(w,'Ну ладно, в другой раз.',3);endSit(s);}return;}
-    if(s.phase==='talk'){faceTo(w,player.x,player.y);if(chatNpc&&(chatNpc===w||(typeof folkId==='function'&&folkId(w)&&folkId(chatNpc)===folkId(w))))return;
+    if(s.phase==='talk'){if(s.voice&&!faCanSpeak(s)){s.voice.abort();s.voice=null;}faceTo(w,player.x,player.y);if(chatNpc&&(chatNpc===w||(typeof folkId==='function'&&folkId(w)&&folkId(chatNpc)===folkId(w))))return;
       if(!w.companion&&w.state==='idle')w.state='sit';if(d>25&&!SIT.card)endSit(s);if(!SIT.card&&!s.wait)endSit(s);return;}
     if(s.phase==='race'){const r=s.race;r.left-=dt;if(dist(r.x,r.y,player.x,player.y)<25){faRaceEnd(s,true);return;}if(r.left<=0){faRaceEnd(s,false);return;}
       if(Math.floor(r.left)!==r.shown){r.shown=Math.floor(r.left);setHint(`Спор: до «${r.n}» — ${r.shown} с`);}return;}
     if(s.phase==='help'){const h=s.help;h.left-=dt;s.mvT-=dt;if(s.mvT<=0){s.mvT=0.7;const dd=dist(w.x,w.y,player.x,player.y);if(dd>2.2)moveActor(w,player.x,player.y,Math.min(WALK_SPEED*1.05,2+dd*0.5));}
       if(w.mv)stepActor(w,dt);if(dist(h.x,h.y,player.x,player.y)<15&&dist(w.x,w.y,player.x,player.y)<25){faHelpEnd(s,true);return;}if(h.left<=0||d>80){faHelpEnd(s,false);}return;}},
-  end(s){const w=s.w;if(w){w.filming=false;releaseActor(w);const f=faFolkOf(w);if(f&&f.w===w&&typeof folkGo==='function'){f.away=true;folkGo(f,folkWant(f));}}unmark('fa:go');FA.s=null;FA.t=rnd(90,150);}});
+  end(s){if(s.voice){s.voice.abort();s.voice=null;}const w=s.w;if(w){w.filming=false;releaseActor(w);const f=faFolkOf(w);if(f&&f.w===w&&typeof folkGo==='function'){f.away=true;folkGo(f,folkWant(f));}}unmark('fa:go');FA.s=null;FA.t=rnd(90,150);}});
 
 function faCard(s,o){o.s=s;o.ttl=o.ttl==null?25:o.ttl;o.icon=o.icon||'💬';o.title=o.title||`${s.w.p.name}, ${s.w.p.job}`;o.onTimeout=o.onTimeout||(()=>endSit(s));sitCard(o);}
 function faOpen(s){const w=s.w,f=s.f,a=s.act,nm=w.p.name;
@@ -73,7 +84,7 @@ function faOpen(s){const w=s.w,f=s.f,a=s.act,nm=w.p.name;
       if(!bomb){faCard(s,{icon:'🚕',text:`Предлагает подвезти до «${dst.n}» по счётчику — около ${fmtMoney(fair)}.`,choices:[{t:'Поехать',primary:true,run:()=>faRide(s,dst,null)},{t:'Нет, спасибо',run:()=>endSit(s)}]});return;}
       const offer=(p,canBargain)=>faCard(s,{icon:'🚗',text:`Бомбила: до «${dst.n}» за ${fmtMoney(p)}. По счётчику в такси вышло бы около ${fmtMoney(fair)}.`,choices:[{t:`Поехать за ${fmtMoney(p)}`,primary:true,run:()=>faRide(s,dst,p)},...(canBargain?[{t:'Поторговаться',run:()=>{if(Math.random()<0.55){const p2=Math.round(fair*1.15/10)*10;say(w,pick(['Ладно, тебе — скидка.','Эх, уговорил. Только никому.','Ну хорошо, по-соседски.']),4);offer(p2,false);}else{say(w,pick(['Дешевле только пешком.','Бензин нынче дорогой, брат.','Не хочешь — автобус вон там.']),4);endSit(s);}}}]:[]),{t:'Нет',run:()=>endSit(s)}]});
       offer(price,true);return;}
-    case 'sell':{const g=faGoods(f);faSay(s,`ты предлагаешь купить ${g.n} за ${g.price} ₽`,null);
+    case 'sell':{const g=faGoods(f);faSay(s,'',`Возьмёте ${g.n}? ${fmtMoney(g.price)}.`);
       faCard(s,{icon:'🛒',text:`Предлагает: ${g.n} за ${fmtMoney(g.price)}.`,choices:[{t:`Купить · ${fmtMoney(g.price)}`,primary:true,run:()=>spend(g.price,()=>{if(g.food)player.food=clamp(player.food+g.food,0,100);if(g.energy)player.energy=clamp(player.energy+g.energy,0,100);sitMood(g.mood||2);addEvent(`Покупка: ${g.n} · ${nm}`,'say');say(w,pick(['Рәхмәт! Приходи ещё.','Спасибо, хорошего дня!','Носи на здоровье.']),4);endSit(s);})},{t:'Нет, спасибо',run:()=>endSit(s)}]});return;}
     case 'ask_food':case 'ask_change':{const food=a==='ask_food';faSay(s,food?'ты без дома, просишь угостить тебя едой, с достоинством, без жалоб':'просишь немного мелочи на дорогу',null);
       faCard(s,{icon:'🤲',text:food?`${nm} просит угостить чем-нибудь поесть.`:`${nm} просит немного мелочи.`,choices:[...(food?[{t:'Угостить эчпочмаком · 80 ₽',primary:true,run:()=>spend(80,()=>{sitRep(2,'угостили человека');sitMood(4);faThanks(s);})}]:[]),{t:'Дать мелочь · 50 ₽',primary:!food,run:()=>spend(50,()=>{sitRep(1,'помогли человеку');sitMood(2);faThanks(s);})},{t:'Пройти мимо',run:()=>endSit(s)}]});return;}

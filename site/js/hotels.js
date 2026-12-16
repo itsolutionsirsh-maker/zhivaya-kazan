@@ -56,70 +56,28 @@ const hotelRoomImg={};
 for(const k in HOTEL_ROOMS){const im=new Image();im.src=HOTEL_ROOMS[k];hotelRoomImg[k]=im;}
 let hotelPickerWho=null;
 function hotelNorm(s){return String(s||'').toLowerCase().replace(/ё/g,'е').replace(/[«»"'.,!?]/g,'').trim();}
-function hotelOnDuty(w){const p=w&&w.p;if(!p)return false;if(p.age&&p.age<18)return 'young';if(/police|guard/.test(w.role||'')||/участков|полиц/.test(p.job||''))return 'duty';return false;}
+function hotelOnDuty(w){const p=w&&w.p;if(!p)return false;if(!(Number(p.age)>=18))return 'young';if(/police|guard|staff/.test(w.role||'')||/участков|полиц/.test(p.job||''))return 'duty';return false;}
 function hotelMatch(text){const t=hotelNorm(text);let best=null,bl=0;
   for(const h of HOTELS){const keys=[hotelNorm(h.n)].concat((h.aka||[]).map(hotelNorm));
     for(const k of keys){if(k.length<4)continue;if(t.includes(k)&&k.length>bl){best=h;bl=k.length;}}}
   return best;}
-function hotelAskText(text){const t=hotelNorm(text);if(!t)return null;const h=hotelMatch(t);
-  const verb=/(пошли|пойдем|пойдем|идем|айда|давай|поехали|заселим|снимем|позови|пригла|хочу)/.test(t);
-  const generic=/(отел|гостиниц|в номер)/.test(t);
-  const toward=/(^|\s)в\s/.test(t);
-  if(h){const n=hotelNorm(h.n);const aka=(h.aka||[]).map(hotelNorm).filter(a=>a.length>4);
-    const hit=t.includes(n)||aka.some(a=>t.includes(a));
-    if(hit&&(verb||generic||toward))return h;}
-  if(generic&&(verb||toward))return 'pick';
-  return null;}
+function hotelAskText(text){
+  const t=hotelNorm(text);
+  if(!t||npcDeclines(t)||!npcTripRequest(t))return null;
+  const h=hotelMatch(t);
+  if(h)return h;
+  return /(?:^| )(?:отел[ьяею]|гостиниц[аыуе]|(?:мой )?номер)(?: |$)/.test(t)?'pick':null;
+}
 function hotelLastAsk(w){const mem=(w&&w.p&&w.p.memory)||[];for(let i=mem.length-1;i>=0;i--)if(mem[i].role==='user')return hotelAskText(mem[i].content);return null;}
 function hotelPerson(w){const who=w&&(w.companionOf||w);return (who&&who.p)||(w&&w.p)||null;}
 function hotelLastUser(w){const mem=(hotelPerson(w)||{}).memory||(w&&w.p&&w.p.memory)||[];for(let i=mem.length-1;i>=0;i--)if(mem[i].role==='user')return mem[i].content||'';return '';}
-function hotelYou(){const n=typeof player!=='undefined'&&player&&player.name?String(player.name).trim().split(/\s+/)[0]:'';return n&&n.length<18?n:'';}
-function hotelWarm(){return typeof weather!=='undefined'&&weather&&typeof weather.t==='number'&&weather.t>=16;}
-function hotelGoText(text){const t=hotelNorm(text);return /(поехали|погнали|выезжа|как добрат|как ехать|на такси|такси|пешком|автобус|самокат)/.test(t);}
+function hotelGoText(text){return npcTripRequest(text)&&/(?:^| )(?:поехали|погнали|выезжаем)(?: |$)/.test(hotelNorm(text));}
 function hotelClearDate(w){const p=hotelPerson(w);if(!p)return;p.dateHotel=null;p.dateArmed=false;}
-function hotelLine(w,ask){const she=w.p&&w.p.female;if(ask==='young')return 'Мне в гостиницу рано.';
-  if(ask==='duty')return 'Я на службе. В гостиницу не пойду.';
-  if(ask==='pick')return she?'В гостиницу можно. Выбери, куда: я поеду так же, как ты.':'В гостиницу можно. Выбери, куда. Доедем, как скажешь.';
-  w.p.dateHotel=ask;
-  const you=hotelYou();
-  return she?`${ask.n}? Да, ${you||'идём'}. Номер на двоих, ${fmtMoney(ask.price)}. Я сяду ближе, не через стол: чай, окно и ты. Скажешь «поехали» — выберем дорогу.`
-    :`${ask.n}? Да. Номер на двоих, ${fmtMoney(ask.price)}. Чай и окно. Скажешь «поехали» — выберем дорогу.`;}
+function hotelLine(w,ask){return ask==='young'?'Лучше останемся в городе.':'Я на работе, отойти не могу.';}
 function hotelDateOf(w){const who=w&&(w.companionOf||w);if(!who||!who.p)return null;
   if(typeof companion!=='undefined'&&companion&&companion.w===who&&companion.hotel)return companion.hotel;
   return who.p.dateHotel||null;}
 function hotelInRoom(w){const who=w&&(w.companionOf||w);return typeof companion!=='undefined'&&companion&&companion.w===who&&companion.inRoom;}
-function hotelSay(w,pool){let line=pick(pool);if(line===w.p.dateSaid){const rest=pool.filter(x=>x!==line);line=pick(rest.length?rest:pool);}w.p.dateSaid=line;return line;}
-function hotelFollow(w,text){const h=hotelDateOf(w);if(!h||!h.n)return null;const t=hotelNorm(text);if(!t)return null;
-  const she=!!(w.p&&w.p.female),room=hotelInRoom(w),you=hotelYou(),warm=hotelWarm();
-  if(/(не хочу|отстань|передумал|не пойд|в другой раз|отмена|раздумал|забей на номер|без номера)/.test(t)){hotelClearDate(w);return she?'Ну ладно. Тогда без номера. Скажешь, если передумаешь — я не обижусь.':'Ладно. Без номера. Скажешь, если передумаешь.';}
-  if(hotelGoText(t))return she?`Поехали в «${h.n}». Я уже хочу закрыть дверь и сесть к тебе. Дорогу выбирай${you?', '+you:''}.`:`Поехали в «${h.n}». Дорогу выбирай.`;
-  const coat=warm?' В номере тепло: сниму куртку и останусь в свитере.':' Куртку сниму, только если внутри жарко.';
-  if(/(секс|трах|разден|голая|голый|в постел|раздев|без одеж|лифчик|трус)/.test(t))return she?`Не так быстро${you?', '+you:''}. В номере я сниму только куртку, если тепло, и останусь в свитере. Сяду ближе — этого пока хватит.`:`Не гони. Сначала номер, чай и нормальный разговор.`;
-  if(room)return hotelSay(w,she?[
-    `Мы уже здесь${you?', '+you:''}. Иди сюда, чай стынет. Я смотрю на тебя, не в телефон.`,
-    'Что делать? Сидеть рядом и не спешить. Город за окном, ты ближе.',
-    warm?'Куртку я на стул, осталась в свитере. Садись ко мне, хватит стоять в дверях.':'Садись ко мне. Чай налит, город за окном.',
-    'Мне с тобой хорошо. Давай без других тем: только этот номер и ты.'
-  ]:[
-    'Мы уже в номере. Садись ближе, чай налит.',
-    'Никуда больше не зову. Сидим тут, город за окном.'
-  ]);
-  if(/(ярмар|бауман|работ|заказ|новост|кафе|кино|прогул|рынок)/.test(t)&&!/(отел|номер|гостиниц|корстон|кортстон|korston)/.test(t))return hotelSay(w,she?[
-    `Не уводи, ${you||'слушай'}. Я уже сказала да на «${h.n}». Ярмарка и заказы подождут — я про номер и тебя.`,
-    'Я заигрываю не на площади. Закроем дверь, нальём чай, и я сяду ближе. Другие адреса не предлагай.'
-  ]:[
-    `Мы уже про «${h.n}». Не в другое место.`,
-    'Давай без ярмарок. Номер и чай.'
-  ]);
-  return hotelSay(w,she?[
-    `Там будем мы${you?', '+you:''}. Налью чай и сяду к тебе, не через стол.${coat} Город за окном пусть шумит сам.`,
-    `Что делать? Не дела. Будем вдвоём: взгляд, чай, я ближе.${coat}`,
-    `В «${h.n}» обниму в дверях и спрошу, как ты. Дальше — как само выйдет, без спешки. Мне это уже нравится.`,
-    `Я согласилась не для разговора про улицу. Номер на двоих, ${fmtMoney(h.price)}, и я смотрю на тебя. Скажешь «поехали» — выедем.`
-  ]:[
-    `В «${h.n}» сядем у окна, закажем чай. Я уже согласен, не уводи в другие дела.`,
-    'Доедем и закроем дверь. Без других адресов, только мы.'
-  ]);}
 function hotelPoi(name){if(typeof world==='undefined'||!world.pois)return null;const n=hotelNorm(name);
   const spec=HOTELS.find(h=>hotelNorm(h.n)===n||(h.aka||[]).some(a=>hotelNorm(a)===n));
   const keys=(spec?[hotelNorm(spec.n)].concat((spec.aka||[]).map(hotelNorm)):[n]).filter(k=>k.length>4);
@@ -224,30 +182,45 @@ function inviteToMyRoom(w){
 function stayInviteSync(){const b=document.getElementById('chatStay');if(!b)return;const w=typeof chatNpc!=='undefined'?chatNpc:null;const who=w&&(w.companionOf||w);
   const ok=!!(typeof stayLive==='function'&&stayLive()&&who&&who.p&&!hotelOnDuty(who)&&who.role!=='staff'&&!/админ|ресепш/.test(String(who.p.job||'').toLowerCase())&&!(companion&&companion.inRoom&&companion.w===who));
   b.hidden=!ok;}
-function hotelReply(w,text){const last=text!=null?text:hotelLastUser(w);const block=hotelOnDuty(w);const ask=hotelAskText(last);const she=!!(w.p&&w.p.female);
-  if(typeof stayLive==='function'&&stayLive()&&stayInviteText(last)){if(block)return {reply:hotelLine(w,block),action:'none',place:''};
-    const who=w.companionOf||w;const you=hotelYou();setTimeout(()=>inviteToMyRoom(who),40);
-    return {reply:she?`В номер? Да${you?', '+you:''}. Чай, диван, я сяду ближе. Второй раз не платим — номер уже твой.`:`В номер можно. Посидим, поесть там входит. Едем.`,action:'none',place:''};}
-  if(ask&&block)return {reply:hotelLine(w,block),action:'none',place:''};
-  const dated=hotelDateOf(w);
-  if(ask==='pick')return {reply:hotelLine(w,'pick'),action:'follow',place:''};
-  if(ask&&ask!=='pick'){if((w.p.dateArmed&&dated)||hotelGoText(last)){w.p.dateHotel=ask;w.p.dateArmed=true;const you=hotelYou();
-      return {reply:she?`Поехали в «${ask.n}». Номер на двоих, ${fmtMoney(ask.price)}. Я с тобой${you?', '+you:''}: сяду ближе, как дверь закроется. Дорогу выбирай.`:`Поехали в «${ask.n}». Номер ${fmtMoney(ask.price)}. Дорогу выбирай.`,action:'follow',place:''};}
-    return {reply:hotelLine(w,ask),action:'none',place:''};}
-  if(!dated)return null;
-  const stay=hotelFollow(w,last)||(she?'Я уже сказала да. Номер, чай и я ближе. Не уводи разговор.':'Я уже согласен. Давай про номер, не в сторону.');
-  return {reply:stay,action:hotelGoText(last)?'follow':'none',place:''};}
-if(typeof scriptedThink==='function'){const hotelSay0=scriptedThink;scriptedThink=function(w,text){const own=hotelReply(w,text);if(own)return own;return hotelSay0(w,text);};}
-if(typeof npcThink==='function'){const hotelThink0=npcThink;npcThink=async function(w){const own=hotelReply(w,null);if(own)return own;return hotelThink0.apply(this,arguments);};}
-if(typeof contextForNpc==='function'){const hotelCtx0=contextForNpc;contextForNpc=function(w){let s=hotelCtx0(w);const h=hotelDateOf(w);if(h&&h.n)s+=` Ты уже согласился(ась) ехать в «${h.n}», номер на двоих. Отвечай только про эту договорённость: дорога, номер, чай, сесть ближе, лёгкий флирт. Не зови на ярмарку, работу и другие места. Не меняй тему.`;return s;};}
+function hotelReply(w,text){
+  const last=text??hotelLastUser(w),t=hotelNorm(last),dated=hotelDateOf(w);
+  if(npcDeclines(t)||npcFarewell(t)){
+    if(dated)hotelClearDate(w);
+    return null;
+  }
+  const ask=hotelAskText(last),block=hotelOnDuty(w);
+  if(!ask&&!dated)return null;
+  if(block)return ask?npcSays(hotelLine(w,block)):null;
+  if(ask&&typeof stayLive==='function'&&stayLive()&&stayInviteText(last))
+    return {...npcSays('Давай. Номер уже оплачен.'),hotelChoice:'stay'};
+  if(ask==='pick')return {...npcSays('Давай выберем гостиницу. В списке есть цены и расстояния.'),hotelChoice:'pick'};
+  if(ask){
+    hotelPerson(w).dateHotel=ask;
+    if(hotelGoText(last))return {...npcSays('Поехали в «'+ask.n+'». Номер на двоих стоит '+fmtMoney(ask.price)+'.'),hotelChoice:'go'};
+    return npcSays('В «'+ask.n+'» номер на двоих стоит '+fmtMoney(ask.price)+'. Если подходит, скажи «поехали».');
+  }
+  if(hotelInRoom(w))return null;
+  if(/^(?:ну |да |давай |тогда )?(?:поехали|погнали|выезжаем|поедем|пошли|идем)(?: туда| в гостиницу| в отель| на такси| пешком)?$/.test(t))
+    return {...npcSays('В «'+dated.n+'»? Хорошо, выбирай дорогу.'),hotelChoice:'go'};
+  if(/^(?:а )?(?:как (?:туда )?(?:доехать|добраться|ехать)|на чем (?:ехать|добраться)|на такси|пешком)(?: |$)/.test(t))
+    return npcSays('До «'+dated.n+'» можно дойти или выбрать транспорт. Скажи «поехали», когда решишь.');
+  if(/сколько стоит номер|цена номера/.test(t))return npcSays('В «'+dated.n+'» номер стоит '+fmtMoney(dated.price)+'.');
+  return null;
+}
+if(typeof scriptedThink==='function'){const hotelSay0=scriptedThink;scriptedThink=function(w,text){return hotelReply(w,text)||hotelSay0(w,text);};}
+if(typeof contextForNpc==='function'){const hotelCtx0=contextForNpc;contextForNpc=function(w){
+  const h=hotelDateOf(w);return hotelCtx0(w)+(h?.n&&!hotelInRoom(w)?' Ранее обсуждали гостиницу «'+h.n+'».':'');
+};}
 if(typeof applyNpcAction==='function'){const hotelAct0=applyNpcAction;applyNpcAction=function(w,r){
-  const who0=w.companionOf||w;const p=hotelPerson(who0);const ask=hotelLastAsk(who0);const block=hotelOnDuty(who0);const last=hotelLastUser(who0);
-  if(block)return ask?null:hotelAct0(w,r);
-  if(ask==='pick'){const who=(companion&&companion.w)||who0;hotelAct0(w,{reply:r&&r.reply,action:'follow',place:''});openHotelPicker(who);return 'Выберите гостиницу из списка';}
-  if(ask&&ask!=='pick'&&p&&!p.dateArmed&&!(r&&r.action==='follow')){p.dateArmed=true;return null;}
-  if(p&&p.dateHotel&&(hotelGoText(last)||(r&&(r.action==='follow'||r.action==='go')))){p.dateArmed=true;const who=(companion&&companion.w)||who0;hotelAct0(w,{reply:r&&r.reply,action:'follow',place:''});return beginHotelTrip(who,p.dateHotel)||null;}
-  if(p&&p.dateHotel)return null;
-  return hotelAct0(w,r);};}
+  // Only hotelReply creates a choice. A generated "follow" is never consent to a hotel trip.
+  if(!r?.hotelChoice)return hotelAct0(w,r);
+  const who=w.companionOf||w,last=hotelLastUser(w);
+  if(hotelOnDuty(who)||npcDeclines(last)||npcFarewell(last))return null;
+  if(r.hotelChoice==='pick'){openHotelPicker(who);return 'Выберите гостиницу из списка';}
+  if(r.hotelChoice==='stay'){inviteToMyRoom(who);return null;}
+  if(r.hotelChoice==='go'&&who.p.dateHotel)return beginHotelTrip(who,who.p.dateHotel)||null;
+  return null;
+};}
 if(typeof openChat==='function'){const stayOpen0=openChat;openChat=function(w){stayOpen0(w);stayInviteSync();};}
 if(typeof closeChat==='function'){const stayClose0=closeChat;closeChat=function(){const r=stayClose0();stayInviteSync();return r;};}
 const chatStayBtn=document.getElementById('chatStay');if(chatStayBtn)chatStayBtn.addEventListener('click',()=>{const w=typeof chatNpc!=='undefined'&&chatNpc&&(chatNpc.companionOf||chatNpc);if(w)inviteToMyRoom(w);});

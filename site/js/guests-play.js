@@ -39,7 +39,7 @@ function guestOnChat(w){if(GUEST.visit&&GUEST.visit.npc===w){$('#chatOrder').hid
   appendMsg('npc',line);w.p.memory.push({role:'assistant',content:line});guestInviteRow(w,f,g);}
 // без ИИ: «пошли», «давай», «зайду» после приглашения — идём в гости
 if(typeof scriptedThink==='function'){const st0=scriptedThink;window.scriptedThink=scriptedThink=function(w,text){const f=guestFolk(w);
-  if(f&&GUEST.invited===f.id&&guestCan(f)&&/(пойд[её]м|пошли|идем|идём|давай|зайду|айда|с удовольствием|конечно)/i.test(String(text||'')))return {reply:pick(['Пойдём, у меня чайник уже горячий!','Айда, тут рядом.','Вот и хорошо, пошли!']),action:'home',place:''};
+  if(f&&GUEST.invited===f.id&&guestCan(f)&&npcMovement(w,text)?.action==='home'&&!npcBound(w,{action:'home'}))return {reply:pick(['Пойдём, у меня чайник уже горячий!','Айда, тут рядом.','Вот и хорошо, пошли!']),action:'home',place:'',sure:true};
   return st0.apply(this,arguments);};}
 
 // ---------- ведёт к себе ----------

@@ -235,12 +235,26 @@ function busyFor(key,min){const T=player.cool||(player.cool={});const left=(T[ke
 // ---------- диалог ----------
 let chatNpc=null,chatRequest=null;
 const SCRIPTED={police:['Проходите, не задерживайтесь. Всё под контролем.','Документы при себе? Шучу. Хорошего дня.','Если видели ДТП — сообщите, пригодится.'],guard:['Сюда нельзя, пропуск нужен.','Стою тут с восьми. Погода ничего.','Камеры всё видят, имейте в виду.'],courier:['Извините, заказ стынет, бегу!','Весь день на самокате — ноги уже не чувствую.','На Баумана опять не проехать…'],staff:['Что будете заказывать?','Сегодня свежие эчпочмаки, рекомендую.','Минутку, сейчас подойду.'],resident:['Исәнмесез! Как сами?','Говорят, на Кольце пробка. Опять.','Вы не знаете, где тут нормальный кофе? Хотя я сама знаю, пойдёмте покажу.','Казань — лучший город, не спорьте.','Автобус десятый уже полчаса жду.','Рәхмәт за беседу, но я спешу.','Слышали, на набережной вечером салют?']};
-function openChat(w){cancelChatReply();chatNpc=w;if(typeof folkOnChat==='function')folkOnChat(w);player.busy=true;$('#chatModal').hidden=false;if(typeof paintNpcFace==='function')paintNpcFace(w.p);else{const f=$('#npcFace');f.style.background=w.p.clothes;f.textContent=w.p.name[0];}$('#npcName').textContent=w.p.name+', '+w.p.age;$('#npcJob').textContent=w.p.job+' · настроение '+w.p.mood;const log=$('#chatLog');log.innerHTML='';
+function openChat(w){cancelChatReply();if(typeof cancelStreetTurn==='function')cancelStreetTurn();chatNpc=w;if(typeof folkOnChat==='function')folkOnChat(w);player.busy=true;$('#chatModal').hidden=false;if(typeof paintNpcFace==='function')paintNpcFace(w.p);else{const f=$('#npcFace');f.style.background=w.p.clothes;f.textContent=w.p.name[0];}$('#npcName').textContent=w.p.name+', '+w.p.age;$('#npcJob').textContent=w.p.job+' · настроение '+w.p.mood;const log=$('#chatLog');log.innerHTML='';
   $('#chatOrder').hidden=!(w.companionOf&&w.tableF&&w.tableF.ordered);
   if(w.p.memory.length){for(const m of w.p.memory){const sys=m.role==='user'&&m.content[0]==='[';appendMsg(sys?'sys':m.role==='user'?'me':'npc',sys?m.content.slice(1,-1):m.content);}}else{appendMsg('sys',`${w.p.name} ${w.seated?'поднимает глаза':'останавливается и смотрит на вас'}`);}
   $('#brainLbl').hidden=true;$('#brainLbl').textContent='';
   if(!w.isInterior&&!w.companion){w.state='idle';w.ttl=9e9;w.path=null;}if(typeof placeChatLook==='function')placeChatLook();if(typeof syncChatGo==='function')syncChatGo();setTimeout(()=>{if(chatNpc===w&&!$('#chatModal').hidden)$('#chatInput').focus();},50);}
-function cancelChatReply(){if(chatRequest){chatRequest.abort();chatRequest=null;}}
+function cancelChatReply(){
+  if(!chatRequest)return;
+  const current=chatRequest;chatRequest=null;
+  current.abort();chatPending(false);
+}
+function chatPending(busy){
+  const send=$('#chatSend'),cancel=$('#chatCancelReply');
+  if(send){send.disabled=busy;send.hidden=busy&&!!cancel;}
+  if(cancel)cancel.hidden=!busy;
+}
+function editChatReply(){
+  const current=chatRequest;
+  cancelChatReply();
+  current?.edit?.();
+}
 function closeChat(){cancelChatReply();if(!chatNpc)return;if(!chatNpc.isInterior&&!chatNpc.companion)chatNpc.ttl=rnd(2,6);chatNpc=null;player.busy=false;$('#chatModal').hidden=true;if(typeof placeChatLook==='function')placeChatLook();}
 function placeChatLook(){const box=$('#chatModal')&&$('#chatModal').querySelector('.box');if(!box)return;
   const im=scene==='interior'&&interior&&typeof interiorPhoto==='function'?interiorPhoto(interior):null;
@@ -259,18 +273,31 @@ async function sendChat(){
   const timeout=setTimeout(()=>request.abort(),8000);
   let bubble=null;
   try{
-    appendMsg('me',text);
-    w.p.memory.push({role:'user',content:text});
+    const outgoing=appendMsg('me',text),turn={role:'user',content:text};
+    w.p.memory.push(turn);
     const local=typeof scriptedThink==='function'?scriptedThink(w,text):null;
     let reply=local;
-    if(sampleFn&&!local?.sure){
-      bubble=appendMsg('npc','…');
-      try{reply=await npcThink(w,null,request.signal);}
+    if(sampleFn&&(!local||local.sure===false)){
+      bubble=appendMsg('npc',w.p.name+' отвечает…');
+      chatPending(true);
+      request.edit=()=>{
+        outgoing.remove();bubble.remove();
+        const i=w.p.memory.indexOf(turn);if(i!==-1)w.p.memory.splice(i,1);
+        if(!input.value)input.value=text;
+        input.focus();
+      };
+      try{
+        const abort=new Promise(resolve=>request.signal.addEventListener('abort',()=>resolve(null),{once:true}));
+        const answer=await Promise.race([npcThink(w,null,request.signal),abort]);
+        if(answer?.reply)reply=answer;
+      }
       catch(e){if(!active())return;if(e?.code==='not_granted')sampleFn=null;}
     }
     if(!active())return;
     if(!reply?.reply)reply={reply:pick(w.p.lines?.length?w.p.lines:SCRIPTED[w.role]||SCRIPTED.resident),action:'none'};
-    if(bubble)bubble.textContent=reply.reply;else appendMsg('npc',reply.reply);
+    if(typeof npcTurnAction==='function')reply=npcTurnAction(w,text,reply);
+    if(bubble){bubble.textContent=reply.reply;const log=$('#chatLog');if(log)log.scrollTop=log.scrollHeight;}
+    else appendMsg('npc',reply.reply);
     const note=applyNpcAction(w,reply);
     if(note)appendMsg('sys',note);
     w.p.memory.push({role:'assistant',content:reply.reply});
@@ -278,15 +305,24 @@ async function sendChat(){
     if(typeof noteHomeOffer==='function')noteHomeOffer(w,reply.reply,reply);
   }finally{
     clearTimeout(timeout);
-    if(chatRequest===request)chatRequest=null;
+    if(chatRequest===request){chatRequest=null;chatPending(false);}
   }
 }
-function contextForNpc(w){let place;if(w.isInterior&&interior)place=`внутри «${interior.name}» (${KIND_RU[interior.kind]||'помещение'})`;else{const near=world.pois.filter(p=>p.n&&dist(p.x,p.y,w.x,w.y)<80).slice(0,4).map(p=>p.n).join(', ');const road=nearestRoadName(w.x,w.y);place=`${road?'на улице '+road:'в центре'}${near?', рядом: '+near:''}`;}
-  const rl=contextRallies(w.x||player.x,w.y||player.y);const ev=feed.slice(0,3).map(e=>e.text).join('; ')+(rl?'; '+rl:'');const pv=player.vehicle?(player.vehicle.kind==='scooter'?', подъехал на самокате':', подъехал на машине'):'';
-  const sc=sitContextFor(w);
-  return `Ты — житель Казани в городской игре-симуляции. Тебя зовут ${w.p.name}, ${w.p.age} лет, ${w.p.job}. Характер: ${w.p.trait}.${typeof folkContext==='function'?folkContext(w):''}${w.p.ctx?' '+w.p.ctx:''} Настроение: ${w.p.mood}. Сейчас ${fmtTime()}, день ${clock.day}, погода: ${weatherText()}. Ты находишься ${place}. Последние события в городе: ${ev||'ничего особенного'}.${(()=>{const n=typeof cityNewsForNpc==='function'?cityNewsForNpc():'';return n?' Новости города: '+n+'.':'';})()} С тобой заговорил ${player.name} (${player.role==='tourist'?'турист':player.role==='courier'?'курьер':player.role==='student'?'студент':'местный житель'}${pv}${(player.drunk||0)>=45?', собеседник заметно пьян: шатается, от него пахнет пивом, говорит громко и развязно':(player.drunk||0)>=20?', собеседник слегка навеселе':''})${player.desc?': «'+player.desc+'»':''}.${sc} ${speechRule()} Отвечай на реплику ниже.`;}
+function contextForNpc(w){
+  const p=w.p;
+  const role=({tourist:'турист',courier:'курьер',student:'студент'})[player.role]||'местный житель';
+  const street=w.isInterior?'':nearestRoadName(w.x,w.y);
+  const where=w.isInterior&&interior?'внутри «'+interior.name+'» ('+(KIND_RU[interior.kind]||'помещение')+')':street?'на улице '+street:'на улице в Казани';
+  const state=[player.vehicle?.kind==='scooter'?'на самокате':player.vehicle?'в машине':'',player.drunk>=20?'навеселе':''].filter(Boolean).join(', ');
+  const folk=typeof folkContext==='function'?folkContext(w):'';
+  const situation=typeof sitContextFor==='function'?sitContextFor(w):'';
+  const question=String(p.memory?.at(-1)?.content||'');
+  const news=/новост|нового в городе|что происходит|афиш|событи[яй]/i.test(question)&&typeof cityNewsForNpc==='function'?cityNewsForNpc():'';
+  const details=[p.name,p.age&&p.age+' лет',p.female===true?'женщина':p.female===false?'мужчина':'',p.job,p.trait,p.mood&&'настроение '+p.mood].filter(Boolean).join(', ');
+  const who=[player.name,role,state].filter(Boolean).join(', ');
+  return ['Ты — '+details+'.',where+', '+fmtTime()+', '+weatherText()+'.','Собеседник — '+who+'.',situation,p.ctx,folk,news].filter(Boolean).join(' ');
+}
 function weatherText(){return ({rain:'дождь',snow:'снег',fog:'туман',cloudy:'пасмурно'}[weather.kind]||'ясно')+(weather.t!=null?', '+(weather.t>0?'+':weather.t<0?'−':'')+Math.abs(weather.t)+'°':'')+(weather.ice?', гололёд':'');}
-function speechRule(){return 'Отвечай как живой человек, 1–2 коротких предложения. Только по-русски: человек без татарского должен понять всё. Можно одно короткое слово на всю реплику — рәхмәт, исәнме, айда, яхшы или эчпочмак. Нельзя татарское предложение и нельзя несколько татарских слов подряд. Не говори, что ты ИИ.';}
 function tooMuchTatar(s){const words=String(s||'').split(/[^\p{L}]+/u).filter(w=>w.length>1);if(!words.length)return false;const bad=words.filter(w=>/[әөүңһҗҫӘӨҮҢҺҖҪ]/.test(w));return bad.length>=3||(bad.length>=2&&bad.length/words.length>0.3);}
 
 // ---------- профиль ----------
@@ -376,6 +412,7 @@ window.addEventListener('keydown',e=>{if(e.target&&(e.target.tagName==='INPUT'||
   if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key))e.preventDefault();});
 window.addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false;keys[e.code]=false;});
 $('#actBtn').addEventListener('click',()=>{if(currentAction&&!player.busy)currentAction.run();});
+$('#chatCancelReply').addEventListener('click',editChatReply);
 $('#chatSend').addEventListener('click',sendChat);$('#chatInput').addEventListener('keydown',e=>{if(e.key==='Enter')sendChat();});
 $('#chatClose').addEventListener('click',closeChat);
 $('#menuBtn').addEventListener('click',()=>{$('#menuModal').hidden=false;player.busy=true;{const il=$('#ignList');if(il){il.innerHTML='';il.append(modIgnoredList());}$('#ignBox').hidden=!MOD.ignore.size;}$('#statsLbl').textContent=`Жителей: ${walkers.length} · машин: ${cars.length} · транспорта на линии: ${buses.length} · зданий: ${world.buildings.length} · улиц: ${world.roads.length} · переходов: ${world.crossings.length}${roomNs?' · игроков онлайн: '+(peers.length+1):''}`;});
