@@ -74,7 +74,10 @@ function Platega(o){
     const r=await fetchFn(API+'/v2/transaction/process',{method:'POST',headers:headers(merchant,secret),redirect:'error',body:JSON.stringify(body),signal:AbortSignal.timeout(12000)});
     const j=await r.json().catch(()=>null),url=j&&(j.redirect||j.url);
     if(!r.ok||typeof url!=='string'||!URL.canParse(url)||new URL(url).protocol!=='https:'||
-      typeof j.transactionId!=='string'||!j.transactionId||j.transactionId.length>128)return {err:'platega'};
+      typeof j.transactionId!=='string'||!j.transactionId||j.transactionId.length>128){
+      try{console.error('platega invoice fail',r.status,JSON.stringify(j).slice(0,300));}catch(e){}
+      return {err:'platega',status:r.status,detail:j&&(j.message||j.error||j.detail)||''};
+    }
     const time=/^(\d+):([0-5]\d):([0-5]\d)$/.exec(j.expiresIn);
     const ttl=time?(Number(time[1])*3600+Number(time[2])*60+Number(time[3]))*1000:12*60*1000;
     return {url,transactionId:j.transactionId,expiresAt:now()+ttl};

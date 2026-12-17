@@ -191,7 +191,7 @@
     const errors={rate_limited:'Слишком много попыток. Попробуйте через несколько минут.',off:'Приём платежей временно выключен.',
       email:'Проверьте адрес электронной почты.',no_top:'Укажите от 100 до 10 000 ₽ без копеек.'};
     if(j?.err==='email'){savedMail=false;editingMail=true;show();field.focus();}
-    quote();message(errors[j?.err]||'Не удалось открыть Platega. Проверьте связь и попробуйте ещё раз.','err');
+    quote();message(errors[j?.err]||('Не удалось открыть Platega'+(j?.status?(' ('+j.status+')'):'')+(j?.detail?(': '+j.detail):'')+'. Попробуйте ещё раз.'),'err');
   }
   function boot(){
     if(booted)return;
