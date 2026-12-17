@@ -55,10 +55,11 @@ function drawSharedLabels(it){
   const placed=[box(it.ox+player.ix*it.iz,it.oy+(player.iy-.55)*it.iz,player.name,player.avatarImg)];
   const nearby=[...peerRender.values()].filter(sharedPeerHere).sort((a,b)=>Math.hypot(a.ix-player.ix,a.iy-player.iy)-Math.hypot(b.ix-player.ix,b.iy-player.iy));
   let count=0;for(const pr of nearby){if(count>=(W<=600?6:12))break;
+    const chip=typeof cityFame==='object'&&cityFame.tag?cityFame.tag(pr.fk):'';
     const name=(pr.rl==='barista'?'☕ ':'')+(pr.name.length>20?pr.name.slice(0,19)+'…':pr.name),sy=it.oy+(pr.iy-.55)*it.iz;
-    const b=box(it.ox+pr.ix*it.iz,sy,name,pr.img);b.x=clamp(b.x,b.w/2+4,W-b.w/2-4);
+    const b=box(it.ox+pr.ix*it.iz,sy,name,pr.img);if(chip)b.w+=ctx.measureText(chip).width+10;b.x=clamp(b.x,b.w/2+4,W-b.w/2-4);
     if(placed.some(a=>Math.abs(a.x-b.x)<(a.w+b.w)/2+3&&Math.abs(a.y-b.y)<(a.h+b.h)/2+3))continue;
-    placed.push(b);hits.push({b,pr});count++;labelPlayer(b.x,sy,name,false,pr.img,pr.look&&pr.look.frame,!!(pr.cs&&pr.cs.namegold));
+    placed.push(b);hits.push({b,pr});count++;labelPlayer(b.x,sy,name,false,pr.img,pr.look&&pr.look.frame,!!(pr.cs&&pr.cs.namegold),chip);
   }ctx.restore();
 }
 function sharedCanHear(pr,s){

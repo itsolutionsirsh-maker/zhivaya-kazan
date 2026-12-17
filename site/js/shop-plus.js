@@ -29,7 +29,7 @@
     m.hidden=false;player.busy=true;paint();
   }
   // Известность
-  function addFame(n,why){player.fame=(player.fame||0)+n;if(n>0)addEvent('+'+n+' известности'+(why?' · '+why:''),'say');}
+  function addFame(n,why){if(typeof cityFame==='object'&&cityFame.add){cityFame.add(n,why);return;}const cur=Math.max(+(player&&player.fame)||0,+(typeof PROG!=='undefined'&&PROG&&PROG.fame)||0);const v=cur+(+n||0);player.fame=v;if(typeof PROG!=='undefined'&&PROG)PROG.fame=v;if(n>0)addEvent('+'+n+' известности'+(why?' · '+why:''),'say');}
   // Хуки
   if(typeof startRally==='function'&&!startRally._fame){const p=startRally;startRally=function(){const r=p.apply(this,arguments);if(r&&r.by==='player')addFame(5,'митинг');return r;};startRally._fame=1;}
   // Меню
