@@ -174,9 +174,9 @@ function render(){
   drawCosmeticLights(toS);
   {// в толпе подписываем только ближайших, иначе имена слипаются в кашу
     const arr=[...peerRender.values()];if(arr.length>12)arr.sort((a,b)=>Math.hypot(a.x-player.x,a.y-player.y)-Math.hypot(b.x-player.x,b.y-player.y));
-    for(let i=0;i<arr.length;i++){const pr=arr[i];if(i>=12&&!pr.say)continue;const [sx,sy]=toS(pr.x,pr.y);if(sx<-60||sx>W+60||sy<-60||sy>H+60)continue;labelPlayer(sx,sy-Math.max(1.2*z,pr.mapPortrait&&pr.img?15:8),pr.name,false,pr.mapPortrait&&!pr.veh?null:pr.img,pr.look&&pr.look.frame,!!(pr.cs&&pr.cs.namegold));}}
+    for(let i=0;i<arr.length;i++){const pr=arr[i];if(i>=12&&!pr.say)continue;const [sx,sy]=toS(pr.x,pr.y);if(sx<-60||sx>W+60||sy<-60||sy>H+60)continue;labelPlayer(sx,sy-Math.max(1.2*z,pr.mapPortrait&&pr.img?15:8),pr.name,false,pr.mapPortrait&&!pr.veh?null:pr.img,pr.look&&pr.look.frame,!!(pr.cs&&pr.cs.namegold),typeof cityFame==='object'&&cityFame.tag?cityFame.tag(pr.fk):'');}}
   let playerNameBox=null;
-  if(!player.bus&&!player.inside){const [sx,sy]=toS(player.x,player.y);playerNameBox=labelPlayer(sx,sy-Math.max((player.vehicle?2.2:1.2)*z,myMapPortrait()?15:9),player.name,true,myMapPortrait()&&!player.vehicle?null:player.avatarImg,myLook().frame,!!(player.cosmetics&&player.cosmetics.namegold));}
+  if(!player.bus&&!player.inside){const [sx,sy]=toS(player.x,player.y);playerNameBox=labelPlayer(sx,sy-Math.max((player.vehicle?2.2:1.2)*z,myMapPortrait()?15:9),player.name,true,myMapPortrait()&&!player.vehicle?null:player.avatarImg,myLook().frame,!!(player.cosmetics&&player.cosmetics.namegold),typeof cityFame==='object'&&cityFame.tag?cityFame.tag():'');}
   window.cityStatues?.draw(toS,z);
   drawRallyLabels(toS,z);
   drawCrowd(toS,z);drawSpeedCams(toS,z);drawCityBubbles(toS,z);
@@ -871,12 +871,14 @@ function drawPlayerWorld(x,y,hx,hy,veh,persona,t,me,photo){
   const phase=me?player.phase:(persona&&Number.isFinite(persona.phase)?persona.phase:0);
   const moving=me?!!player.stepping:!!(persona&&persona.moving);
   drawPerson(x,y,hx,hy,persona,phase,{moving,ring:me,scale:1.8,time:cityAnimT});}
-function labelPlayer(sx,sy,name,me,img,frame,gold){ctx.save();ctx.font='600 12px "IBM Plex Sans",system-ui';ctx.textAlign='left';ctx.textBaseline='middle';const tw=ctx.measureText(name).width;const aw=img?22:0;const w=tw+14+aw;const x0=sx-w/2,y0=sy-26;
+function labelPlayer(sx,sy,name,me,img,frame,gold,tag){tag=typeof tag==='string'?tag.slice(0,16):'';ctx.save();ctx.font='600 12px "IBM Plex Sans",system-ui';ctx.textAlign='left';ctx.textBaseline='middle';const tw=ctx.measureText(name).width;const aw=img?22:0;let bw=0;if(tag){ctx.font='600 10px "IBM Plex Sans",system-ui';bw=ctx.measureText(tag).width+10;}const w=tw+14+aw+bw;const x0=sx-w/2,y0=sy-26;
   ctx.fillStyle=gold?'#E6A817':me?'rgba(43,176,98,.95)':'rgba(20,30,26,.85)';rrect(ctx,x0,y0,w,22,8);ctx.fill();
   if(gold){ctx.strokeStyle='#FFF6C8';ctx.lineWidth=2;rrect(ctx,x0,y0,w,22,8);ctx.stroke();}
   if(frame)drawNameFrame(frame,x0,y0,w);
   if(img){ctx.save();ctx.beginPath();ctx.arc(x0+12,y0+11,9,0,TAU);ctx.clip();ctx.drawImage(img,x0+3,y0+2,18,18);ctx.restore();}
-  ctx.fillStyle=gold?'#3A2500':me?'#0B2B17':'#fff';ctx.fillText(name,x0+7+aw,y0+11.5);ctx.restore();
+  ctx.font='600 12px "IBM Plex Sans",system-ui';ctx.fillStyle=gold?'#3A2500':me?'#0B2B17':'#fff';ctx.fillText(name,x0+7+aw,y0+11.5);
+  if(tag){ctx.font='600 10px "IBM Plex Sans",system-ui';ctx.fillStyle=gold?'#5A3A08':me?'#145C32':'#F6D48A';ctx.fillText(tag,x0+7+aw+tw+8,y0+11.5);}
+  ctx.restore();
   if(me&&cam.z>=3)return {x:x0-3,y:y0-4,w:w+(frame?17:6),h:30};}
 // рамка имени из вещей: обводка; «значок» — точка у имени, «снежинка» — ❄ сбоку, «гирлянда» — огоньки по верху
 function drawNameFrame(f,x0,y0,w){ctx.save();if(f.k!=='pin'){ctx.strokeStyle=f.c;ctx.lineWidth=f.k==='thread'?1:2.2;rrect(ctx,x0-1.5,y0-1.5,w+3,25,9.5);ctx.stroke();}
@@ -978,5 +980,5 @@ function renderOverview(z,t,toS,vx0,vy0,vx1,vy1,night){if(!overview)buildOvervie
   window.cityStatues?.draw(toS,z);
   drawRallyLabels(toS,z);drawCompanionMark(toS,z);drawSituations(toS,z);
   ctx.font='700 11px "IBM Plex Sans",system-ui';ctx.textAlign='center';for(const ac of accidents){if(ac.medical)continue;const [sx,sy]=toS(ac.x,ac.y);ctx.fillStyle='rgba(220,58,68,.95)';rrect(ctx,sx-22,sy-26,44,18,5);ctx.fill();ctx.fillStyle='#fff';ctx.fillText('ДТП',sx,sy-17);}
-  {const [sx,sy]=toS(player.x,player.y);labelPlayer(sx,sy-10,player.name,true,myMapPortrait()&&!player.vehicle?null:player.avatarImg,myLook().frame);}
+  {const [sx,sy]=toS(player.x,player.y);labelPlayer(sx,sy-10,player.name,true,myMapPortrait()&&!player.vehicle?null:player.avatarImg,myLook().frame,!!(player.cosmetics&&player.cosmetics.namegold),typeof cityFame==='object'&&cityFame.tag?cityFame.tag():'');}
   renderMini();}

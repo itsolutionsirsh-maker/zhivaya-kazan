@@ -27,7 +27,7 @@ function presencePhoto(){
   return photoRev;
 }
 
-function buildPresence(){const p={x:Math.round(player.x*10)/10,y:Math.round(player.y*10)/10,n:player.name.slice(0,24),r:player.role,hx:Math.round(player.hx*100)/100,hy:Math.round(player.hy*100)/100,b:(player.bus||player.inside)?1:0,c:myClothes(),w:wornIds(),cs:typeof citySpend==='object'&&citySpend.pack?citySpend.pack(player&&player.cosmetics):'',v:player.vehicle?player.vehicle.kind:null,vc:player.vehicle?player.vehicle.color:null};
+function buildPresence(){const p={x:Math.round(player.x*10)/10,y:Math.round(player.y*10)/10,n:player.name.slice(0,24),r:player.role,hx:Math.round(player.hx*100)/100,hy:Math.round(player.hy*100)/100,b:(player.bus||player.inside)?1:0,c:myClothes(),w:wornIds(),cs:typeof citySpend==='object'&&citySpend.pack?citySpend.pack(player&&player.cosmetics):'',fk:typeof cityFame==='object'&&cityFame.key?cityFame.key():'new',v:player.vehicle?player.vehicle.kind:null,vc:player.vehicle?player.vehicle.color:null};
   sharedPresence(p);p.sy=saySent;p.g=player.rally?{s:player.rally.sq.i,k:player.rally.kind,t:player.rally.title}:null;
   if(Net.mode==='room')p.m=outbox.slice(-4);
   p.a=validPeerPhoto(player.thumb,2600);
@@ -80,7 +80,7 @@ let wsSock=null,wsFails=0,wsLastPush=0,wsLastMeta='';const wsPeers=new Map();
 let wsLastP=null;
 // координаты — только если сдвинулся или повернулся, а стоя на месте — раз в 3 секунды (раньше ~7 раз в секунду всегда: трафик и батарея)
 function wsPush(){const t=performance.now();if(!wsSock||wsSock.readyState!==1||t-wsLastPush<140)return;const p=buildPresence();
-  const m={n:p.n,r:p.r,c:p.c,w:p.w,cs:p.cs,v:p.v,vc:p.vc,sy:p.sy,g:p.g,a:p.a,av:p.av,mp:p.mp,hk:p.hk,ho:p.ho,hn:p.hn},ms=JSON.stringify(m);
+  const m={n:p.n,r:p.r,c:p.c,w:p.w,cs:p.cs,fk:p.fk,v:p.v,vc:p.vc,sy:p.sy,g:p.g,a:p.a,av:p.av,mp:p.mp,hk:p.hk,ho:p.ho,hn:p.hn},ms=JSON.stringify(m);
   const pos={x:p.x,y:p.y,hx:p.hx,hy:p.hy,b:p.b,room:p.room,ix:p.ix,iy:p.iy,ihx:p.ihx,ihy:p.ihy},ps=JSON.stringify(pos);
   if(ps===wsLastP&&ms===wsLastMeta&&t-wsLastPush<3000)return;wsLastPush=t;
   // Position first: the server must know the room before accepting its speech.
@@ -288,6 +288,7 @@ function renderAcct(){
     const editing=typeof loadProfile==='function'&&!!loadProfile();
     pr.hidden=!canTg||editing;
     $('#profileTitle').textContent=editing?'Персонаж':acct?'Ваш персонаж':'Живая Казань';
+    const intro=$('#profileIntro');if(intro)intro.hidden=editing;
     $('#startBtn').textContent=editing?'Сохранить':pr.hidden?'Выйти в город':'Играть гостем';
     $('#startBtn').classList.toggle('guestAction',!pr.hidden);
     $('#profileHello').hidden=!acct||editing;

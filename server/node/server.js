@@ -469,8 +469,9 @@ function nearest(p,R,K,out){out.length=0;
 // толпа: сколько людей в каждой клетке 10 м в радиусе R (клиент сам вычтет тех, кого видит)
 function crowdCells(p,R){const res=[];const c0=Math.floor((p.x-R)/CELL),c1=Math.floor((p.x+R)/CELL),r0=Math.floor((p.y-R)/CELL),r1=Math.floor((p.y+R)/CELL);
   for(let cx=c0;cx<=c1;cx++)for(let cy=r0;cy<=r1;cy++){const c=coarse.get(gkey(cx,cy));if(!c)continue;for(const [fk,n] of c.fine){res.push([Math.floor(fk/20000)-5000,fk%20000-5000,n]);if(res.length>=800)return res;}}return res;}
-const META_KEYS=['n','r','c','v','vc','sy','g','a','w','mp','cs'];
+const META_KEYS=['n','r','c','v','vc','sy','g','a','w','mp','cs','fk'];
 const COSMETIC_IDS=['namegold','aura','carneon'];
+const FAME_IDS=['new','yard','street','bauman','regular','talk','square','legend'];
 function portraitData(value,max){
   return typeof value==='string'&&value.length<=max&&/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value)?value:null;
 }
@@ -484,6 +485,7 @@ function setPresence(p,d){if(!d||typeof d!=='object')return;
         if(!p.meta.sy||p.meta.sy.i!==sy.i){if(allow('say:'+p.id,6,10))p.sayAt=now();else m.sy=null;}}}
     if('w' in m){const w=m.w,o={};const cat=typeof wearCatalog==='object'&&wearCatalog?wearCatalog:null;if(w&&typeof w==='object'&&cat)for(const k of ['h','s','g','b','f']){const id=w[k];if(typeof id==='string'&&cat[k]&&cat[k].has(id))o[k]=id;}m.w=o;}   // надетые вещи — только известные id своего слота
     if('cs' in m){const got=new Set(typeof m.cs==='string'?m.cs.split(','):[]);m.cs=COSMETIC_IDS.filter(id=>got.has(id)).join(',');}
+    if('fk' in m)m.fk=typeof m.fk==='string'&&FAME_IDS.includes(m.fk)?m.fk:'new';   // ступень известности — только известный короткий код
     if(m.g&&typeof m.g==='object'&&typeof m.g.t==='string')m.g=Object.assign({},m.g,{t:Mod.clean(clean(m.g.t,60))});if('a' in m)m.a=portraitData(m.a,2600);const s=JSON.stringify(m);if(s.length<=4000&&s!==p.metaS){const v0=p.meta&&p.meta.v;p.meta=Object.assign(p.meta||{},m);p.metaS=s;p.metaV++;if('v' in m&&m.v!==v0)taxiSend(taxi.moved(taxiPl(p)));}}
   if('av' in d){
     const rev=typeof d.av==='string'&&/^[a-f0-9]{16}$/.test(d.av)?d.av:null;
@@ -498,6 +500,8 @@ function addPlayer(id,ws){let p=players.get(id);if(p){if(p.ws&&ws&&p.ws!==ws)try
   p={sid:nextSid++,id,x:0,y:0,hx:0,hy:1,b:0,room:null,ix:0,iy:0,ihx:0,ihy:0,meta:{n:'Игрок'},metaS:'',metaV:1,ws,t:now(),cell:null,view:new Map(),crowdT:0};players.set(id,p);bySid.set(p.sid,p);return p;}
 function delPlayer(p){contacts.disconnect(p);socialTables.leave(p.id,false);players.delete(p.id);bySid.delete(p.sid);venueLeave(p);gridDel(p);barSend(roles.gone(p.id));taxiSend(taxi.gone(p.id));}
 setInterval(()=>{const t=now();for(const p of players.values())if(!p.ws&&t-p.t>15)delPlayer(p);},5000).unref();
+// Кто сейчас в городе и уже не «новенький»: имя и ступень, как их прислал клиент (код проверен выше).
+function fameBoard(){const rows=[];for(const p of players.values()){const id=p.meta&&FAME_IDS.includes(p.meta.fk)?p.meta.fk:'';if(!id||id==='new')continue;rows.push({name:String(p.meta.n||'Игрок').slice(0,24),rank:id,n:FAME_IDS.indexOf(id)});}rows.sort((a,b)=>b.n-a.n||a.name.localeCompare(b.name,'ru'));return rows.slice(0,8).map(r=>({name:r.name,rank:r.rank}));}
 
 // ---------- чат ----------
 const msgs=[];let seq=0;let cityRate=[];
@@ -825,7 +829,7 @@ async function handleReq(req,res){
     if(a==='bench'){if(body.list)return send(res,200,{ok:1,notes:benches.list(body.list)});const who=accByToken(body.token);if(!who)return send(res,200,{err:'auth'});return send(res,200,benches.put(who.k,who.name,body.id,body.text));}
     if(a==='city')return send(res,200,Object.assign({},realworld.snapshot(),{sev:sev.snapshot()}));
     if(a==='ferz'){if(!allow('ferz:'+ip,40,60))return send(res,200,{err:'rate'});return send(res,200,ferzAi.snapshot());}
-    if(a==='ratings')return send(res,200,{ok:1,coffeeWeek:roles.top(),taxiWeek:taxi.top()});   // «Бариста недели» и «Таксист недели»: имя в игре и сколько за неделю
+    if(a==='ratings')return send(res,200,{ok:1,coffeeWeek:roles.top(),taxiWeek:taxi.top(),fame:fameBoard()});   // «Бариста недели», «Таксист недели» и известность тех, кто сейчас в городе
     if(a==='sync')return send(res,200,apiSync(body,ip));
     if(a==='report')return send(res,200,modReport(body,ip));
     if(a==='mod')return send(res,200,modAdmin(req,body));

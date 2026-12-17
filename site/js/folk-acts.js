@@ -117,12 +117,13 @@ function faOpen(s){const w=s.w,f=s.f,a=s.act,nm=w.p.name;
     default:{faSay(s,'рассказываешь свежий слух района, коротко',null);
       faCard(s,{icon:'🗣',text:`${nm} делится новостью района.`,ttl:14,choices:[{t:'Интересно',primary:true,run:()=>{sitMood(1);endSit(s);}}]});}}}
 function faThanks(s){const w=s.w;say(w,pick(['Рәхмәт, добрый человек.','Спасибо. Хорошему человеку — хороший день.','Спасибо. А на Кабане сегодня утки — сходи.']),5);endSit(s);}
+function fameTouch(){if(typeof cityFame==='object'&&cityFame&&typeof cityFame.add==='function'){cityFame.add(1,false);return;}const v=Math.max(+(typeof player!=='undefined'&&player&&player.fame)||0,+(PROG.fame||0))+1;PROG.fame=v;if(typeof player!=='undefined'&&player)player.fame=v;progSave();}
 function faVideo(s,ok,keep){const w=s.w;const views=Math.round(rnd(300,4000)/10)*10;const street=nearestRoadName(player.x,player.y)||'центр';
-  PROG.fame=(PROG.fame||0)+1;progSave();sitMood(4);addEvent(`📱 ${w.p.name} выложил ролик с вами (${street}) — ${views} просмотров`,'say');
+  fameTouch();sitMood(4);addEvent(`📱 ${w.p.name} выложил ролик с вами (${street}) — ${views} просмотров`,'say');
   if(window.cityPhone)try{window.cityPhone.push({from:w.p.name,text:`Новый ролик с вами — ${views} просмотров`,kind:'event'});}catch(e){}
   if(!keep){say(w,pick(['Огонь! В рекомендации!','Подписывайся, кстати.','Ты теперь знаменитость района.']),4);setTimeout(()=>{if(!s.done)endSit(s);},1500);}else{setTimeout(()=>{s.wait=false;},20000);}}
 function faRaceEnd(s,win){const w=s.w,r=s.race;unmark('fa:go');w.filming=false;
-  if(win){sitMoney(r.prize,`⏱ Выиграли спор (${w.p.name})`);sitMood(6);PROG.fame=(PROG.fame||0)+1;progSave();addEvent(`📱 ${w.p.name}: «Успел! Ролик со спором — в топе»`,'say');}
+  if(win){sitMoney(r.prize,`⏱ Выиграли спор (${w.p.name})`);sitMood(6);fameTouch();addEvent(`📱 ${w.p.name}: «Успел! Ролик со спором — в топе»`,'say');}
   else{sitMood(-2);addEvent(`📱 ${w.p.name}: «Не успел, но красиво бежал»`,'say');}
   endSit(s);}
 function faHelpEnd(s,ok){const w=s.w;unmark('fa:go');
