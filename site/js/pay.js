@@ -128,7 +128,7 @@
     const g=generation,k=acct.token,id=order;
     clearTimeout(timer);checked=checking=true;
     el('shopRetry').hidden=el('shopOther').hidden=true;
-    if(id)message('Проверяем платёж в Platega…');
+    if(id)message('Проверяем платёж… Обычно это несколько секунд.');
     else if(lookingUpMail())timer=setTimeout(()=>{
       if(current(g,k)&&checking&&!issuing){editingMail=true;show();}
     },2500);
@@ -159,13 +159,14 @@
         o.status==='partial'?'Часть платежа возвращена. На карту зачислено '+money(o.game)+' игровых ₽.':'Платёж возвращён. Баланс пересчитан.','ok');
       await refresh(g,k);return;
     }
-    if(o?.status==='pending'&&attempt<3&&entry!=='fail'&&!document.hidden){
-      timer=setTimeout(()=>check(attempt+1),[2000,4000,8000][attempt]);return;
+    if(o?.status==='pending'&&attempt<2&&entry!=='fail'&&!document.hidden){
+      timer=setTimeout(()=>check(attempt+1),[2500,5000][attempt]);return;
     }
-    message(!j?.ok?'Нет ответа от сервера. Проверьте платёж ещё раз.':
-      !o?'В этом аккаунте счёт не найден. Проверьте, с какого аккаунта платили.':
-      'Платёж пока не подтверждён. Если деньги списаны, проверьте статус позже. Не платите повторно.');
+    message(!j?.ok?'Нет ответа. Нажмите «Проверить ещё раз».':
+      !o?'Счёт не найден в этом аккаунте.':
+      'Платёж ещё не подтверждён. Если деньги списались — подождите минуту и нажмите «Проверить ещё раз». Не платите второй раз.');
     el('shopRetry').hidden=el('shopOther').hidden=false;
+    el('shopRetry').textContent='Проверить ещё раз';
   }
   async function pay(){
     if(!acct||!Net.pay||!Net.syncReady||issuing||order||receipt||!web()||lookingUpMail())return;
