@@ -181,7 +181,9 @@ function sevBroadcast(){const list=sev.snapshot();for(const p of players.values(
 // роли между игроками (server/node/roles.js): бариста — заказ, цена, оплата через кошелёк; счётчики — DATA_DIR/roles.json
 const roles=RolesLib.Roles({wallet,fs,file:path.join(DATA,'roles.json'),limits:/^\d+$/.test(ENV.ROLE_AGE_MS||'')?{age:+ENV.ROLE_AGE_MS}:undefined});   // ROLE_AGE_MS — только для проверок (по умолчанию сутки)
 const taxi=TaxiLib.Taxi({wallet,fs,file:path.join(DATA,'taxi.json'),limits:/^\d+$/.test(ENV.ROLE_AGE_MS||'')?{age:+ENV.ROLE_AGE_MS}:undefined});   // такси между игроками
-let shopItems=[];try{shopItems=PlategaLib.readShop(fs.readFileSync(path.join(__dirname,'../../site/js/shop.js'),'utf8'));}catch(e){log('витрина магазина не прочиталась');}
+let shopItems=[],wearCatalog={h:new Set(),s:new Set(),g:new Set(),b:new Set(),f:new Set()};
+try{const shopText=fs.readFileSync(path.join(__dirname,'../../site/js/shop.js'),'utf8');shopItems=PlategaLib.readShop(shopText);const wear=PlategaLib.readWear(shopText);
+  wearCatalog={h:new Set(wear.h),s:new Set(wear.s),g:new Set(wear.g),b:new Set(wear.b),f:new Set(wear.f)};}catch(e){log('витрина магазина не прочиталась');}
 const platega=PlategaLib.Platega({merchantId:ENV.PLATEGA_MERCHANT_ID,secret:ENV.PLATEGA_SECRET,shop:shopItems,fs,file:path.join(DATA,'platega.json')});
 // Разовая проверка настроек при запуске. Не создаёт счетов и не задерживает игру.
 // В /health попадает только результат проверки доступа, без данных магазина и сумм.
@@ -480,7 +482,7 @@ function setPresence(p,d){if(!d||typeof d!=='object')return;
     if('sy' in m){const sy=m.sy;if(!sy||typeof sy!=='object'||typeof sy.t!=='string'||!Number.isSafeInteger(sy.i)||modBlocked(p)||modMuted(p)||(p.b&&!p.room)||(sy.room||null)!==(p.room||null))m.sy=null;
       else{m.sy={t:Mod.clean(clean(sy.t,140)),i:sy.i,room:p.room||null};
         if(!p.meta.sy||p.meta.sy.i!==sy.i){if(allow('say:'+p.id,6,10))p.sayAt=now();else m.sy=null;}}}
-    if('w' in m){const w=m.w,o={};if(w&&typeof w==='object')for(const k of ['h','s','g','b','f'])if(typeof w[k]==='string'&&/^[a-z0-9-]{1,24}$/.test(w[k]))o[k]=w[k];m.w=o;}   // надетые вещи — только номера вещей витрины
+    if('w' in m){const w=m.w,o={};const cat=typeof wearCatalog==='object'&&wearCatalog?wearCatalog:null;if(w&&typeof w==='object'&&cat)for(const k of ['h','s','g','b','f']){const id=w[k];if(typeof id==='string'&&cat[k]&&cat[k].has(id))o[k]=id;}m.w=o;}   // надетые вещи — только известные id своего слота
     if('cs' in m){const got=new Set(typeof m.cs==='string'?m.cs.split(','):[]);m.cs=COSMETIC_IDS.filter(id=>got.has(id)).join(',');}
     if(m.g&&typeof m.g==='object'&&typeof m.g.t==='string')m.g=Object.assign({},m.g,{t:Mod.clean(clean(m.g.t,60))});if('a' in m)m.a=portraitData(m.a,2600);const s=JSON.stringify(m);if(s.length<=4000&&s!==p.metaS){const v0=p.meta&&p.meta.v;p.meta=Object.assign(p.meta||{},m);p.metaS=s;p.metaV++;if('v' in m&&m.v!==v0)taxiSend(taxi.moved(taxiPl(p)));}}
   if('av' in d){
