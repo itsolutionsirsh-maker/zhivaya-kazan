@@ -139,7 +139,7 @@ function raidTick(dt){
   const bits=[];
   if(want.drone)bits.push('беспилотники');
   if(want.missile)bits.push('вместо ракет — розовые фламинго');
-  raidBanner(want.title||'Оповещение МЧС','В небе: '+bits.join(' · ')+'. Это рисунок по оповещению МЧС, не замена сообщения.');
+  raidBanner(want.title||'Оповещение МЧС','В небе: '+bits.join(' · ')+'.');
   raidTally();
 }
 function raidDrawDrone(c,t){

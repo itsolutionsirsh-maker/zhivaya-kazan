@@ -51,7 +51,7 @@ function spaPaint(it,s){const style=(s&&SPA_STILL[s.style])?s.style:'table';cons
 function spaCard(s){const style=(s&&s.style)||'table';
   if(typeof openHallCard!=='function'){setHint(s?s.note:'Спа-зал');return;}
   openHallCard({title:s?s.n:'Спа',photo:SPA_STILL[style]||SPA_STILL.table,clip:'img/spa/jacuzzi.mp4',
-    text:(s?s.note+' ':'')+'Кадр пустого зала: кушетки, полотенца и чаша. Это не камера. Мастер в закрытой форме у стойки.'});}
+    text:(s?s.note+' ':'')+'Тихо. Кушетки, полотенца, чаша. Мастер у стойки.'});}
 function spaHere(){if(!(interior&&interior.kind==='spa'))return null;return interior.spaRef||spaByName(interior.name);}
 function spaUse(){const u=player.spaUse||(player.spaUse={});return u;}
 function spaDo(kind,f){const s=spaHere();

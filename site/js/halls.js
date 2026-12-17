@@ -189,7 +189,7 @@ function hallCurtain(it){
     title:h.n,
     photo:HALL_STILL[h.look],
     clip:HALL_CLIP[h.look],
-    text:h.note+' Кадр и гифка занавеса — как выглядит зал, не прямая трансляция спектакля. На афише дома '+h.play+'.'
+    text:h.note+' Зал. На афише '+h.play+'.'
   });
 }
 function hallMount(){
