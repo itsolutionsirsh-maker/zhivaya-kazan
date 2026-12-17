@@ -62,6 +62,7 @@ function bathMatchText(text){const t=bathNorm(text);if(!t)return null;if(!/(?:^|
   for(const b of BATHS){if(t.includes(bathNorm(b.n))||(b.aka||[]).some(a=>t.includes(bathNorm(a))))return b;}
   return 'near';}
 function bathBlock(w){const who=w&&(w.companionOf||w);if(!who||!who.p)return 'no';
+  if(globalThis.residentLife?.boundary(w))return 'meeting';
   if(!(Number(who.p.age)>=18))return 'young';
   if(/police|guard/.test(who.role||'')||/участков|полиц/.test(who.p.job||''))return 'duty';
   if(who.role==='staff'||/банщик|админ|ресепш|официант|бармен/.test(bathNorm(who.p.job)))return 'staff';
@@ -90,6 +91,7 @@ function bathReply(w,text){const raw=text!=null?text:(function(){const mem=w&&w.
     return nearby&&/где|стоит|цена|рядом|сколько/.test(bathNorm(raw))?npcSays('В «'+nearby.n+'» вход стоит '+fmtMoney(nearby.price)+'.'):null;
   }
   const block=bathBlock(w);const she=!!(w.p&&w.p.female);
+  if(block==='meeting')return npcSays(globalThis.residentLife.boundary(w));
   if(block==='young')return {reply:'Мне в баню рано.',action:'none',place:''};
   if(block==='duty')return {reply:she?'Я на службе. В баню не пойду.':'Я на службе. В баню не пойду.',action:'none',place:''};
   if(block==='staff')return {reply:'Я тут работаю. Позовите знакомого с улицы.',action:'none',place:''};

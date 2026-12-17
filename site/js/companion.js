@@ -390,6 +390,8 @@ function npcMovement(w,text){
   return null;
 }
 function npcBound(w,intent){
+  const block=globalThis.residentLife?.boundary(w);
+  if(block&&intent.action!=='stop')return block;
   const privateVisit=intent.host||intent.action==='home';
   const nightlife=intent.alcohol||['bar','pub','club','nightclub','stripclub'].includes(intent.place?.t);
   if((privateVisit||nightlife)&&!(Number(w.p?.age)>=18))return privateVisit?'Давай лучше увидимся в городе.':'Давай лучше в кафе, без алкоголя.';

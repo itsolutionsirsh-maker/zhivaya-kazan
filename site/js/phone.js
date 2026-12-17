@@ -43,11 +43,105 @@
       if(raw.inbox.length>30) raw.inbox=raw.inbox.slice(-30);
       try{localStorage.setItem('zk.citylife', JSON.stringify(raw));}catch(e){}
     }
-    if(panel.hidden) btn.textContent='Сегодня · '+Math.max(1,(life().inbox||[]).length-seenInbox);
+    if(panel.hidden) updateBadge();
     else draw();
     return item;
   }
-  window.cityPhone={push:pushInbox};
+  function updateBadge(){
+    const api=window.residentLife,unread=api?.unread()||[];
+    const fresh=Math.max(0,(life().inbox||[]).length-seenInbox);
+    btn.textContent=unread.length?'Сегодня · '+api.label(unread[0]):'Сегодня'+(fresh?' · '+fresh:'');
+    btn.classList.toggle('has-letter',!!unread.length);
+    btn.setAttribute('aria-label',unread.length?'Сегодня. Вам пишет '+api.label(unread[0]):btn.textContent);
+  }
+  function contactInfo(id){
+    const live=typeof FOLK!=='undefined'&&FOLK.list.find(f=>f.id===id);
+    if(live)return live;
+    for(const source of [window.cityFolk,window.cityFolk2,window.cityFolk3,window.cityFolkColor]){
+      const f=source?.find(p=>p.id===id);if(f)return f;
+    }
+  }
+  function item(tag,cls,text){
+    const el=document.createElement(tag);el.className=cls;if(text)el.textContent=text;return el;
+  }
+  function drawPeople(){
+    const api=window.residentLife,box=panel.querySelector('#residentList');
+    if(!box||!api)return;
+    const contacts=api.list(),wasNew=api.unread();
+    if(!panel.hidden)api.read();
+    if(!contacts.length){
+      box.append(item('h3','life-title','Знакомые в Казани'),item('p','life-empty','Заговорите с жителями на улице. Например, спросите Алию на Баумана про голубей. На следующий день она сможет написать сюда.'));
+      return;
+    }
+    const statuses={waiting:'На связи',invite:'Зовёт в кафе',accepted:'Встреча назначена',later:'Спишемся завтра',
+      declined:'Без планов',hurt:'Хочет побыть в тишине',met:'Встретились',done:'После встречи',friendly:'На связи'};
+    for(const id of contacts){
+      const p=api.current(id),who=contactInfo(id),card=item('article','life-person');
+      card.dataset.resident=id;card.dataset.phase=p.phase;
+      const head=item('div','life-person-head'),identity=item('div','life-who');
+      const name=api.label(id),face=item('span','life-face',name[0]);
+      const url=typeof npcFaceUrl==='function'&&who?npcFaceUrl(who.p||who):'';
+      if(url&&/^img\/faces\/[\w/.-]+\.(?:jpg|jpeg|png|webp)$/i.test(url)&&!url.includes('..')){
+        const pic=item('img','');pic.alt='';pic.loading='lazy';pic.onerror=()=>pic.remove();pic.src=url;face.append(pic);
+      }
+      const title=item('strong','life-name',name);
+      if(wasNew.includes(id))title.append(item('span','life-dot','Новое'));
+      identity.append(title,item('span','life-job',who?.job||who?.p?.job||'Житель Казани'));
+      head.append(face,identity);
+      const state=item('span','life-status',p.muted?'Сообщения выключены':statuses[p.phase]);
+      card.append(head,state);
+      const text=api.message(id);
+      if(text&&!p.muted)card.append(item('p','life-speech',text));
+      if(p.venue){
+        const d=typeof player!=='undefined'?Math.round(Math.hypot(p.venue.x-player.x,p.venue.y-player.y)):NaN;
+        const distance=!Number.isFinite(d)?'':d<1000?' · '+d+' м':' · '+(d/1000).toFixed(1).replace('.',',')+' км';
+        card.append(item('div','life-place','⌖  '+p.venue.name+distance));
+      }else if(p.metPlace&&!p.muted){
+        card.append(item('div','life-place','Встреча · '+p.metPlace));
+      }
+      const buttons=item('div','life-buttons');
+      function button(key,caption,primary=false){
+        const b=item('button',primary?'life-primary':'life-secondary',caption);
+        b.type='button';b.dataset.reply=key;
+        b.onclick=()=>{
+          if(!card.isConnected)return;
+          if(!api.reply(id,key)&&!panel.hidden){
+            let error=card.querySelector('.life-note');
+            if(!error){error=item('p','life-note');error.setAttribute('role','status');card.append(error);}
+            error.textContent='Не нашли свободное кафе рядом. Попробуйте чуть позже.';
+          }
+          if(!panel.hidden){
+            const next=box.isConnected?card:panel.querySelector('[data-resident="'+id+'"]');
+            next?.querySelector('button')?.focus({preventScroll:true});
+          }
+        };
+        buttons.append(b);
+      }
+      if(p.muted)button('unmute','Включить сообщения');
+      else{
+        if(p.phase==='invite'||p.phase==='accepted'){
+          if(p.phase==='invite'&&!api.active())button('accept','Давай встретимся',true);
+          if(p.phase==='accepted')button('route',api.atTable(id)?'К столику':'Как добраться',true);
+          if(!api.atTable(id)&&!window.residentMeet.available(p.venue))button('change','Другое кафе');
+          button('later','Завтра');button('decline',p.phase==='invite'?'Отказаться':'Отменить встречу');
+        }else if(p.phase==='hurt')button('apology','Прости за резкость',true);
+        else if(['declined','friendly','done','later'].includes(p.phase)&&!api.active()&&!api.atTable(id))button('invite','Позвать в кафе',true);
+        button('mute','Не писать мне');
+      }
+      if(buttons.childNodes.length)card.append(buttons);
+      box.append(card);
+    }
+  }
+  function showTab(next){
+    const api=window.residentLife;
+    tab=next||(api?.unread().length?'people':'feed');
+    if(tab==='people'&&!api)tab='feed';
+    panel.hidden=false;draw();panel.scrollTop=0;
+  }
+  function refreshPeople(){
+    if(!panel.hidden&&tab==='people')draw();else updateBadge();
+  }
+  window.cityPhone={push:pushInbox,open:showTab,close(){panel.hidden=true;},refreshPeople};
 
   function agenda(t){
     const m=t.date.getUTCMonth()+1, d=t.date.getUTCDate(), wd=t.date.getUTCDay();
@@ -99,7 +193,7 @@
   function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
   function tabBtn(id,label){
     const on=tab===id;
-    return '<button type="button" data-tab="'+id+'" style="min-height:44px;min-width:44px;padding:10px 14px;border-radius:999px;border:1px solid rgba(0,0,0,.12);font:600 14px/1.2 inherit;cursor:pointer;background:'+(on?'#132019':'transparent')+';color:'+(on?'#f6f1e6':'#1c241f')+'">'+label+'</button>';
+    return '<button type="button" aria-pressed="'+on+'" data-tab="'+id+'" style="min-height:44px;min-width:44px;padding:10px 14px;border-radius:999px;border:1px solid rgba(0,0,0,.12);font:600 14px/1.2 inherit;cursor:pointer;background:'+(on?'#132019':'transparent')+';color:'+(on?'#f6f1e6':'#1c241f')+'">'+label+'</button>';
   }
 
   function draw(){
@@ -113,16 +207,21 @@
       try{folk=cityFolkAll().filter(function(f){return f&&f.known&&f.text;}).slice(0,4).map(function(f){return f.text;});}catch(e){folk=[];}
     }
     const rows=inbox.concat(folk).concat(agenda(t)).concat(personal(L));
-    seenInbox=(L.inbox||[]).length;
-    btn.textContent='Сегодня';
+    if(tab==='feed')seenInbox=(L.inbox||[]).length;
     const badges=badgeHtml();
     const shots=tab==='shots';
     const body=tab==='badges'?badges:shots?'<div id="shotList"></div>':rows.map(function(s){return '<div style="padding:8px 0;border-top:1px solid rgba(0,0,0,.08);font-size:15px">'+esc(s)+'</div>';}).join('');
-    panel.innerHTML='<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px">'+tabBtn('feed','Сегодня')+tabBtn('shots','Снимки')+tabBtn('badges','Значки')+'</div>'
+    const people=window.residentLife;
+    const tabs='<div class="life-tabs">'+tabBtn('feed','Сегодня')+
+      (people?tabBtn('people',tab!=='people'&&people.unread().length?'Люди •':'Люди'):'')+tabBtn('shots','Снимки')+tabBtn('badges','Значки')+'</div>';
+    panel.dataset.tab=tab;
+    panel.innerHTML=tabs+(tab==='people'?'<div id="residentList"></div>':''
       +'<div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;align-items:baseline"><strong>Казань сегодня</strong><span style="opacity:.6;font-size:14px">'+esc(head)+'</span></div>'
       +'<div style="margin:6px 0 10px;color:#3d5c4a;font-size:15px">'+esc(sky)+'</div>'
       +(tab==='feed'?'<div style="font-size:15px;margin-bottom:8px">'+esc(memory(L))+'</div>':'')
-      +(tab==='feed'&&richInbox?'<div id="storyPhoneInbox"></div>':'')+body;
+      +(tab==='feed'&&richInbox?'<div id="storyPhoneInbox"></div>':'')+body);
+    if(tab==='people')drawPeople();
+    updateBadge();
     if(tab==='feed'&&richInbox)panel.querySelector('#storyPhoneInbox').append(storyUI.inbox(L.inbox||[]));
     if(shots){
       const box=panel.querySelector('#shotList');
@@ -145,7 +244,7 @@
       });
     }
     panel.querySelectorAll('[data-tab]').forEach(function(b){
-      b.addEventListener('click',function(){tab=b.getAttribute('data-tab'); draw();});
+      b.addEventListener('click',function(){showTab(b.getAttribute('data-tab'));panel.querySelector('[data-tab="'+tab+'"]')?.focus({preventScroll:true});});
     });
   }
   function badgeHtml(){
@@ -161,7 +260,7 @@
       return '<div style="padding:8px 0;border-top:1px solid rgba(0,0,0,.08);font-size:15px;opacity:'+(done?'1':'.55')+'"><b>'+esc((a.icon?a.icon+' ':'')+a.title)+'</b> '+(done?'· есть':'· нет, '+n+'/'+need)+'<div style="opacity:.75">'+esc(a.text||'')+'</div></div>';
     }).join('');
   }
-  btn.addEventListener('click',function(){panel.hidden=!panel.hidden; if(!panel.hidden) draw();});
+  btn.addEventListener('click',function(){if(panel.hidden)showTab();else panel.hidden=true;});
   document.addEventListener('keydown',function(e){if(e.key==='Escape') panel.hidden=true;});
 
   function start(){mount(); draw();}

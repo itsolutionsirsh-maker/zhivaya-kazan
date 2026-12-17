@@ -23,8 +23,12 @@ const FOLK_DEF={
 const FOLK={list:[],ready:false,t:0,save:{}};
 function folkSrc(){const ext=Array.isArray(window.cityFolk)&&window.cityFolk.length?window.cityFolk:null;return (ext||FOLK_FALLBACK).map(f=>Object.assign({},FOLK_DEF[f.id]||{},f));}
 function folkLoad(){if(window.__folkSaved&&typeof window.__folkSaved==='object'){FOLK.save=window.__folkSaved;return;}try{FOLK.save=JSON.parse(localStorage.getItem('zk.folk')||'{}')||{};}catch(e){FOLK.save={};}}
-function folkDump(){if(!FOLK.ready)return window.__folkSaved;const o={};for(const f of FOLK.list){o[f.id]={met:f.met||0,last:f.last||0,greet:f.greet||0,mem:(f.p.memory||[]).slice(-12)};}return o;}
-function folkStore(){if(window.zkNoSave)return;const o={};for(const f of FOLK.list){o[f.id]={met:f.met||0,last:f.last||0,greet:f.greet||0,mem:(f.p.memory||[]).slice(-12)};}try{localStorage.setItem('zk.folk',JSON.stringify(o));}catch(e){}}
+function folkDump(){if(!FOLK.ready)return window.__folkSaved;
+  // Именные жители других районов загружаются позднее. Сохраняем их разговоры при смене района.
+  const o={...FOLK.save};
+  for(const f of FOLK.list)o[f.id]={met:f.met||0,last:f.last||0,greet:f.greet||0,mem:(f.p.memory||[]).slice(-12)};
+  return o;}
+function folkStore(){if(window.zkNoSave||!FOLK.ready)return;try{localStorage.setItem('zk.folk',JSON.stringify(folkDump()));}catch(e){}}
 // постоянная внешность по имени
 function folkPersona(f){const r=seeded(hashStr('folk:'+f.id));const P=(a)=>a[Math.floor(r()*a.length)];
   const p={id:nextId++,name:f.name,job:f.job,trait:f.trait||P(TRAITS),mood:pick(MOODS),age:f.age||Math.floor(18+r()*50),clothes:P(CLOTHES),skin:P(SKINS),hair:P(HAIRS),female:!!f.female,role:'resident',memory:[],
@@ -151,7 +155,7 @@ function folkWant(f){if(f.homeUntil&&clock.minutes<f.homeUntil)return 'home';   
     const tray=f.type==='seller'&&(pl.kind==='street'||pl.kind==='yard'||pl.kind==='market');
     if(yard||broom||tray)return 'home';}
   return at;}
-function folkWhere(id){const f=FOLK.list.find(q=>q.id===id);if(!f)return null;const pl=f.trip?f.places[f.trip.to]:f.places[f.at];
+function folkWhere(id){const f=FOLK.list.find(q=>q.id===id);if(!f)return null;if(f.residentMeeting){const v=f.residentMeeting;return {id,name:f.name,at:'meet',place:v.name,x:v.x,y:v.y,known:f.met>0,text:f.name+' в «'+v.name+'»'};}const pl=f.trip?f.places[f.trip.to]:f.places[f.at];
   if(f.driving)return {id,name:f.name,at:'road',place:'за рулём такси',x:f.driving.x,y:f.driving.y,known:f.met>0,text:`${f.name} везёт пассажира`};
   return {id,name:f.name,at:f.trip?'road':f.at,place:pl?pl.name:'',x:(f.w?f.w.x:pl&&pl.x),y:(f.w?f.w.y:pl&&pl.y),known:f.met>0,text:f.trip?`${f.name} идёт ${f.trip.to==='home'?'домой':'в «'+(pl&&pl.name)+'»'}`:f.at==='home'?`${f.name} дома`:f.at==='work'?`${f.name} на работе${pl&&pl.inside&&pl.key!=='taxi'?' в «'+pl.name+'»':pl?' · '+pl.name:''}`:`${f.name} ${pl&&pl.inside?'в «'+pl.name+'»':pl?pl.name:''}`};}
 // ---------- на улице ----------
@@ -163,7 +167,7 @@ function folkSpawn(f,pl){const n=pl.node!=null?pl.node:nearestNode(pl.x,pl.y,wor
 function folkId(w){return w&&(w.folk||(w.p&&w.p.folk)||(w.companionOf&&folkId(w.companionOf)));}
 function folkOf(w){const id=folkId(w);return id?FOLK.list.find(f=>f.id===id):null;}
 // Один человек может сейчас быть представлен интерьерным NPC, спутником или водителем, без f.w.
-function folkPersonBusy(f){return !!(f.driving||folkBusy(f.w)||(chatNpc&&folkId(chatNpc)===f.id)||(typeof companion!=='undefined'&&companion&&folkId(companion.w)===f.id)||(typeof taxiCall!=='undefined'&&taxiCall&&taxiCall.folkDriver===f.id)||(typeof SIT!=='undefined'&&SIT.card&&SIT.card.neighbourStory&&folkId(SIT.card.participant)===f.id));}
+function folkPersonBusy(f){return !!(f.residentMeeting||f.driving||folkBusy(f.w)||(chatNpc&&folkId(chatNpc)===f.id)||(typeof companion!=='undefined'&&companion&&folkId(companion.w)===f.id)||(typeof taxiCall!=='undefined'&&taxiCall&&taxiCall.folkDriver===f.id)||(typeof SIT!=='undefined'&&SIT.card&&SIT.card.neighbourStory&&folkId(SIT.card.participant)===f.id));}
 function folkCancelRoute(f){f.routeGen=(f.routeGen||0)+1;f.trip=null;const w=f.w;if(w){w.folkLead=null;if(w.state==='walk'||w.state==='routing'){w.path=null;w.state='folkStay';}}}
 function folkDrop(f){folkCancelRoute(f);if(!f.w)return;const i=walkers.indexOf(f.w);if(i>=0)walkers.splice(i,1);if(chatNpc===f.w&&typeof closeChat==='function')closeChat();f.w=null;}
 function folkBusy(w){return w&&(w.sitBy!=null||w.rally||w.rallySlot||w.state==='hurt'||w===chatNpc||w.companion||w.bus);}
