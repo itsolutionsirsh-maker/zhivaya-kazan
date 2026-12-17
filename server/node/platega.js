@@ -174,8 +174,10 @@ function Platega(o){
   function reconcile(id,live,event){
     // Пока GET был в сети, колбэк или второй браузер могли уже поменять заказ.
     const row=order(id),details=live?.paymentDetails;
+    // Platega может прислать сумму с комиссией сверху (325 вместо 300). Берём, если близко к заказу.
+    const got=Number(details?.amount),okAmt=Number.isFinite(got)&&got>=row.rub*0.98&&got<=row.rub*1.2;
     if(!row||!live||live.id!==row.tx||live.payload&&live.payload!==id||
-      details?.currency!=='RUB'||Number(details.amount)!==row.rub)return;
+      details?.currency!=='RUB'||!okAmt)return;
     if(row.status==='chargeback')return;
     const state=live.status;
     if(state==='CANCELED'){
