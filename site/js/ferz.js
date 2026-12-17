@@ -85,8 +85,13 @@ function ferzTick(){ferzPlayerRide();if(typeof scene!=='undefined'&&scene!=='cit
   const list=ferzWomen();if(!list.length)return;const w=pick(list);ferzBoard(w,Math.random()<0.45);}
 function ferzCard(){const on=ferzOn();const left=on?Math.max(1,Math.round((player.ferzTill-Date.now())/3600000))+' ч':'не куплен';
   const text=on?`Статус ваш ещё ${left}. Чёрный Урус, номера ХАН 999, пробки объезжаете. Девушки рядом могут попросить прокатить.`
-    :'1 000 ₽ в сутки. Свой чёрный Урус, номера ХАН 999, пробки не ваши. Девушки сами просят прокатить — или вы зовёте. Оплата откроется вместе с пополнением баланса. Пока так ездит только Ферзь.';
-  if(typeof sitCard==='function')sitCard({icon:'👑',title:'Статус Ферзя',text,ttl:0,choices:[{t:'Понятно',primary:true,run:()=>{}}]});
+    :'1 000 ₽ в сутки. Свой чёрный Урус, номера ХАН 999, пробки не ваши. Девушки сами просят прокатить — или вы зовёте.';
+  const choices=[{t:'Понятно',run:()=>{}}];
+  if(!on)choices.unshift({t:'Стать Ферзем · 1 000 ₽',primary:true,run:()=>{
+    if(typeof payResume==='function'){payResume();const s=document.getElementById('shopSum');if(s){s.value='1000';s.dispatchEvent(new Event('input'));}}
+    else setHint('Пополнение откроется в меню.');
+  }});
+  if(typeof sitCard==='function')sitCard({icon:'👑',title:'Статус Ферзя',text,ttl:0,choices});
   else setHint(text);}
 function ferzAction(){
   if(!FERZ.car||typeof scene==='undefined'||scene!=='city'||player.inside||player.busy)return null;
