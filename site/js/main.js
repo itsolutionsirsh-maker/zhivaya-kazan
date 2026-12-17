@@ -560,7 +560,7 @@ function poiAt(x,y,r){
 }
 function landmarkAt(x,y,r){const list=window.cityLandmarks;if(!list||typeof llToXY!=='function')return null;let best=null,bd=r;for(const l of list){if(!l.xy){if(!l.ll)continue;l.xy=llToXY(l.ll);}const d=dist(l.xy[0],l.xy[1],x,y);if(d<bd){bd=d;best=l;}}return best;}
 function busLook(b){const word=busWord(b.route.type),ref=b.route.ref||'';let name=b.route.name||'';if(name&&ref&&name.indexOf(String(ref))===0)name=name.slice(String(ref).length).replace(/^[:\s·—-]+/,'');const nx=b.upcoming&&b.upcoming();return `${word} ${ref}${name?' · '+name:''}${nx?' · едет к «'+nx.n+'»':''}`;}
-function lookText(wx,wy){if(!world||scene!=='city')return '';const z=Math.max(0.2,cam.z),near=Math.max(4,16/z);
+function lookText(wx,wy){if(!world||scene!=='city')return '';const statueTip=window.cityStatues?.look?.(wx,wy);if(statueTip)return statueTip;const z=Math.max(0.2,cam.z),near=Math.max(4,16/z);
   for(const pr of (typeof peerRender!=='undefined'&&peerRender?peerRender:[]).values()){if(pr.b)continue;if(dist(pr.x,pr.y,wx,wy)<near)return pr.name||'Игрок';}
   let who=null,wd=near;for(const w of walkers){if(w.bus||w.inside||w.state==='hurt')continue;const d=dist(w.x,w.y,wx,wy);if(d<wd){wd=d;who=w;}}
   if(who&&who.p&&who.p.name)return who.p.name;
@@ -578,7 +578,7 @@ function lookText(wx,wy){if(!world||scene!=='city')return '';const z=Math.max(0.
   if(road&&road.seg.r.n)return road.seg.r.n;
   return '';}
 function hideLook(){clearTimeout(lookTimer);const el=$('#look');if(el)el.hidden=true;}
-function showLook(x,y,hold){clearTimeout(lookTimer);const el=$('#look');if(!el||!world)return;const wx=cam.x+(x-innerWidth/2)/cam.z,wy=cam.y+(y-innerHeight/2)/cam.z;const text=lookText(wx,wy);if(!text){el.hidden=true;return;}el.textContent=text;el.hidden=false;const w=280;let left=x+14,top=y+16;if(left+w>innerWidth-8)left=Math.max(8,x-w-8);if(top+48>innerHeight-8)top=Math.max(8,y-40);el.style.left=left+'px';el.style.top=top+'px';if(hold)lookTimer=setTimeout(()=>{el.hidden=true;},hold);}
+function showLook(x,y,hold){clearTimeout(lookTimer);const el=$('#look');if(!el||!world)return;const statueBox=document.getElementById('statuePanel');if(statueBox&&!statueBox.hidden){el.hidden=true;return;}const wx=cam.x+(x-innerWidth/2)/cam.z,wy=cam.y+(y-innerHeight/2)/cam.z;const text=lookText(wx,wy);if(!text){el.hidden=true;el.classList.remove('rich');return;}const rich=text.includes('\n');el.classList.toggle('rich',rich);el.textContent=text;el.hidden=false;const w=rich?340:280,h=rich?112:48;let left=x+14,top=y+16;if(left+w>innerWidth-8)left=Math.max(8,x-w-8);if(top+h>innerHeight-8)top=Math.max(8,y-h-8);el.style.left=left+'px';el.style.top=top+'px';if(hold)lookTimer=setTimeout(()=>{el.hidden=true;},hold);}
 canvas.addEventListener('pointermove',e=>{if(e.pointerType==='mouse'&&(dragging||e.buttons))return;if(scene!=='city'||dragging){hideLook();return;}lookXY=[e.clientX,e.clientY];if(lookRaf)return;lookRaf=requestAnimationFrame(()=>{lookRaf=0;if(!lookXY||dragging)return;showLook(lookXY[0],lookXY[1],e.pointerType==='touch'?1600:0);});});
 canvas.addEventListener('pointerleave',e=>{if(e.pointerType!=='touch')hideLook();});
 function walkTo(wx,wy,keepTarget){if(!keepTarget){player.replans=0;if(player.navDest){player.navDest=null;player.navPaused=false;updateTripBox();}}if(!keepTarget&&inBuilding(wx,wy)){setHint('Туда не пройти: это здание');return false;}
