@@ -64,25 +64,39 @@ const data=loadShop();
 const rewards=spend.rewardIds({season:data.citySeason,quests:data.cityQuests,achievements:data.cityAchievements});
 const shopItem=id=>data.cityShop.find(item=>item.id===id);
 
-test('в продаже только вещи вне сезона и значков, цены ниже косметики и мотика',()=>{
-  const priced=spend.STYLE.map(item=>item.id);
+test('в продаже всё, кроме бесплатной ветки сезона; платная ветка продаётся, «На что хватит» — одной строкой',()=>{
+  const priced=new Set(spend.STYLE.map(item=>item.id));
+  const free=new Set(),paid=new Set();
+  for(const level of data.citySeason.levels){free.add(level.free.item);paid.add(level.paid.item);}
   assert.equal(data.cityShop.length,64);
-  assert.equal(priced.length,4);
-  for(const id of priced)assert.equal(rewards.has(id),false,id);
-  for(const item of data.cityShop)if(!priced.includes(item.id))assert.equal(rewards.has(item.id),true,item.id);
+  assert.equal(free.size,30);
+  assert.equal(paid.size,30);
+  assert.equal(priced.size,34);
+  for(const id of free){assert.equal(rewards.has(id),true,id);assert.equal(spend.stylePrice(id),0,id);}
+  for(const id of paid){assert.equal(rewards.has(id),false,id);assert.ok(spend.stylePrice(id)>=250,id);}
+  for(const id of ['cap-wool','cap-flat','glasses-clear','bag-cloth'])assert.equal(priced.has(id),true);
   const prices=spend.STYLE.map(item=>item.price);
   assert.equal(Math.min(...prices),250);
-  assert.equal(Math.max(...prices),450);
-  assert.ok(Math.max(...prices)<spend.COSMETICS[0].price||Math.max(...prices)<=800);
+  assert.equal(Math.max(...prices),4500);
   assert.ok(Math.max(...prices)<4800);
+  assert.equal(spend.stylePrice('bag-cloth'),250);
+  assert.equal(spend.stylePrice('coat-ink'),2500);
+  assert.equal(spend.stylePrice('frame-gold'),2200);
+  assert.equal(spend.stylePrice('car-pickup'),4500);
   const rows=spend.afford(10000,100,{});
-  for(const item of spend.STYLE){
-    const row=rows.find(r=>r.id===item.id);
-    assert.equal(row.fit,true);
-    assert.match(row.label,/игровых ₽/);
-    assert.match(row.label,/Стиль/);
-  }
+  const styleRows=rows.filter(row=>row.id==='style'||priced.has(row.id));
+  assert.equal(styleRows.length,1);
+  const line=styleRows[0];
+  const group=n=>Math.round(n).toLocaleString('ru-RU');
+  assert.equal(line.price,250);
+  assert.equal(line.fit,true);
+  assert.match(line.label,/Вещь из витрины «Стиль»/);
+  assert.ok(line.label.includes('от '+group(250)));
+  assert.ok(line.label.includes(group(4500)));
+  assert.match(line.label,/игровых ₽/);
+  assert.equal(spend.afford(100,0,{}).find(row=>row.id==='style').fit,false);
   assert.equal(rows.some(row=>row.id==='hat-ushanka'),false);
+  assert.equal(rows.some(row=>row.id==='car-cream'),false);
 });
 
 test('покупка списывает игровые рубли и кладёт вещь в гардероб',()=>{
@@ -112,6 +126,12 @@ test('нехватки не хватает на конкретную сумму,
   const reward=spend.stylePurchase({money:20000,inv:[],wear:{}},shopItem('hat-ushanka'),true);
   assert.equal(reward.err,'reward');
   assert.equal(reward.money,20000);
+  assert.equal(spend.stylePurchase({money:20000,inv:[],wear:{}},shopItem('hat-ushanka'),false).err,'no_item');
+  const paid=spend.stylePurchase({money:20000,inv:[],wear:{}},shopItem('coat-ink'),false);
+  assert.equal(paid.ok,1);
+  assert.equal(paid.price,2500);
+  assert.equal(paid.money,17500);
+  assert.equal(paid.wear.top,'coat-ink');
   const unknown=spend.stylePurchase({money:20000,inv:[],wear:{}},{id:'not-a-thing',kind:'hat',title:'Нет'},false);
   assert.equal(unknown.err,'no_item');
   assert.equal(unknown.money,20000);
