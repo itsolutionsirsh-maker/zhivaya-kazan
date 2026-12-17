@@ -61,3 +61,23 @@ setInterval(()=>{
   if(weather.kind==='snow'&&lastWeather!=='snow'&&Math.random()<0.3)showVibe('snow');
   lastWeather=weather.kind;
 },8000);
+
+// Случайные моменты города. Иногда всплывают, пока гуляешь.
+const MOMENTS=[
+  {clip:'img/moments/musician.mp4',text:'На углу кто-то играет. Монета в чехол — и дальше.'},
+  {clip:'img/moments/cat.mp4',text:'Кот перешёл двор. Окна светятся.'},
+  {clip:'img/moments/fireworks.mp4',text:'Где-то салют. Люди остановились.'},
+  {clip:'img/moments/nightbus.mp4',text:'Ночной автобус. Почти пусто, город за стеклом.'},
+  {clip:'img/moments/sunrise.mp4',text:'Рассвет над рекой. Город ещё тихий.'},
+  {clip:'img/moments/snowfall.mp4',text:'Снег пошёл внезапно. Кто-то открыл зонт.'}
+];
+let momentTimer=0;
+function maybeMoment(){
+  if(typeof player==='undefined'||player.inside||player.busy||player.vehicle||Math.random()>0.012)return;
+  const m=MOMENTS[Math.floor(Math.random()*MOMENTS.length)];
+  if(typeof showVibe==='function'){
+    const old=VIBES._moment;VIBES._moment={img:'',clip:m.clip,text:m.text};
+    showVibe('_moment');
+  }
+}
+setInterval(maybeMoment,12000);
