@@ -532,7 +532,7 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
 #shopModal .btn:disabled{opacity:.65;cursor:wait}
 #shopModal #shopBal,#shopModal #shopAfter{color:var(--fg);line-height:1.45;overflow-wrap:anywhere}
 #shopModal #shopGet{font-size:16px;font-weight:700;color:var(--gold);margin:0}
-#shopModal #shopTops{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+#shopModal #shopTops{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
 #shopTops .btn{padding:7px 2px;font-size:14px;font-variant-numeric:tabular-nums}
 #shopTops .btn[aria-pressed=true]{color:#a7f4cb;background:#244934;border-color:var(--accent)}
 #shopModal .legal{margin:0;line-height:1.65}
@@ -581,7 +581,14 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
 #loginModal #acctWho{font-size:17px;font-weight:700;color:var(--fg)}
 #loginModal #acctOutBtn{color:#ffbfae}
 #shopModal #shopGet{font-size:17px;background:#1f392b;line-height:1.35;border-radius:12px;padding:12px;text-align:center;letter-spacing:0}
-#shopModal #shopTops .btn{font-size:14px;padding:8px 0;white-space:nowrap;min-width:0}
+#shopModal #shopTops .btn{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;
+  font-size:clamp(12px,3.55vw,14px);line-height:1.15;font-weight:650;padding:8px 0;white-space:nowrap;min-width:0;min-height:54px}
+#shopModal #shopTops .btn span{font-size:12px;font-weight:600;color:#88e9b4}
+#shopModal #shopTops .btn .base{font-weight:400;color:#bad0c6}
+#shopModal #shopBreakdown{display:block;color:#ceefdd;font-size:13px;font-weight:500;line-height:1.4;margin-top:3px}
+#shopModal #shopBreakdown:empty{display:none}
+#shopModal #shopGet{font-variant-numeric:tabular-nums;padding:10px 5px}
+@media(max-width:370px){#shopModal #shopGet{font-size:15px}#shopModal #shopTops{gap:4px}}
 #shopModal #shopTops [aria-pressed=true]{color:#b6ffd7;border-color:#54d89a;background:#225038}
 #shopInfo summary{color:#aadac1;font-size:13px;cursor:pointer;padding:6px 0}
 #shopInfo .legal{padding-top:6px}
@@ -876,8 +883,8 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
     <button class="btn" id="shopOther" type="button" hidden>Вернуться к выбору суммы</button>
     <button class="btn quietAction" type="button" id="shopAgain" hidden>Ещё одно пополнение</button>
     <div class="field" id="shopSumRow" hidden><label for="shopSum">Сумма в рублях</label><input id="shopSum" type="number" inputmode="numeric" min="100" max="10000" step="1" value="500" required aria-describedby="shopGet"></div>
-    <div id="shopTops" hidden></div>
-    <p id="shopGet" aria-live="polite" hidden></p>
+    <div id="shopTops" role="group" aria-label="Сумма пополнения и бонус" hidden></div>
+    <p id="shopGet" aria-live="polite" aria-atomic="true" hidden><span id="shopTotal"></span> <span id="shopBreakdown"></span></p>
     <button id="shopChangeMail" class="btn quietAction" type="button" hidden>Используем сохранённую почту · Изменить</button>
     <div class="field" id="shopMailRow" hidden><label for="shopMail">Почта для Platega</label><input id="shopMail" type="email" inputmode="email" maxlength="80" autocomplete="email" placeholder="name@mail.ru" required aria-describedby="shopMailNote"></div>
     <p class="hint" id="shopMailNote" hidden>Оплата через Platega. Игровые рубли нельзя вывести.</p>
@@ -1115,7 +1122,7 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
 <script src="js/events.js"></script>
 <script src="js/people.js?v=2"></script>
 <script src="js/story-ui.js"></script><script src="js/phone.js"></script>
-<script src="js/fixtures.js"></script><script src="js/landmarks.js"></script><script src="js/roles.js"></script><script src="js/season.js"></script><script src="js/tutorial.js"></script><script src="js/folk2.js"></script><script src="js/folk-color.js?v=1"></script><script src="js/home-spots.js"></script><script src="js/engine.js"></script><script src="js/season-run.js"></script><script src="js/pay.js?v=8"></script><script src="js/render.js?v=9"></script><script src="js/ferz.js?v=5"></script><script src="js/venue-vibes.js?v=5"></script><script src="js/shop-plus.js"></script>
+<script src="js/fixtures.js"></script><script src="js/landmarks.js"></script><script src="js/roles.js"></script><script src="js/season.js"></script><script src="js/tutorial.js"></script><script src="js/folk2.js"></script><script src="js/folk-color.js?v=1"></script><script src="js/home-spots.js"></script><script src="js/engine.js"></script><script src="js/season-run.js"></script><script src="js/topup-pricing.js"></script><script src="js/pay.js?v=9"></script><script src="js/render.js?v=9"></script><script src="js/ferz.js?v=5"></script><script src="js/venue-vibes.js?v=5"></script><script src="js/shop-plus.js"></script>
 <script src="js/city-people.js"></script><script src="js/city-texts.js"></script><script src="js/prosecutor.js"></script><script src="js/folk-acts.js?v=3"></script><script src="js/neighbour-story.js"></script><script src="js/flats.js"></script><script src="js/housing.js"></script><script src="js/paper.js"></script><script src="js/gossip.js"></script><script src="js/weather-lines.js"></script><script src="js/gangs.js"></script><script src="js/realworld-lines.js"></script><script src="js/citymemory.js"></script><script src="js/fans.js"></script><script src="js/matchday.js"></script>
 <script src="js/stories.js"></script>
 <script src="js/story.js"></script>

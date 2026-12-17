@@ -16,16 +16,30 @@ p,li{color:var(--fg)}
 .muted{color:var(--muted);font-size:14px}
 a{color:#7FD1A8}
 nav{display:flex;gap:14px;flex-wrap:wrap;margin:14px 0 6px}
-table{width:100%;border-collapse:collapse;margin:12px 0}
-th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line)}
-th{color:var(--muted);font-weight:600}
+table{width:100%;border-collapse:separate;border-spacing:0;background:var(--panel);border:1px solid var(--line);border-radius:12px;font-variant-numeric:tabular-nums}
+caption{caption-side:bottom;padding-top:8px;text-align:left;color:#b1c4cf;font-size:14px}
+th,td{text-align:left;padding:11px 14px;line-height:1.35}
+thead th{font-weight:600;font-size:14px;color:#bed1dc}
+tbody th,td{border-top:1px solid var(--line)}
+tbody th{font-weight:400}
+tr>:nth-child(2){text-align:center}
+tr>:last-child{text-align:right}
+td{font-weight:650}
+td.bonus,.box strong{color:#8fe8b7}
+@media(max-width:480px){
+  main{padding-inline:12px}
+  th,td{padding:10px 4px;font-size:14px}
+  thead th{font-size:13px}
+  tr>:first-child{width:42%;padding-left:8px}
+  tr>:last-child{width:36%;padding-right:8px}
+}
 .box{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:12px 0}
 </style>
 </head>
 <body>
 <main>
   <h1>Цены и тарифы</h1>
-  <p class="muted">Редакция от 30 ноября 2026 года. Проект ЛайфГород. Суммы до оплаты.</p>
+  <p class="muted">Редакция от 17 декабря 2026 года. Проект ЛайфГород.</p>
   <nav>
     <a href="pay.html">Оплата</a>
     <a href="terms.html">Пользовательское соглашение</a>
@@ -33,21 +47,22 @@ th{color:var(--muted);font-weight:600}
     <a href="/">В игру</a>
   </nav>
 
-  <div class="box">Платит только вошедший игрок. Свою сумму вводят на странице <a href="pay.html">Оплата</a>. 1 настоящий рубль = 100 игровых. Вывести нельзя.</div>
-
   <h2>Пополнение игровой карты</h2>
-  <p>Это единственная платная услуга. Сумма — любая от 100 до 10 000 ₽. Оплата проходит на странице платёжного провайдера, не на сайте игры. Способы: СБП и криптовалюта.</p>
+  <p>За 1 ₽ вы получаете 100 игровых ₽. От 300 ₽ к пополнению добавляется бонус. Его размер зависит от суммы одного платежа и применяется ко всей сумме.</p>
   <table>
-    <thead><tr><th>Платит клиент</th><th>Получает на карту в игре</th></tr></thead>
+    <caption>Бонус уже включён в курс. Чтобы узнать итог, умножьте сумму платежа на курс из последнего столбца.</caption>
+    <thead><tr><th scope="col">За один платёж</th><th scope="col">Бонус</th><th scope="col">Игровых ₽ за 1 ₽</th></tr></thead>
     <tbody>
-      <tr><td>100 ₽</td><td>10 000 игровых ₽</td></tr>
-      <tr><td>300 ₽</td><td>30 000 игровых ₽</td></tr>
-      <tr><td>500 ₽</td><td>50 000 игровых ₽</td></tr>
-      <tr><td>1 000 ₽</td><td>100 000 игровых ₽</td></tr>
-      <tr><td>своя сумма, 100–10 000 ₽</td><td>сумма × 100 игровых ₽</td></tr>
+      <tr><th scope="row">100–299 ₽</th><td>0%</td><td>100</td></tr>
+      <tr><th scope="row">300–499 ₽</th><td class="bonus">+5%</td><td>105</td></tr>
+      <tr><th scope="row">500–999 ₽</th><td class="bonus">+10%</td><td>110</td></tr>
+      <tr><th scope="row">1 000–2 999 ₽</th><td class="bonus">+15%</td><td>115</td></tr>
+      <tr><th scope="row">3 000–10 000 ₽</th><td class="bonus">+20%</td><td>120</td></tr>
     </tbody>
   </table>
-  <p>Других тарифов и подписок нет. Комиссия платёжного провайдера в эти суммы не добавляется: клиент платит указанную сумму, на карту приходит указанное число игровых рублей.</p>
+  <div class="box">Например, за 750 ₽ вы получите <strong>82 500 игровых ₽</strong>. Это 75 000 по базовому курсу и ещё 7 500 за счёт бонуса 10%.</div>
+  <p>Войдите в аккаунт и <a href="pay.html">выберите сумму пополнения</a> от 100 до 10 000 ₽ без копеек. До оплаты вы увидите, сколько игровых рублей поступит на карту. Для ранее выставленных счетов сохраняются прежние условия.</p>
+  <p>Оплата проходит на странице платёжного провайдера через СБП или в криптовалюте. Комиссия к сумме не добавляется. Подписок нет.</p>
 
   <h2>Именная статуя на карте</h2>
   <p>Разовое размещение на сайте стоит 500 российских рублей. До оплаты вы выбираете точку на карте. После подтверждения платежа статуя с именем персонажа видна всем игрокам круглые сутки (24 часа). Автопродления нет. По вопросам размещения: support@lifegorod.com.</p>
@@ -60,7 +75,8 @@ th{color:var(--muted);font-weight:600}
   </ul>
 
   <h2>Возврат</h2>
-  <p>После зачисления игровых рублей возврат не делается. Если деньги списались, а на карту не пришли, напишите в течение 24 часов на <a href="mailto:support@lifegorod.com">support@lifegorod.com</a>: имя аккаунта, сумма, время оплаты.</p>
+  <p>После зачисления игровых рублей возврат возможен только в случаях, указанных в <a href="terms.html">разделе 7 соглашения</a>. Если деньги списались, а на карту не пришли, напишите в течение 24 часов на <a href="mailto:support@lifegorod.com">support@lifegorod.com</a>. Укажите имя аккаунта, сумму и время оплаты.</p>
+  <p>При частичном возврате мы пересчитываем начисление вместе с бонусом по оставшейся сумме и тарифу исходного счёта. Например, если из 500 ₽ вернули 100 ₽, на оставшиеся 400 ₽ действует бонус 5%. Итоговое начисление уменьшится с 55 000 до 42 000 игровых ₽.</p>
 </main>
 </body>
 </html>

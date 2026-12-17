@@ -2,6 +2,7 @@
 (function(){
   const el=id=>document.getElementById(id),shop=()=>el('shopModal');
   const web=()=>window.cityPlatform?.id==='web'&&!window.zkTg?.on&&!window.Telegram?.WebApp?.initData;
+  const pricing=window.cityTopup;
   const money=n=>n.toLocaleString('ru-RU'),key='zk.payReturn';
   const query=new URLSearchParams(location.search);
   const entry=query.get('pay'),returned=['back','fail'].includes(entry);
@@ -31,7 +32,7 @@
   }
   function amount(){
     const v=el('shopSum').value;
-    return /^\d+$/.test(v)&&+v>=100&&+v<=10000?+v:0;
+    return /^\d+$/.test(v)&&pricing?.quote(+v)?+v:0;
   }
   // Запрос статуса также возвращает признак сохранённой почты. Сумму можно выбирать сразу.
   const lookingUpMail=()=>!savedMail&&!editingMail&&(!checked||checking);
@@ -39,7 +40,12 @@
     const n=amount();
     for(const b of el('shopTops').children){b.setAttribute('aria-pressed',String(+b.value===n));b.disabled=issuing;}
     el('shopSum').setAttribute('aria-invalid',String(!n));
-    el('shopGet').textContent=n?'На карту +'+money(n*100)+' игровых ₽':'Укажите от 100 до 10 000 ₽ без копеек.';
+    const q=n&&pricing.quote(n);
+    el('shopTotal').textContent=q?'На карту +'+money(q.game)+' игровых ₽':
+      pricing?'Укажите от 100 до 10 000 ₽ без копеек.':'Не удалось загрузить курс. Обновите страницу.';
+    el('shopBreakdown').textContent=!q?'':q.bonus?
+      money(q.base)+' + '+money(q.bonus)+' бонусом ('+q.percent+'%)':
+      money(pricing.tariff.rate)+' игровых ₽ за 1 ₽';
     const go=el('shopGo');go.textContent=issuing?'Готовим счёт…':n?'Оплатить '+money(n)+' ₽':'Перейти к оплате';
     go.disabled=issuing||lookingUpMail()||!!order||!n||!Net.pay||!Net.syncReady||!web();
     el('shopMail').disabled=el('shopSum').disabled=issuing;
@@ -147,7 +153,9 @@
     if(o&&['paid','partial','chargeback','canceled'].includes(o.status)){
       order=null;receipt=o.status!=='canceled';show();
       if(o.status==='canceled'){message('Платёж отменён. Баланс не изменился.');return;}
-      message(o.status==='paid'?'Зачислено '+money(o.game)+' игровых ₽.':
+      // Для старых счетов и возвратов верен только итог, полученный с сервера.
+      const bonus=o.game-o.rub*(pricing?.tariff.rate||100);
+      message(o.status==='paid'?'Зачислено '+money(o.game)+' игровых ₽'+(bonus>0?', в том числе '+money(bonus)+' бонусом.':'.'):
         o.status==='partial'?'Часть платежа возвращена. На карту зачислено '+money(o.game)+' игровых ₽.':'Платёж возвращён. Баланс пересчитан.','ok');
       await refresh(g,k);return;
     }
@@ -168,10 +176,14 @@
     }
     const g=++generation,k=acct.token;
     checking=false;issuing=true;message();quote();
-    let j;try{j=await acctCall('pay',{token:k,top:n,email});}catch{}
+    const expectedGame=pricing.quote(n).game;
+    let j;try{j=await acctCall('pay',{token:k,top:n,email,expectedGame});}catch{}
     if(!current(g,k))return;
     issuing=false;
     if(j?.err==='auth')return expired(k);
+    if(j?.err==='quote'||j?.ok&&j.game!==expectedGame){
+      quote();message('Условия пополнения изменились. Обновите страницу и проверьте сумму.','err');return;
+    }
     if(j?.ok&&validId(j.id)&&typeof j.url==='string'&&/^https:\/\//i.test(j.url)){
       order=j.id;remember(true);location.assign(j.url);return;
     }
@@ -201,9 +213,16 @@
       if(editingMail)el('shopMail').focus();
     };
     el('shopAgain').onclick=()=>{receipt=false;message();show();};
-    for(const n of [100,300,500,1000]){
+    for(const n of pricing?.presets||[]){
       const btn=document.createElement('button');btn.className='btn';btn.type='button';btn.value=n;
-      btn.textContent=money(n)+' ₽';btn.onclick=()=>{el('shopSum').value=n;quote();};el('shopTops').append(btn);
+      const q=pricing.quote(n);
+      btn.textContent=money(n)+' ₽';
+      btn.setAttribute('aria-label',money(n)+' ₽, '+(q.percent?'бонус '+q.percent+'%, ':'без бонуса, ')+money(q.game)+' игровых ₽');
+      const badge=document.createElement('span');
+      badge.textContent=q.percent?'+'+q.percent+'%':'База';
+      if(!q.percent)badge.className='base';
+      btn.append(badge);
+      btn.onclick=()=>{el('shopSum').value=n;quote();};el('shopTops').append(btn);
     }
     el('shopSum').oninput=quote;el('shopMail').oninput=e=>e.target.removeAttribute('aria-invalid');
     el('shopMail').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();pay();}};

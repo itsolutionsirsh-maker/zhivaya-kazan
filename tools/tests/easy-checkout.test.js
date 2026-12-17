@@ -26,9 +26,10 @@ function checkout(){
     Net:{acct:true,pay:true,syncReady:true},acct:{token:'first'},player:{money:20000},
     acctCall(action,body){
       if(body.check)return new Promise((resolve,reject)=>pending.push({resolve,reject}));
-      orders.push({action,...body});return {ok:1,id:'fixture',url:'https://checkout.invalid/'};
+      orders.push({action,...body});return {ok:1,id:'fixture',game:body.expectedGame,url:'https://checkout.invalid/'};
     }};
-  g.window=g;vm.runInNewContext(script,g,{filename:'pay.js'});
+  g.window=g;g.cityTopup=require('../../site/js/topup-pricing.js');
+  vm.runInNewContext(script,g,{filename:'pay.js'});
   ui.balanceTopUp.onclick();
   async function answer(data){
     const request=pending.shift();
@@ -55,7 +56,7 @@ test('slow email lookup keeps amount selection available and saved email is reve
   assert.equal(ui.shopChangeMail.hidden,false);ui.shopChangeMail.onclick();
   assert.equal(ui.shopMailRow.hidden,true);
   await ui.shopGo.onclick();
-  assert.deepEqual(orders,[{action:'pay',token:'first',top:300,email:''}]);
+  assert.deepEqual(orders,[{action:'pay',token:'first',top:300,email:'',expectedGame:31500}]);
 });
 
 test('failed email lookup allows manual checkout',async()=>{
@@ -80,6 +81,40 @@ test('after 2.5 seconds manual entry wins over a late lookup until the player sw
   assert.equal(ui.shopChangeMail.hidden,false);ui.shopChangeMail.onclick();
   assert.equal(ui.shopMailRow.hidden,true);
   await ui.shopGo.onclick();assert.equal(orders[0].email,'');
+});
+
+test('the checkout displays the whole payment bonus for typed amounts and presets',async()=>{
+  const {ui,answer}=checkout();
+  await answer({ok:1,hasEmail:true});
+  const compact=s=>String(s).replace(/\s/g,'');
+  const amounts=ui.shopTops.children.map(b=>+b.value);
+  assert.deepEqual(amounts,[100,300,500,1000,3000]);
+  for(const [rub,total,bonus] of [[100,10000,0],[300,31500,1500],[499,52395,2495],[500,55000,5000],
+    [750,82500,7500],[1000,115000,15000],[3000,360000,60000],[10000,1200000,200000]]){
+    const btn=ui.shopTops.children.find(b=>+b.value===rub);
+    if(btn)btn.onclick();
+    else {ui.shopSum.value=String(rub);ui.shopSum.oninput();}
+    assert.ok(compact(ui.shopTotal.textContent).includes('+'+total+'игровых'));
+    if(bonus)assert.ok(compact(ui.shopBreakdown.textContent).includes(rub*100+'+'+bonus+'бонусом'));
+    assert.equal(compact(ui.shopGo.textContent),'Оплатить'+rub+'₽');
+  }
+  for(const raw of ['99','10001','0','','0.01','300.50','1e3']){
+    ui.shopSum.value=raw;ui.shopSum.oninput();
+    assert.equal(ui.shopGo.disabled,true);
+    assert.equal(ui.shopBreakdown.textContent,'');
+  }
+});
+
+test('a stale quote or missing calculation never redirects a player to checkout',async()=>{
+  const {g,ui,answer}=checkout();
+  await answer({ok:1,hasEmail:true});
+  let redirects=0;g.location.assign=()=>redirects++;
+  for(const reply of [{ok:1,game:50000},{ok:1},{err:'quote'}]){
+    g.acctCall=async()=>({...reply,id:'wrong',url:'https://checkout.invalid/'});
+    await ui.shopGo.onclick();
+    assert.equal(redirects,0);
+    assert.equal(ui.shopAfter.dataset.kind,'err');
+  }
 });
 
 test('an earlier account response cannot enable payment on a new account',async()=>{

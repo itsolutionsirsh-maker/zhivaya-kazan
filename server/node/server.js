@@ -225,15 +225,16 @@ async function payFor(req,body){const a=accByToken(body.token);if(!a)return {err
     return {ok:1,order:id?platega.status(a.k,id):null,hasEmail:platega.hasEmail(a.k,a.created),bal:platega.balance(a.k),items:platega.owned(a.k),tops:platega.tops(),rate:PlategaLib.RATE,card:wallet.info(a.k).bal,got};
   }
   if(!allow('pay:'+a.k,8,600))return {err:'rate_limited'};
-  if(body.top){if(!Number.isSafeInteger(body.top)&&!(typeof body.top==='string'&&/^\d{3,5}$/.test(body.top)))return {err:'no_top'};const origin=payOrigin();try{return await platega.create(a.k,'top-'+String(body.top),{ok:origin+'/?pay=back',fail:origin+'/?pay=fail'},ipOf(req),body.email,a.created);}catch(e){log('platega: счёт не создался');return {err:'platega'};}}
+  if(body.top){if(!Number.isSafeInteger(body.top)&&!(typeof body.top==='string'&&/^\d{3,5}$/.test(body.top)))return {err:'no_top'};const origin=payOrigin();try{return await platega.create(a.k,'top-'+String(body.top),{ok:origin+'/?pay=back',fail:origin+'/?pay=fail'},ipOf(req),body.email,a.created,body.expectedGame);}catch(e){log('platega: счёт не создался');return {err:'platega'};}}
   const r=platega.spend(a.k,String(body.item||'').slice(0,40));if(r&&r.ok)grantPaid(a.k);return r;}
-function playMoney(k,rub,id,why,sign){const op=PlategaLib.opId(sign<0?'cb':'pay',id);if(!op)return {err:'id'};
+function playMoney(k,game,id,why,sign){const op=PlategaLib.opId(sign<0?'cb':'pay',id);if(!op)return {err:'id'};
   if(wallet.info(k).bal==null)wallet.commit(k,{});
-  return wallet.grant(k,(sign<0?-1:1)*Math.round(rub*PlategaLib.RATE),op,why,'pay');}
+  return wallet.grant(k,(sign<0?-1:1)*game,op,why,'pay');}
 function takeTops(k,rows){
   const got=[];
   for(const row of rows||[]){
-    const g=playMoney(k,row.rub,row.id,(row.back?'Возврат ':'Пополнение ')+row.rub+' ₽',row.back?-1:1);
+    // Сумма в рублях для истории. В кошелёк идёт зафиксированная сервером сумма с бонусом.
+    const g=playMoney(k,row.game,row.id,(row.back?'Возврат ':'Пополнение ')+row.rub+' ₽',row.back?-1:1);
     // Сначала зафиксировать операцию в кошельке. После сбоя grant повторит тот же номер без двойного зачисления.
     if(!g?.ok||wallet.flush()===false)throw new Error('wallet: failed to persist top-up');
     platega.ack(k,row);
