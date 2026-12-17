@@ -1,6 +1,6 @@
 'use strict';
 const fs=require('node:fs'),crypto=require('node:crypto');
-const PRICE=500,DAY=86400000;
+const PRICE=require('../../site/js/spend-catalog.js').STATUE.price,DAY=86400000;
 function Statues({file,checkPoint,gateway,changed=()=>{},now=Date.now}){
   let rows=new Map(),storageError=false;
   if(file)try{

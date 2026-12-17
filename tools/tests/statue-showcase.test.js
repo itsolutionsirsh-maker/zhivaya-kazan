@@ -68,7 +68,7 @@ test('four named examples sit on open ground and only advertise the real 500 RUB
     const buf=fs.readFileSync(file),size=jpegSize(buf);
     assert.equal(size.w,320);assert.equal(size.h,320);assert.ok(buf.length<40000);
     assert.match(showcase.tip(p),new RegExp(p.name+'\\n'));
-    assert.match(showcase.tip(p),/500 ₽ в сутки/);
+    assert.match(showcase.tip(p),/500 настоящих ₽ в сутки/);
     assert.match(showcase.tip(p),/своим изображением/);
     assert.match(showcase.tip(p),/все игроки/);
   }

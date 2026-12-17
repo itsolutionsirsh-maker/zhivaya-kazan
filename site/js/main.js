@@ -340,6 +340,7 @@ function applyProfile(p){player.name=p.name||'Гость';player.desc=p.desc||''
 let pendingAvatar=null,pendingThumb=null,portraitBusy=false,photoRequest=0;
 function updatePortraitControls(message){
   const owned=ownsMapPortrait(),buy=$('#portraitBuy');
+  if(buy&&window.citySpend)buy.textContent='Фото вместо фигурки · '+fmtGame(citySpend.PORTRAIT.price);
   buy.hidden=owned;buy.disabled=portraitBusy||!acct||!pendingAvatar||!Net.syncReady||Net.portraitToken!==acct.token;
   $('#portraitOption').hidden=!owned;$('#pMapPortrait').disabled=!owned||!pendingAvatar;
   $('#portraitHint').textContent=message||(owned?'Портрет открыт. Фото и вид на карте можно менять бесплатно.':
@@ -354,7 +355,7 @@ $('#portraitBuy').addEventListener('click',async()=>{
     const wallet=await acctSave(true);
     if(acct?.token!==token)return;
     if(wallet?.portraitOwned){$('#pMapPortrait').checked=true;updatePortraitControls('Портрет открыт. Сохраните профиль, чтобы применить фото.');}
-    else updatePortraitControls(wallet?.portraitError==='funds'?'Для покупки нужно 1 000 игровых ₽. Средств пока мало.':'Кошелёк синхронизируется. Попробуйте ещё раз.');
+    else updatePortraitControls(wallet?.portraitError==='funds'?'Для покупки нужно '+fmtGame(window.citySpend?citySpend.PORTRAIT.price:1000)+'. Средств пока мало.':'Кошелёк синхронизируется. Попробуйте ещё раз.');
   }finally{portraitBusy=false;$('#startBtn').disabled=false;if(!ownsMapPortrait())$('#portraitBuy').disabled=!acct||!pendingAvatar;}
 });
 $('#avFile').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;
@@ -757,7 +758,7 @@ function frameBody(now){
     if(scene==='interior')renderInterior();else render();}
 }
 function updateHud(){$('#clock').textContent=fmtTime();$('#dayLbl').textContent='день '+clock.day;{const wl=$('#weatherLbl'),txt=weatherLabel();if(wl.textContent!==txt){wl.textContent=txt;wl.title=weather.real?'Настоящая погода в Казани · MET Norway (CC BY 4.0)':'';}}
-  setBar('#bEnergy',player.energy);setBar('#bFood',player.food);setBar('#bMood',player.mood);{const dr=player.drunk||0;const on=dr>1;$('#lDrunk').hidden=!on;$('#bDrunk').hidden=!on;if(on){setBar('#bDrunk',dr);$('#lDrunk').textContent='🍺 '+(drunkLabel()||'хмель');}}$('#moneyLbl').textContent=fmtMoney(player.money);{const r=player.rep||0;const nl=$('#nameLbl');const t=player.name+(r?` · ⭐ ${r>0?'+':''}${r}`:'');if(nl.textContent!==t){nl.textContent=t;nl.title='Репутация в городе: '+r;}}
+  setBar('#bEnergy',player.energy);setBar('#bFood',player.food);setBar('#bMood',player.mood);{const dr=player.drunk||0;const on=dr>1;$('#lDrunk').hidden=!on;$('#bDrunk').hidden=!on;if(on){setBar('#bDrunk',dr);$('#lDrunk').textContent='🍺 '+(drunkLabel()||'хмель');}}$('#moneyLbl').textContent=fmtGame(player.money);{const r=player.rep||0;const nl=$('#nameLbl');const t=player.name+(r?` · ⭐ ${r>0?'+':''}${r}`:'');if(nl.textContent!==t){nl.textContent=t;nl.title='Репутация в городе: '+r;}}
   if(typeof window.uiUpdateHud==='function')window.uiUpdateHud();
   const v=player.vehicle;const vb=$('#vehBox');if(v){vb.hidden=false;const kmh=Math.round(Math.abs(v.speed)*3.6);const mins=Math.max(0,playMinutesNow()-v.startMin);$('#vehLbl').textContent=`${journeyIcon(v.kind)} ${v.spec.label} · ${kmh} км/ч${v.spec.perMin?' · '+Math.round(mins)+' мин · '+Math.round(v.spec.start+mins*v.spec.perMin)+' ₽':''}${v.onRoad===false&&!isLightVehicle(v.kind)?' · вне дороги':''}${v.auto?' · автопилот':''}`;}else vb.hidden=true;
   currentAction=player.busy?null:findAction();const ab=$('#actBtn');ab.hidden=!currentAction;if(currentAction&&ab.lastElementChild.textContent!==currentAction.label)ab.lastElementChild.textContent=currentAction.label;}
@@ -766,7 +767,7 @@ function setBar(sel,v){const b=$(sel),n=Math.round(clamp(v,0,100));b.querySelect
 // ---------- мультиплеер ----------
 function syncPeers(list){peers=list;const seen=new Set();let facesChanged=false;
   for(const p of peers){seen.add(p.peer);let pr=peerRender.get(p.peer);if(!pr){facesChanged=true;pr={key:p.peer,x:p.presence.x,y:p.presence.y,tx:0,ty:0,name:'',img:null,imgSrc:null,hx:0,hy:1,b:0,c:'#4A90E2',veh:null};peerRender.set(p.peer,pr);}
-    pr.mapPortrait=p.presence.mp===true;pr.tx=p.presence.x;pr.ty=p.presence.y;if(Math.abs(pr.x-pr.tx)+Math.abs(pr.y-pr.ty)>40){pr.x=pr.tx;pr.y=pr.ty;}pr.name=modName(p.presence.n);pr.rl=p.presence.rl==='barista'?'barista':null;pr.hx=+p.presence.hx||0;pr.hy=+p.presence.hy||0;pr.b=p.presence.b?1:0;pr.c=/^#[0-9A-Fa-f]{6}$/.test(p.presence.c||'')?p.presence.c:'#4A90E2';{const w=p.presence.w&&typeof p.presence.w==='object'?p.presence.w:{};const wk=JSON.stringify(w);if(pr.wk!==wk){pr.wk=wk;pr.look=lookFromIds(w);}}pr.veh=p.presence.v?{kind:String(p.presence.v),color:/^#[0-9A-Fa-f]{6}$/.test(p.presence.vc||'')?p.presence.vc:'#2E9BD6'}:null;
+    pr.mapPortrait=p.presence.mp===true;pr.tx=p.presence.x;pr.ty=p.presence.y;if(Math.abs(pr.x-pr.tx)+Math.abs(pr.y-pr.ty)>40){pr.x=pr.tx;pr.y=pr.ty;}pr.name=modName(p.presence.n);pr.rl=p.presence.rl==='barista'?'barista':null;pr.hx=+p.presence.hx||0;pr.hy=+p.presence.hy||0;pr.b=p.presence.b?1:0;pr.c=/^#[0-9A-Fa-f]{6}$/.test(p.presence.c||'')?p.presence.c:'#4A90E2';{const w=p.presence.w&&typeof p.presence.w==='object'?p.presence.w:{};const wk=JSON.stringify(w);if(pr.wk!==wk){pr.wk=wk;pr.look=lookFromIds(w);}}{const cs=typeof citySpend==='object'&&citySpend.unpack?citySpend.unpack(p.presence.cs):{};const ck=JSON.stringify(cs);if(pr.csk!==ck){pr.csk=ck;pr.cs=cs;}}pr.veh=p.presence.v?{kind:String(p.presence.v),color:/^#[0-9A-Fa-f]{6}$/.test(p.presence.vc||'')?p.presence.vc:'#2E9BD6'}:null;
     syncSharedPeer(pr,p.presence);onPeerSay(pr,p.presence.sy);
     const g=p.presence.g;if(g&&typeof g==='object'&&world.squares[g.s]&&RALLY_KIND[g.k]){const sq=world.squares[g.s];let r=rallyAt(sq);if(!r)r=startRally(sq,g.k,modClean(String(g.t||'').slice(0,60)),'peer');if(r&&r.by==='peer')r.seen=performance.now();}
     const a=validPeerPhoto(p.presence.a,2600),rev=p.presence.av||null;

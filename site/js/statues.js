@@ -6,14 +6,16 @@
   panel.innerHTML='<header><strong id="statueTitle">Моя статуя</strong><button type="button" class="btn" aria-label="Закрыть статую" id="statueClose">×</button></header>'+
     '<p id="statueNote" role="status"></p><div id="statueSetup"><label>Поза <select id="statuePose"><option value="classic">Классический бюст</option><option value="wave">Привет городу</option></select></label>'+
     '<label id="statueMailRow" hidden>Почта для оплаты <input id="statueEmail" type="email" autocomplete="email" maxlength="80" placeholder="name@mail.ru"></label></div>'+
-    '<div id="statueShowcase" hidden><img id="statueFace" alt="" width="112" height="112"><p id="statuePlace"></p><p id="statuePitch"></p>'+
-    '<button type="button" id="statueOwn" class="btn primary">Поставить свою статую · 500 ₽</button></div>'+
-    '<button type="button" id="statuePay" class="btn primary" hidden>Оплатить 500 ₽ за 24 часа</button>';
+'<div id="statueShowcase" hidden><img id="statueFace" alt="" width="112" height="112"><p id="statuePlace"></p><p id="statuePitch"></p>'+
+    '<button type="button" id="statueOwn" class="btn primary">Поставить свою статую · 500 настоящих ₽</button></div>'+
+    '<button type="button" id="statuePay" class="btn primary" hidden>Оплатить 500 настоящих ₽ за 24 часа</button>';
   document.body.append(panel);
   const el=id=>panel.querySelector('#'+id),note=el('statueNote'),buy=el('statuePay'),mail=el('statueEmail'),pose=el('statuePose');
   const demo=window.statueShowcase,faces=new Map();
   let items=[],stamp=0,offset=0,selecting=false,point=null,ready=false,busy=false,version=0,request=null;
   const web=()=>window.cityPlatform?.id==='web'&&!window.zkTg?.on&&!window.Telegram?.WebApp?.initData;
+  const dayPrice=()=>window.citySpend?citySpend.STATUE.price:500;
+  const real=n=>typeof fmtReal==='function'?fmtReal(n):n+' настоящих ₽';
   const time=()=>Date.now()+offset;
   const fmt=t=>new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Moscow',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}).format(t);
   const msg={road:'Здесь проезжая часть. Нажмите чуть дальше от края дороги.',bounds:'Выберите место внутри карты Казани.',
@@ -35,7 +37,8 @@
     if(scene!=='city'||player.bus||player.state==='hurt'){show('Моя статуя','Выберите место, когда выйдете на улицу.');return;}
     if(!web()){show('Городские статуи','Нажмите на статую на карте, чтобы увидеть имя персонажа и узнать, когда она исчезнет.');return;}
     selecting=true;cam.free=true;pose.value='classic';
-    show('Где поставить статую?','Нажмите на карту, чтобы примерить статую. Цена за 24 часа — 500 настоящих рублей.');
+    buy.textContent='Оплатить '+real(dayPrice())+' за 24 часа';
+    show('Где поставить статую?','Нажмите на карту, чтобы примерить статую. Цена за 24 часа — '+real(dayPrice())+'.');
     mail.value='';update();
   }
   function openShowcase(s){
@@ -43,6 +46,7 @@
     const img=el('statueFace');img.src=s.img;img.alt=s.name;
     el('statuePlace').textContent='Пример · '+s.where;
     el('statuePitch').textContent=demo.OFFER;
+    el('statueOwn').textContent='Поставить свою статую · '+real(dayPrice())+' в сутки';
     el('statueTitle').textContent=s.name;
     note.hidden=true;el('statueShowcase').hidden=false;panel.hidden=false;
     if(typeof hideLook==='function')hideLook();

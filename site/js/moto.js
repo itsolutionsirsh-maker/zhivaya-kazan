@@ -80,7 +80,7 @@ function ensureOwnMoto() {
 }
 
 function motoMoney(n) {
-  return typeof fmtMoney === "function" ? fmtMoney(n) : n + " ₽";
+  return typeof fmtGame === "function" ? fmtGame(n) : n + " игровых ₽";
 }
 
 function buyMoto(model) {

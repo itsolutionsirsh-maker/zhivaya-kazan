@@ -14,7 +14,8 @@ function checkout(){
   }
   function element(){
     return {hidden:true,value:'',children:[],dataset:{},validity:{valid:true},
-      setAttribute(){},removeAttribute(){},after(){},append(child){this.children.push(child);},
+      setAttribute(){},removeAttribute(){},after(){},append(...nodes){this.children.push(...nodes);},
+      replaceChildren(...nodes){this.children=nodes;},
       focus(){doc.activeElement=this;},blur(){doc.activeElement=null;}};
   }
   const doc={readyState:'complete',addEventListener(){},querySelector:()=>null,
@@ -29,6 +30,7 @@ function checkout(){
       orders.push({action,...body});return {ok:1,id:'fixture',game:body.expectedGame,url:'https://checkout.invalid/'};
     }};
   g.window=g;g.cityTopup=require('../../site/js/topup-pricing.js');
+  g.citySpend=require('../../site/js/spend-catalog.js');
   vm.runInNewContext(script,g,{filename:'pay.js'});
   ui.balanceTopUp.onclick();
   async function answer(data){
@@ -96,7 +98,15 @@ test('the checkout displays the whole payment bonus for typed amounts and preset
     else {ui.shopSum.value=String(rub);ui.shopSum.oninput();}
     assert.ok(compact(ui.shopTotal.textContent).includes('+'+total+'игровых'));
     if(bonus)assert.ok(compact(ui.shopBreakdown.textContent).includes(rub*100+'+'+bonus+'бонусом'));
-    assert.equal(compact(ui.shopGo.textContent),'Оплатить'+rub+'₽');
+    assert.equal(compact(ui.shopGo.textContent),'Оплатить'+rub+'настоящих₽');
+    if(rub===500){
+      const labels=ui.shopAffordList.children.map(li=>li.children[0].textContent);
+      assert.equal(ui.shopAfford.hidden,false);
+      assert.ok(labels.some(t=>t.startsWith('Золотое имя')));
+      assert.ok(labels.some(t=>t.startsWith('Фото вместо фигурки')));
+      assert.ok(labels.some(t=>t.startsWith('Именная статуя')));
+      assert.equal(ui.shopAffordList.children.find(li=>li.children[0].textContent.startsWith('Именная статуя')).children[1].textContent,'хватит на 1 сутки');
+    }
   }
   for(const raw of ['99','10001','0','','0.01','300.50','1e3']){
     ui.shopSum.value=raw;ui.shopSum.oninput();

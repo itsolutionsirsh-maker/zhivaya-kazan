@@ -5,8 +5,8 @@
   if(typeof module==='object'&&module.exports)module.exports=api;
   root.statueShowcase=api;
 })(typeof globalThis!=='undefined'?globalThis:this,function(){
-  const PRICE=500;
-  const OFFER='Можно поставить себе такую же статую за 500 ₽ в сутки со своим изображением — её будут видеть все игроки.';
+  const PRICE=typeof citySpend==='object'&&citySpend&&citySpend.STATUE?citySpend.STATUE.price:require('./spend-catalog.js').STATUE.price;
+  const OFFER='Можно поставить себе такую же статую за '+PRICE.toLocaleString('ru-RU')+' настоящих ₽ в сутки со своим изображением — её будут видеть все игроки.';
   const PLACES=[
     {id:'demo-timur',demo:true,name:'Тимур Сафин',where:'улица Баумана',img:'img/statues/timur-safin.jpg',x:-162.5,y:64.5},
     {id:'demo-alina',demo:true,name:'Алина Каримова',where:'у Казанского Кремля',img:'img/statues/alina-karimova.jpg',x:-464,y:-400},

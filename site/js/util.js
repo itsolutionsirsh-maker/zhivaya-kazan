@@ -12,6 +12,8 @@ function seeded(seed){let s=(seed>>>0)||123456789;return()=>{s^=s<<13;s>>>=0;s^=
 function hashStr(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return h>>>0;}
 function angDiff(a,b){let d=b-a;while(d>Math.PI)d-=TAU;while(d<-Math.PI)d+=TAU;return d;}
 function fmtMoney(v){return Math.round(v).toLocaleString('ru-RU')+' ₽';}
+function fmtGame(v){return Math.round(v).toLocaleString('ru-RU')+' игровых ₽';}
+function fmtReal(v){return Math.round(v).toLocaleString('ru-RU')+' настоящих ₽';}
 
 // постоянный ключ места (кафе, работа, отдел полиции): по координатам — номер p.i зависит от порядка загрузки кварталов и после перезагрузки другой
 // название в кавычках: «Кафе» — но не «Кафе «Пеликан»» (у некоторых названий кавычки уже внутри)

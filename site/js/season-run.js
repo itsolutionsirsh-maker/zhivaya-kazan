@@ -1,6 +1,6 @@
 // ===== Сезон (season.js → citySeason) и свои вещи (shop.js → cityShop): опыт, уровни, награды, «Мои вещи» =====
 // Данные пишет второй программист; здесь — учёт. Опыт идёт только в сезон (по датам from–to, по Москве), вещи остаются навсегда.
-// Платная ветка выдаётся, только если сезон куплен (PROG.season.paid) — покупки пока нет, ветку не показываем (cityPlatform.canPay).
+// Платная ветка выдаётся, только если сезон куплен (PROG.season.paid). Покупки сезона нет — строку «платно» не показываем.
 // Баланс (решение Иршата): активный игрок за день — около 380 опыта (3 задания, все три, вечер, день подряд) → 30 уровней к концу месяца.
 const SEASON_XP={quest:40,allDay:100,evening:60,badge:50,district:20,day:30,streak:10};
 const WEAR_SLOT={hat:'hat',scarf:'scarf',glasses:'glasses',bag:'bag',frame:'frame',top:'top','car-color':'car'};
@@ -88,7 +88,7 @@ function openSeason(){const S=seasonData();const box=$('#seasonList');box.innerH
     box.append(el);}
   // уровни
   if(S){const lh=document.createElement('h3');lh.className='sub';lh.textContent=`Уровни (${S.levels.length})`;box.append(lh);
-    const paid=PLATFORM.canPay||st.paid;
+    const paid=!!st.paid;
     for(const L of S.levels){const el=document.createElement('div');el.className='season-lvl'+(st.lvl>=L.lvl?' got':st.lvl+1===L.lvl?' next':'');const it=shopItem(L.free&&L.free.item);const pit=paid&&L.paid?shopItem(L.paid.item):null;
       el.textContent=`${st.lvl>=L.lvl?'✅ ':''}${L.lvl}. ${L.free&&L.free.money?fmtMoney(L.free.money):''}${it?' · '+it.title:''}${pit?' · платно: '+pit.title:''} — ${L.xp} опыта`;box.append(el);}}
   $('#seasonModal').hidden=false;player.busy=true;}

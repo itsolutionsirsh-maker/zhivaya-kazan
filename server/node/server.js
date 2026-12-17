@@ -467,7 +467,8 @@ function nearest(p,R,K,out){out.length=0;
 // толпа: сколько людей в каждой клетке 10 м в радиусе R (клиент сам вычтет тех, кого видит)
 function crowdCells(p,R){const res=[];const c0=Math.floor((p.x-R)/CELL),c1=Math.floor((p.x+R)/CELL),r0=Math.floor((p.y-R)/CELL),r1=Math.floor((p.y+R)/CELL);
   for(let cx=c0;cx<=c1;cx++)for(let cy=r0;cy<=r1;cy++){const c=coarse.get(gkey(cx,cy));if(!c)continue;for(const [fk,n] of c.fine){res.push([Math.floor(fk/20000)-5000,fk%20000-5000,n]);if(res.length>=800)return res;}}return res;}
-const META_KEYS=['n','r','c','v','vc','sy','g','a','w','mp'];
+const META_KEYS=['n','r','c','v','vc','sy','g','a','w','mp','cs'];
+const COSMETIC_IDS=['namegold','aura','carneon'];
 function portraitData(value,max){
   return typeof value==='string'&&value.length<=max&&/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value)?value:null;
 }
@@ -480,6 +481,7 @@ function setPresence(p,d){if(!d||typeof d!=='object')return;
       else{m.sy={t:Mod.clean(clean(sy.t,140)),i:sy.i,room:p.room||null};
         if(!p.meta.sy||p.meta.sy.i!==sy.i){if(allow('say:'+p.id,6,10))p.sayAt=now();else m.sy=null;}}}
     if('w' in m){const w=m.w,o={};if(w&&typeof w==='object')for(const k of ['h','s','g','b','f'])if(typeof w[k]==='string'&&/^[a-z0-9-]{1,24}$/.test(w[k]))o[k]=w[k];m.w=o;}   // надетые вещи — только номера вещей витрины
+    if('cs' in m){const got=new Set(typeof m.cs==='string'?m.cs.split(','):[]);m.cs=COSMETIC_IDS.filter(id=>got.has(id)).join(',');}
     if(m.g&&typeof m.g==='object'&&typeof m.g.t==='string')m.g=Object.assign({},m.g,{t:Mod.clean(clean(m.g.t,60))});if('a' in m)m.a=portraitData(m.a,2600);const s=JSON.stringify(m);if(s.length<=4000&&s!==p.metaS){const v0=p.meta&&p.meta.v;p.meta=Object.assign(p.meta||{},m);p.metaS=s;p.metaV++;if('v' in m&&m.v!==v0)taxiSend(taxi.moved(taxiPl(p)));}}
   if('av' in d){
     const rev=typeof d.av==='string'&&/^[a-f0-9]{16}$/.test(d.av)?d.av:null;

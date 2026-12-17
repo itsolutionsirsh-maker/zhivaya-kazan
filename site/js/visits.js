@@ -17,6 +17,20 @@
     }catch(e){return null;}
   }
   function ticket(){try{return sessionStorage.getItem(TICKET)||'';}catch(e){return '';}}
+  function zkStaffVisible(pass,remembered,query){return !!(pass||remembered||query==='1');}
+  function staffOn(){
+    let remembered='';
+    try{remembered=localStorage.getItem('zk.staff')||'';}catch(e){}
+    const query=new URLSearchParams(location.search).get('staff');
+    return zkStaffVisible(ticket(),remembered,query);
+  }
+  function staffSync(){
+    const on=staffOn();
+    for(const id of ['analyticsBtn','adminBtn','ferzBtn','staffRow']){
+      const node=document.getElementById(id);
+      if(node)node.hidden=!on;
+    }
+  }
   function src(){try{return typeof netSrc==='function'?netSrc():'web';}catch(e){return 'web';}}
   async function ping(open){
     const t=token();if(!t)return;
@@ -134,7 +148,8 @@
       const j=await r.json().catch(()=>null);
       if(r.status===429){if(msg)msg.textContent='Слишком много попыток. Подождите.';return;}
       if(!r.ok||!j||!j.ticket){if(msg)msg.textContent='Не тот код.';if(input)input.select();return;}
-      try{sessionStorage.setItem(TICKET,j.ticket);}catch(e){}
+      try{sessionStorage.setItem(TICKET,j.ticket);localStorage.setItem('zk.staff','1');}catch(e){}
+      staffSync();
       if(input)input.value='';
       if(msg)msg.textContent='';
       draw();
@@ -153,6 +168,8 @@
     if(input)input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();enter();}});
     const btn=$('#adminBtn');if(btn)btn.addEventListener('click',openAdmin);
     const hud=$('#analyticsBtn');if(hud)hud.addEventListener('click',openAdmin);
+    staffSync();
+    window.zkStaffVisible=zkStaffVisible;
     window.addEventListener('keydown',e=>{
       if(e.key!=='Escape')return;
       const m=$('#adminModal');
