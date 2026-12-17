@@ -247,14 +247,21 @@
     }
   }
 
+  const BOSS_LINES={
+    mayor:'Так устал думать о народе, что уже смотрит в никуда. Снаружи сирена и встречка — ему всё равно.',
+    rais:'Думает о республике. Лицо уставшее, как после долгого совещания. Сирена орёт, а он уже не слышит.',
+    pros:'Смотрит в окно так, будто уже всё решил. Снаружи перекрыли дорогу — обычное утро.',
+    sovet:'Устал от заседаний. Сидит прямо, но глаза закрыты. Кортеж едет, город стоит.'
+  };
   function openBoss(){
     const title=run?run.role.title:'Чиновник';
-    if(typeof openHallCard!=='function'){setHint(title+' сидит в машине и смотрит в никуда.');return;}
+    const line=run&&BOSS_LINES[run.role.id]||'Сидит и смотрит в никуда. Снаружи сирена, встречка и все стоят.';
+    if(typeof openHallCard!=='function'){setHint(line);return;}
     openHallCard({
       title:'Кортеж · '+title,
       photo:'img/cortege/boss.jpg',
       clip:'img/cortege/boss.mp4',
-      text:'Сидит и смотрит в никуда. Снаружи сирена, встречка и все стоят. Ему всё равно.'
+      text:line
     });
   }
 
