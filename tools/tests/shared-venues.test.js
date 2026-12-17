@@ -140,6 +140,14 @@ test('unsafe image types are dropped and an old client can replace a full portra
   s.setPresence(p,{a:{url:'https://example.com/image.jpg'}});
   assert.equal(s.visibleMeta(p).a,null);
 });
+test('cosmetic flags travel with appearance and unknown ids are dropped',()=>{
+  const {s,add}=server(),p=add('a',{x:1,y:2,b:0,cs:'carneon,nope,aura,namegold'});
+  assert.equal(s.visibleMeta(p).cs,'namegold,aura,carneon');
+  s.setPresence(p,{cs:{aura:1}});
+  assert.equal(s.visibleMeta(p).cs,'');
+  const ids=(read('server/node/server.js').match(/const COSMETIC_IDS=\[([^\]]+)\]/)||[])[1];
+  assert.deepEqual(ids.match(/[a-z]+/g),require('../../site/js/spend-catalog.js').IDS);
+});
 test('stationary clients keep the heartbeat, but do not send every frame',()=>{
   const {s,sent,advance}=client();s.wsPush();sent.length=0;advance(200);s.wsPush();assert.equal(sent.length,0);advance(3000);s.wsPush();assert.equal(sent[0].t,'p');
 });

@@ -5,11 +5,13 @@
   panel.innerHTML='<header><strong id="statueTitle">Моя статуя</strong><button type="button" class="btn" aria-label="Закрыть статую" id="statueClose">×</button></header>'+
     '<p id="statueNote" role="status"></p><div id="statueSetup"><label>Поза <select id="statuePose"><option value="classic">Классический бюст</option><option value="wave">Привет городу</option></select></label>'+
     '<label id="statueMailRow" hidden>Почта для оплаты <input id="statueEmail" type="email" autocomplete="email" maxlength="80" placeholder="name@mail.ru"></label></div>'+
-    '<button type="button" id="statuePay" class="btn primary" hidden>Оплатить 500 ₽ за 24 часа</button>';
+    '<button type="button" id="statuePay" class="btn primary" hidden>Оплатить 500 настоящих ₽ за 24 часа</button>';
   document.body.append(panel);
   const el=id=>panel.querySelector('#'+id),note=el('statueNote'),buy=el('statuePay'),mail=el('statueEmail'),pose=el('statuePose');
   let items=[],stamp=0,offset=0,selecting=false,point=null,ready=false,busy=false,version=0,request=null;
   const web=()=>window.cityPlatform?.id==='web'&&!window.zkTg?.on&&!window.Telegram?.WebApp?.initData;
+  const dayPrice=()=>window.citySpend?citySpend.STATUE.price:500;
+  const real=n=>typeof fmtReal==='function'?fmtReal(n):n+' настоящих ₽';
   const time=()=>Date.now()+offset;
   const fmt=t=>new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Moscow',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}).format(t);
   const msg={road:'Здесь проезжая часть. Нажмите чуть дальше от края дороги.',bounds:'Выберите место внутри карты Казани.',
@@ -30,7 +32,8 @@
     if(scene!=='city'||player.bus||player.state==='hurt'){show('Моя статуя','Выберите место, когда выйдете на улицу.');return;}
     if(!web()){show('Городские статуи','Нажмите на статую на карте, чтобы увидеть имя персонажа и узнать, когда она исчезнет.');return;}
     selecting=true;cam.free=true;pose.value='classic';
-    show('Где поставить статую?','Нажмите на карту, чтобы примерить статую. Цена за 24 часа — 500 настоящих рублей.');
+    buy.textContent='Оплатить '+real(dayPrice())+' за 24 часа';
+    show('Где поставить статую?','Нажмите на карту, чтобы примерить статую. Цена за 24 часа — '+real(dayPrice())+'.');
     mail.value='';update();
   }
   async function preview(x,y){

@@ -36,17 +36,36 @@
   }
   // Запрос статуса также возвращает признак сохранённой почты. Сумму можно выбирать сразу.
   const lookingUpMail=()=>!savedMail&&!editingMail&&(!checked||checking);
+  function paintAfford(game,rub){
+    const box=el('shopAfford'),list=el('shopAffordList');
+    if(!box||!list)return;
+    const rows=window.citySpend&&typeof citySpend.afford==='function'?citySpend.afford(game,rub,typeof citySpend.live==='function'?citySpend.live():{}):[];
+    list.replaceChildren();
+    for(const row of rows){
+      const li=document.createElement('li');
+      li.dataset.fit=row.fit?'yes':'no';
+      const name=document.createElement('span');
+      name.textContent=row.label;
+      const mark=document.createElement('b');
+      mark.textContent=row.mark;
+      li.append(name,mark);
+      list.append(li);
+    }
+    const open=el('shopGet')&&!el('shopGet').hidden;
+    box.hidden=!open||!rows.length;
+  }
   function quote(){
     const n=amount();
     for(const b of el('shopTops').children){b.setAttribute('aria-pressed',String(+b.value===n));b.disabled=issuing;}
     el('shopSum').setAttribute('aria-invalid',String(!n));
     const q=n&&pricing.quote(n);
     el('shopTotal').textContent=q?'На карту +'+money(q.game)+' игровых ₽':
-      pricing?'Укажите от 100 до 10 000 ₽ без копеек.':'Не удалось загрузить курс. Обновите страницу.';
+      pricing?'Укажите от 100 до 10 000 настоящих ₽ без копеек.':'Не удалось загрузить курс. Обновите страницу.';
     el('shopBreakdown').textContent=!q?'':q.bonus?
       money(q.base)+' + '+money(q.bonus)+' бонусом ('+q.percent+'%)':
-      money(pricing.tariff.rate)+' игровых ₽ за 1 ₽';
-    const go=el('shopGo');go.textContent=issuing?'Готовим счёт…':n?'Оплатить '+money(n)+' ₽':'Перейти к оплате';
+      money(pricing.tariff.rate)+' игровых ₽ за 1 настоящий ₽';
+    paintAfford(q?q.game:0,n);
+    const go=el('shopGo');go.textContent=issuing?'Готовим счёт…':n?'Оплатить '+money(n)+' настоящих ₽':'Перейти к оплате';
     go.disabled=issuing||lookingUpMail()||!!order||!n||!Net.pay||!Net.syncReady||!web();
     el('shopMail').disabled=el('shopSum').disabled=issuing;
   }
@@ -68,7 +87,7 @@
     const form=!!(ready&&!order&&!receipt);
     if(form&&lookingUpMail())notice.textContent='Проверяем, сохранена ли почта…';
     notice.hidden=!notice.textContent;
-    for(const id of ['shopSumRow','shopTops','shopGet','shopMailNote','shopGo'])el(id).hidden=!form;
+    for(const id of ['shopSumRow','shopTops','shopGet','shopCurrency','shopAfford','shopMailNote','shopGo'])el(id).hidden=!form;
     el('shopMailRow').hidden=!form||lookingUpMail()||savedMail&&!editingMail;
     const change=el('shopChangeMail');
     change.hidden=!form||!savedMail;
@@ -189,7 +208,7 @@
       order=j.id;remember(true);location.assign(j.url);return;
     }
     const errors={rate_limited:'Слишком много попыток. Попробуйте через несколько минут.',off:'Приём платежей временно выключен.',
-      email:'Проверьте адрес электронной почты.',no_top:'Укажите от 100 до 10 000 ₽ без копеек.'};
+      email:'Проверьте адрес электронной почты.',no_top:'Укажите от 100 до 10 000 настоящих ₽ без копеек.'};
     if(j?.err==='email'){savedMail=false;editingMail=true;show();field.focus();}
     quote();message(errors[j?.err]||('Не удалось открыть Platega'+(j?.status?(' ('+j.status+')'):'')+(j?.detail?(': '+j.detail):'')+'. Попробуйте ещё раз.'),'err');
   }
@@ -218,7 +237,7 @@
       const btn=document.createElement('button');btn.className='btn';btn.type='button';btn.value=n;
       const q=pricing.quote(n);
       btn.textContent=money(n)+' ₽';
-      btn.setAttribute('aria-label',money(n)+' ₽, '+(q.percent?'бонус '+q.percent+'%, ':'без бонуса, ')+money(q.game)+' игровых ₽');
+      btn.setAttribute('aria-label',money(n)+' настоящих ₽, '+(q.percent?'бонус '+q.percent+'%, ':'без бонуса, ')+money(q.game)+' игровых ₽');
       const badge=document.createElement('span');
       badge.textContent=q.percent?'+'+q.percent+'%':'База';
       if(!q.percent)badge.className='base';

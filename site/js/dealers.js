@@ -374,9 +374,9 @@ function dealerPayCash(w,o,q){
   player.money-=q.due;if(typeof ECON!=='undefined')ECON.last=player.money;
   const old=q.oldName;dealerGive(o);
   const she=dealerShe(w);
-  const trade=q.trade?`${she?'Зачла':'Зачёл'} «${old}» на ${fmtMoney(q.trade)}, с карты ${fmtMoney(q.due)}. `:`С карты ${fmtMoney(q.due)}. `;
-  addEvent(`Автосалон: ${o.model}${q.due?' −'+fmtMoney(q.due):''}. На карте ${fmtMoney(player.money)}`,'say');
-  return `«${o.model}» ваша. ${trade}Осталось ${fmtMoney(player.money)}. Стоит у салона — выходите и садитесь.${old?' Старую забрали.':''}`;
+  const trade=q.trade?`${she?'Зачла':'Зачёл'} «${old}» на ${fmtGame(q.trade)}, с карты ${fmtGame(q.due)}. `:`С карты ${fmtGame(q.due)}. `;
+  addEvent(`Автосалон: ${o.model}${q.due?' −'+fmtGame(q.due):''}. На карте ${fmtGame(player.money)}`,'say');
+  return `«${o.model}» ваша. ${trade}Осталось ${fmtGame(player.money)}. Стоит у салона — выходите и садитесь.${old?' Старую забрали.':''}`;
 }
 function dealerFulfill(w,place,o){
   if(player.vehicle)return 'Сначала выйдите из машины. Новую поставлю у салона, в двух сразу не уедете.';
@@ -384,26 +384,26 @@ function dealerFulfill(w,place,o){
   if((player.money||0)>=q.due)return dealerPayCash(w,o,q);
   dealerPending=o;
   const miss=q.due-(player.money||0);
-  const trade=q.trade?` «${q.oldName}» зачтём на ${fmtMoney(q.trade)}, к оплате ${fmtMoney(q.due)}.`:` К оплате ${fmtMoney(q.due)}.`;
-  return `«${o.short}» — ${fmtMoney(o.price)}.${trade} На карте ${fmtMoney(player.money)}, не хватает ${fmtMoney(miss)}. Можно в рассрочку салона: скажите «в кредит».`;
+  const trade=q.trade?` «${q.oldName}» зачтём на ${fmtGame(q.trade)}, к оплате ${fmtGame(q.due)}.`:` К оплате ${fmtGame(q.due)}.`;
+  return `«${o.short}» — ${fmtGame(o.price)}.${trade} На карте ${fmtGame(player.money)}, не хватает ${fmtGame(miss)}. Можно в рассрочку салона: скажите «в кредит».`;
 }
 function dealerCredit(w,place,o){
   if(!o)return 'Какую берёте? Назовите модель или нажмите кнопку, потом «в кредит».';
   if(player.vehicle)return 'Сначала выйдите из машины.';
-  if(player.carLoan&&player.carLoan.left>0)return `Сначала закройте рассрочку за «${player.carLoan.name}»: осталось ${fmtMoney(player.carLoan.left)}.`;
+  if(player.carLoan&&player.carLoan.left>0)return `Сначала закройте рассрочку за «${player.carLoan.name}»: осталось ${fmtGame(player.carLoan.left)}.`;
   const q=dealerQuote(o);
   if((player.money||0)>=q.due)return dealerPayCash(w,o,q);
-  if(q.due<12000)return `«${o.short}» к оплате ${fmtMoney(q.due)}. На такую сумму рассрочку не даём — нужна вся сумма. На карте ${fmtMoney(player.money)}.`;
+  if(q.due<12000)return `«${o.short}» к оплате ${fmtGame(q.due)}. На такую сумму рассрочку не даём — нужна вся сумма. На карте ${fmtGame(player.money)}.`;
   let down=Math.max(8000,Math.round(q.due*0.3/100)*100);
   if(down>q.due)down=q.due;
-  if((player.money||0)<down)return `В кредит «${o.short}»: первый взнос ${fmtMoney(down)}, дальше по ${fmtMoney(dealerDaily(q.due-down))} сорок дней. На карте ${fmtMoney(player.money)}, не хватает ${fmtMoney(down-player.money)}.`;
+  if((player.money||0)<down)return `В кредит «${o.short}»: первый взнос ${fmtGame(down)}, дальше по ${fmtGame(dealerDaily(q.due-down))} сорок дней. На карте ${fmtGame(player.money)}, не хватает ${fmtGame(down-player.money)}.`;
   player.money-=down;if(typeof ECON!=='undefined')ECON.last=player.money;
   const left=q.due-down,daily=dealerDaily(left);
   player.carLoan={left,daily,name:o.model,over:0};
   const old=q.oldName;dealerGive(o);
-  addEvent(`Автосалон: ${o.model} в рассрочку, взнос −${fmtMoney(down)}. Осталось ${fmtMoney(left)}`,'say');
+  addEvent(`Автосалон: ${o.model} в рассрочку, взнос −${fmtGame(down)}. Осталось ${fmtGame(left)}`,'say');
   const she=dealerShe(w);
-  return `${she?'Оформила':'Оформил'} «${o.model}». Взнос ${fmtMoney(down)}, дальше ${fmtMoney(daily)} каждое утро, осталось ${fmtMoney(left)}.${old?` «${old}» забрали.`:''} Машина стоит у салона.`;
+  return `${she?'Оформила':'Оформил'} «${o.model}». Взнос ${fmtGame(down)}, дальше ${fmtGame(daily)} каждое утро, осталось ${fmtGame(left)}.${old?` «${old}» забрали.`:''} Машина стоит у салона.`;
 }
 if(typeof counterPlace==='function'){const dealerPlace0=counterPlace;counterPlace=function(){
   const p=dealerPlace0();if(p&&p.kind==='shop'){const id=dealerOf(p.name);if(id){p.dealer=id;p.chain=null;}}return p;};}
@@ -412,8 +412,8 @@ if(typeof counterOffers==='function'){const dealerOff0=counterOffers;counterOffe
   return dealerOff0(place);};}
 if(typeof counterPitch==='function'){const dealerPitch0=counterPitch;counterPitch=function(w,place,offers,t){
   if(!(place&&place.dealer))return dealerPitch0(w,place,offers,t);
-  const list=(offers||[]).slice(0,4).map(o=>`${o.short} — ${fmtMoney(o.price)}`).join(', ');
-  const loan=player.carLoan&&player.carLoan.left>0?` Рассрочка за «${player.carLoan.name}» ещё ${fmtMoney(player.carLoan.left)}.`:'';
+  const list=(offers||[]).slice(0,4).map(o=>`${o.short} — ${fmtGame(o.price)}`).join(', ');
+  const loan=player.carLoan&&player.carLoan.left>0?` Рассрочка за «${player.carLoan.name}» ещё ${fmtGame(player.carLoan.left)}.`:'';
   const you=typeof counterYou==='function'?counterYou():'';
   return `${you?you+', ':''}я ${w.p.name}, менеджер. В зале: ${list}. Карта списывается сразу. Не хватает — скажите «в кредит»: взнос 30%, остальное 40 дней.${loan}`;
 };}
@@ -438,11 +438,11 @@ if(typeof econMorning==='function'){const dealerMorn0=econMorning;econMorning=fu
   const pay=Math.min(L.left,L.daily||dealerDaily(L.left));
   if((player.money||0)>=pay){player.money-=pay;if(typeof ECON!=='undefined')ECON.last=player.money;L.left-=pay;L.over=0;
     if(L.left<=0){player.carLoan=null;if(typeof phoneNote==='function')phoneNote('Автосалон','Рассрочка за машину закрыта','loan',true);else addEvent('Автосалон: рассрочка закрыта','say');}
-    else if(typeof phoneNote==='function')phoneNote('Автосалон',`Платёж за «${L.name}» −${fmtMoney(pay)}. Осталось ${fmtMoney(L.left)}`,'loan');
-    else addEvent(`Автосалон: платёж −${fmtMoney(pay)}. Осталось ${fmtMoney(L.left)}`);
+    else if(typeof phoneNote==='function')phoneNote('Автосалон',`Платёж за «${L.name}» −${fmtGame(pay)}. Осталось ${fmtGame(L.left)}`,'loan');
+    else addEvent(`Автосалон: платёж −${fmtGame(pay)}. Осталось ${fmtGame(L.left)}`);
     if(typeof saveState==='function')saveState();}
   else{L.over=(L.over||0)+1;const pen=Math.round(pay*0.1);L.left+=pen;
-    const line=`Не хватило ${fmtMoney(pay)} за «${L.name}». Просрочка ${L.over} дн., пени +${fmtMoney(pen)}`;
+    const line=`Не хватило ${fmtGame(pay)} за «${L.name}». Просрочка ${L.over} дн., пени +${fmtGame(pen)}`;
     if(typeof phoneNote==='function')phoneNote('Автосалон',line,'debt',true);else addEvent('Автосалон: '+line,'alert');}
 };}
 (function dealerPics(){if(typeof document==='undefined'||typeof Image==='undefined')return;

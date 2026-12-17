@@ -122,7 +122,7 @@ function render(){
   if(z>1.2)for(const s of world.stops){if(s.x<vx0||s.x>vx1||s.y<vy0||s.y>vy1)continue;visibleStops.push(s);drawStop(s,night);}
   // ---- прокат и своя машина
   for(const r of rentals){if(r.x<vx0||r.x>vx1||r.y<vy0||r.y>vy1)continue;if(r.kind==='scooter')drawScooter(r.x,r.y,r.hx,r.hy);else if(r.kind==='bike')drawBicycle(r.x,r.y,r.hx,r.hy);else drawCarSprite(r.x,r.y,r.hx,r.hy,4.5,1.9,r.color,'share',t,null);}
-  if(ownCar&&(ownCar.parked||ownCar.towed)&&ownCar.x>vx0&&ownCar.x<vx1&&ownCar.y>vy0&&ownCar.y<vy1)drawCarSprite(ownCar.x,ownCar.y,ownCar.hx,ownCar.hy,ownCar.len||4.6,ownCar.wid||1.9,ownCar.color,'own',t,null);
+  if(ownCar&&(ownCar.parked||ownCar.towed)&&ownCar.x>vx0&&ownCar.x<vx1&&ownCar.y>vy0&&ownCar.y<vy1)drawCarSprite(ownCar.x,ownCar.y,ownCar.hx,ownCar.hy,ownCar.len||4.6,ownCar.wid||1.9,ownCar.color,'own',t,{neon:!!(player.cosmetics&&player.cosmetics.carneon)});
   if(typeof syncOwnCarPin==='function')syncOwnCarPin();
   // ---- происшествия: обломки, конусы
   for(const ac of accidents){if(ac.medical)continue;ctx.fillStyle='rgba(40,30,20,.5)';for(let i=0;i<6;i++){ctx.beginPath();ctx.arc(ac.x+Math.cos(i*1.3)*(1+i*0.5),ac.y+Math.sin(i*1.7)*(1+i*0.4),0.3,0,TAU);ctx.fill();}if(ac.police&&ac.police.state==='scene'){ctx.fillStyle='#F2651F';for(let i=0;i<4;i++){const an=i*1.57+0.7;ctx.beginPath();ctx.arc(ac.x+Math.cos(an)*7,ac.y+Math.sin(an)*7,0.5,0,TAU);ctx.fill();}}}
@@ -135,7 +135,7 @@ function render(){
   if(z>1.5){for(const w of walkers){if(w.bus||w.inside||w.x<vx0-5||w.x>vx1+5||w.y<vy0-5||w.y>vy1+5)continue;if(w.state==='hurt')continue;if((w.ferzMan||(w.p&&w.p.ferz))&&typeof ferzAura==='function')ferzAura(w.x,w.y,6);drawPerson(w.x,w.y,w.hx,w.hy,w.p,w.phase,{waving:!!w.courtWaveUntil&&performance.now()<w.courtWaveUntil,seated:!!w.courtSeated,moving:w.state==='walk'||w.state==='cross'||!!w.mv||!!w.walking,scale:1.7,filming:w.filming,time:t});}
     for(const w of walkers){if(w.state==='hurt'&&w.x>vx0&&w.x<vx1&&w.y>vy0&&w.y<vy1)drawPerson(w.x,w.y,w.hx,w.hy,w.p,0,{lying:true,scale:1.5});}}
   // ---- игрок и другие игроки
-  for(const pr of peerRender.values()){if(pr.b)continue;const moved=Math.hypot(pr.x-(pr._lx??pr.x),pr.y-(pr._ly??pr.y))>0.02;pr._lx=pr.x;pr._ly=pr.y;if(moved)pr.phase=(pr.phase||0)+0.42;const persona=Object.assign({clothes:pr.c||'#4A90E2',skin:'#F1D3B5',hair:'#2B1B12',role:'player'},pr.look);persona.moving=moved;persona.phase=pr.phase||0;if(pr.veh)pr.veh.speed=moved?8:0;drawPlayerWorld(pr.x,pr.y,pr.hx,pr.hy,pr.veh,persona,t,false,pr.mapPortrait&&pr.img);}
+  for(const pr of peerRender.values()){if(pr.b)continue;const moved=Math.hypot(pr.x-(pr._lx??pr.x),pr.y-(pr._ly??pr.y))>0.02;pr._lx=pr.x;pr._ly=pr.y;if(moved)pr.phase=(pr.phase||0)+0.42;const persona=Object.assign({clothes:pr.c||'#4A90E2',skin:'#F1D3B5',hair:'#2B1B12',role:'player'},pr.look);persona.cs=pr.cs||{};persona.moving=moved;persona.phase=pr.phase||0;if(pr.veh)pr.veh.speed=moved?8:0;drawPlayerWorld(pr.x,pr.y,pr.hx,pr.hy,pr.veh,persona,t,false,pr.mapPortrait&&pr.img);}
   if(!player.bus&&!player.inside){if(!player.vehicle&&typeof ferzOn==='function'&&ferzOn()&&typeof ferzAura==='function')ferzAura(player.x,player.y,2.15);drawPlayerWorld(player.x,player.y,player.hx,player.hy,player.vehicle?{kind:player.vehicle.kind,color:player.vehicle.color,crashed:player.vehicle.crashedLook,onRoad:player.vehicle.onRoad,speed:player.vehicle.speed||0,ferz:!!player.vehicle.ferz,spec:player.vehicle.spec,plate:player.vehicle.plate}:null,myLook(),t,true,myMapPortrait());}
   if(z>=3)drawJourneyHints(t*1000,vx0,vy0,vx1,vy1);
   // линия навигатора: оставшийся путь пешком или на машине
@@ -171,11 +171,12 @@ function render(){
   ctx.font='700 11px "JetBrains Mono",monospace';ctx.textAlign='center';ctx.textBaseline='middle';
   for(const b of buses){if(b.x<vx0||b.x>vx1||b.y<vy0||b.y>vy1)continue;const [sx,sy]=toS(b.x,b.y);const bounds=drawRouteBadge(b,sx,sy,z);if(bounds)transitBounds.push(bounds);}
   if(z>2.6&&visibleStops.length)drawStopNames(toS,z,visibleStops,transitBounds,night);
+  drawCosmeticLights(toS);
   {// в толпе подписываем только ближайших, иначе имена слипаются в кашу
     const arr=[...peerRender.values()];if(arr.length>12)arr.sort((a,b)=>Math.hypot(a.x-player.x,a.y-player.y)-Math.hypot(b.x-player.x,b.y-player.y));
-    for(let i=0;i<arr.length;i++){const pr=arr[i];if(i>=12&&!pr.say)continue;const [sx,sy]=toS(pr.x,pr.y);if(sx<-60||sx>W+60||sy<-60||sy>H+60)continue;labelPlayer(sx,sy-Math.max(1.2*z,pr.mapPortrait&&pr.img?15:8),pr.name,false,pr.mapPortrait&&!pr.veh?null:pr.img,pr.look&&pr.look.frame);}}
+    for(let i=0;i<arr.length;i++){const pr=arr[i];if(i>=12&&!pr.say)continue;const [sx,sy]=toS(pr.x,pr.y);if(sx<-60||sx>W+60||sy<-60||sy>H+60)continue;labelPlayer(sx,sy-Math.max(1.2*z,pr.mapPortrait&&pr.img?15:8),pr.name,false,pr.mapPortrait&&!pr.veh?null:pr.img,pr.look&&pr.look.frame,!!(pr.cs&&pr.cs.namegold));}}
   let playerNameBox=null;
-  if(!player.bus&&!player.inside){const [sx,sy]=toS(player.x,player.y);playerNameBox=labelPlayer(sx,sy-Math.max((player.vehicle?2.2:1.2)*z,myMapPortrait()?15:9),player.name,true,myMapPortrait()&&!player.vehicle?null:player.avatarImg,myLook().frame);}
+  if(!player.bus&&!player.inside){const [sx,sy]=toS(player.x,player.y);playerNameBox=labelPlayer(sx,sy-Math.max((player.vehicle?2.2:1.2)*z,myMapPortrait()?15:9),player.name,true,myMapPortrait()&&!player.vehicle?null:player.avatarImg,myLook().frame,!!(player.cosmetics&&player.cosmetics.namegold));}
   window.cityStatues?.draw(toS,z);
   drawRallyLabels(toS,z);
   drawCrowd(toS,z);drawSpeedCams(toS,z);drawCityBubbles(toS,z);
@@ -785,6 +786,7 @@ function drawCarSprite(x,y,hx,hy,L,Wd,color,kind,t,ex){ctx.save();ctx.translate(
     ctx.fillStyle='#F4F4F4';ctx.fillRect(-L/2+0.08,-0.26,0.14,0.52);ctx.fillStyle='#F4F4F4';ctx.fillRect(L/2-0.22,-0.26,0.14,0.52);}
   ctx.fillStyle='#FFF6D0';ctx.fillRect(L/2-0.35,-Wd/2+0.15,0.3,0.35);ctx.fillRect(L/2-0.35,Wd/2-0.5,0.3,0.35);
   ctx.fillStyle='#E53935';ctx.fillRect(-L/2+0.05,-Wd/2+0.15,0.25,0.35);ctx.fillRect(-L/2+0.05,Wd/2-0.5,0.25,0.35);
+  if(ex&&ex.neon){ctx.strokeStyle='#5CFFF6';ctx.lineWidth=0.28;rrect(ctx,-L/2,-Wd/2,L,Wd,0.45);ctx.stroke();ctx.strokeStyle='#FF4AD8';ctx.lineWidth=0.12;rrect(ctx,-L/2+0.18,-Wd/2+0.16,L-0.36,Wd-0.32,0.35);ctx.stroke();ctx.fillStyle='rgba(92,255,246,.7)';ctx.fillRect(-L/2,-Wd/2-0.16,L,0.16);ctx.fillStyle='rgba(255,74,216,.7)';ctx.fillRect(-L/2,Wd/2,L,0.16);}
   if(kind==='police'){ctx.fillStyle='#2D4A9E';ctx.fillRect(-L/2+0.6,-Wd/2,L-1.2,0.32);ctx.fillRect(-L/2+0.6,Wd/2-0.32,L-1.2,0.32);if(ex&&ex.flash&&!reduceMotion){const on=Math.floor(t*6)%2===0;ctx.fillStyle=on?'#2F6BFF':'#FF3B3B';ctx.fillRect(-0.35,-0.65,0.7,0.5);ctx.fillStyle=on?'#FF3B3B':'#2F6BFF';ctx.fillRect(-0.35,0.15,0.7,0.5);}else{ctx.fillStyle='#2D4A9E';ctx.fillRect(-0.35,-0.65,0.7,1.3);}}
   if(kind==='amb'){ctx.fillStyle='#D8323C';ctx.fillRect(-0.3,-0.8,0.6,1.6);ctx.fillRect(-0.9,-0.3,1.8,0.6);ctx.fillRect(-L/2+0.5,-Wd/2,L-1,0.25);ctx.fillRect(-L/2+0.5,Wd/2-0.25,L-1,0.25);if(ex&&ex.flash&&!reduceMotion){const on=Math.floor(t*6)%2===0;ctx.fillStyle=on?'#2F6BFF':'#8CB4FF';ctx.fillRect(L*0.28,-0.7,0.5,0.45);ctx.fillRect(L*0.28,0.25,0.5,0.45);}}
   if(kind==='taxi'){ctx.fillStyle='#222';for(let i=0;i<4;i++){ctx.fillRect(-L/2+0.4+i*0.9,-Wd/2,0.45,0.22);ctx.fillRect(-L/2+0.85+i*0.9,Wd/2-0.22,0.45,0.22);}ctx.fillStyle='#FFD54F';ctx.fillRect(-0.4,-0.35,0.8,0.7);}
@@ -839,10 +841,28 @@ function drawMapPortrait(x,y,r,img,me){
   ctx.beginPath();ctx.arc(x,y,r,0,TAU);ctx.strokeStyle=me?'#186846':'#203745';ctx.lineWidth=r*.22;ctx.stroke();
   ctx.strokeStyle='#fff';ctx.lineWidth=r*.09;ctx.stroke();
 }
+function cosmeticBag(me,persona){return me?(player&&player.cosmetics||{}):(persona&&persona.cs||{});}
+function drawCosmeticAura(x,y,r){ctx.save();const g=ctx.createRadialGradient(x,y,r*0.15,x,y,r);g.addColorStop(0,'rgba(255,214,90,.72)');g.addColorStop(0.55,'rgba(255,186,40,.28)');g.addColorStop(1,'rgba(255,186,40,0)');ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,TAU);ctx.fill();ctx.restore();}
+// Свечение поверх ночного затемнения: иначе аура и неон гаснут вместе с улицей.
+function drawCosmeticLights(toS){
+  ctx.save();ctx.setTransform(DPR,0,0,DPR,0,0);
+  const glow=(x,y)=>{const [sx,sy]=toS(x,y),r=Math.max(26,3.1*(cam.z||1));const g=ctx.createRadialGradient(sx,sy,r*0.1,sx,sy,r);g.addColorStop(0,'rgba(255,220,90,.7)');g.addColorStop(0.5,'rgba(255,170,30,.32)');g.addColorStop(1,'rgba(255,170,30,0)');ctx.fillStyle=g;ctx.beginPath();ctx.arc(sx,sy,r,0,TAU);ctx.fill();};
+  const neon=(x,y,hx,hy,L,Wd)=>{const [sx,sy]=toS(x,y),z=cam.z||1;ctx.save();ctx.translate(sx,sy);ctx.rotate(Math.atan2(hy||0,hx||1));ctx.strokeStyle='#7AFFF8';ctx.lineWidth=Math.max(2.5,0.28*z);ctx.strokeRect(-L*z/2,-Wd*z/2,L*z,Wd*z);ctx.strokeStyle='#FF4AD8';ctx.lineWidth=Math.max(1.4,0.12*z);ctx.strokeRect(-L*z/2+3,-Wd*z/2+2,L*z-6,Wd*z-4);ctx.restore();};
+  const carish=k=>k&&k!=='scooter'&&k!=='bike'&&k!=='moto';
+  if(player.cosmetics&&!player.bus&&!player.inside){
+    if(player.cosmetics.aura)glow(player.x,player.y);
+    if(player.cosmetics.carneon&&player.vehicle&&carish(player.vehicle.kind))neon(player.x,player.y,player.hx,player.hy,(player.vehicle.spec&&player.vehicle.spec.len)||4.6,(player.vehicle.spec&&player.vehicle.spec.wid)||1.9);
+    else if(player.cosmetics.carneon&&typeof ownCar!=='undefined'&&ownCar&&(ownCar.parked||ownCar.towed))neon(ownCar.x,ownCar.y,ownCar.hx,ownCar.hy,ownCar.len||4.6,ownCar.wid||1.9);
+  }
+  for(const pr of peerRender.values()){if(pr.b||pr.room)continue;if(pr.cs&&pr.cs.aura)glow(pr.x,pr.y);if(pr.cs&&pr.cs.carneon&&pr.veh&&carish(pr.veh.kind))neon(pr.x,pr.y,pr.hx,pr.hy,(pr.veh.spec&&pr.veh.spec.len)||4.6,(pr.veh.spec&&pr.veh.spec.wid)||1.9);}
+  ctx.restore();
+}
 function drawPlayerWorld(x,y,hx,hy,veh,persona,t,me,photo){
+  const bag=cosmeticBag(me,persona);
+  if(bag.aura)drawCosmeticAura(x,y,veh?4.6:2.7);
   if(veh){if(veh.kind==='scooter'){drawScooter(x,y,hx,hy);drawPerson(x-hx*0.1,y-hy*0.1,hx,hy,persona,0,{moving:false,ring:me,scale:1.3});}
     else if(veh.kind==='bike'){drawBicycle(x,y,hx,hy);drawPerson(x-hx*.15,y-hy*.15,hx,hy,persona,0,{moving:false,ring:me,scale:1.15});}
-    else{if(veh.ferz&&typeof ferzAura==='function')ferzAura(x,y,4.6);drawCarSprite(x,y,hx,hy,veh.kind==='own'?(veh.spec&&veh.spec.len||4.6):4.5,veh.kind==='own'?(veh.spec&&veh.spec.wid||1.9):1.9,veh.ferz?'#141414':(veh.kind==='taxi'?'#F4C542':(veh.color||'#C62828')),veh.kind==='own'?'own':veh.kind==='taxi'?'taxi':'share',t,{crashed:veh.crashed,roll:veh.crashed?0:(veh.speed||0)});}
+    else{if(veh.ferz&&typeof ferzAura==='function')ferzAura(x,y,4.6);drawCarSprite(x,y,hx,hy,veh.kind==='own'?(veh.spec&&veh.spec.len||4.6):4.5,veh.kind==='own'?(veh.spec&&veh.spec.wid||1.9):1.9,veh.ferz?'#141414':(veh.kind==='taxi'?'#F4C542':(veh.color||'#C62828')),veh.kind==='own'?'own':veh.kind==='taxi'?'taxi':'share',t,{crashed:veh.crashed,roll:veh.crashed?0:(veh.speed||0),neon:!!bag.carneon});}
     if(veh.ferz&&typeof ferzMark==='function')ferzMark({x,y,hx,hy,wid:veh.spec&&veh.spec.wid||2.1,plate:veh.plate||'ХАН 999',who:me?'Вы · Ферзь':'Ферзь'});
     if(me){ctx.strokeStyle='rgba(43,176,98,.9)';ctx.lineWidth=0.25;ctx.beginPath();ctx.arc(x,y,veh.kind==='scooter'||veh.kind==='bike'?1.3:3.1,0,TAU);ctx.stroke();}return;}
   if(player.state==='hurt'&&me){drawPerson(x,y,hx,hy,persona,0,{lying:true,scale:1.5});return;}
@@ -851,11 +871,12 @@ function drawPlayerWorld(x,y,hx,hy,veh,persona,t,me,photo){
   const phase=me?player.phase:(persona&&Number.isFinite(persona.phase)?persona.phase:0);
   const moving=me?!!player.stepping:!!(persona&&persona.moving);
   drawPerson(x,y,hx,hy,persona,phase,{moving,ring:me,scale:1.8,time:cityAnimT});}
-function labelPlayer(sx,sy,name,me,img,frame){ctx.save();ctx.font='600 12px "IBM Plex Sans",system-ui';ctx.textAlign='left';ctx.textBaseline='middle';const tw=ctx.measureText(name).width;const aw=img?22:0;const w=tw+14+aw;const x0=sx-w/2,y0=sy-26;
-  ctx.fillStyle=me?'rgba(43,176,98,.95)':'rgba(20,30,26,.85)';rrect(ctx,x0,y0,w,22,8);ctx.fill();
+function labelPlayer(sx,sy,name,me,img,frame,gold){ctx.save();ctx.font='600 12px "IBM Plex Sans",system-ui';ctx.textAlign='left';ctx.textBaseline='middle';const tw=ctx.measureText(name).width;const aw=img?22:0;const w=tw+14+aw;const x0=sx-w/2,y0=sy-26;
+  ctx.fillStyle=gold?'#E6A817':me?'rgba(43,176,98,.95)':'rgba(20,30,26,.85)';rrect(ctx,x0,y0,w,22,8);ctx.fill();
+  if(gold){ctx.strokeStyle='#FFF6C8';ctx.lineWidth=2;rrect(ctx,x0,y0,w,22,8);ctx.stroke();}
   if(frame)drawNameFrame(frame,x0,y0,w);
   if(img){ctx.save();ctx.beginPath();ctx.arc(x0+12,y0+11,9,0,TAU);ctx.clip();ctx.drawImage(img,x0+3,y0+2,18,18);ctx.restore();}
-  ctx.fillStyle=me?'#0B2B17':'#fff';ctx.fillText(name,x0+7+aw,y0+11.5);ctx.restore();
+  ctx.fillStyle=gold?'#3A2500':me?'#0B2B17':'#fff';ctx.fillText(name,x0+7+aw,y0+11.5);ctx.restore();
   if(me&&cam.z>=3)return {x:x0-3,y:y0-4,w:w+(frame?17:6),h:30};}
 // рамка имени из вещей: обводка; «значок» — точка у имени, «снежинка» — ❄ сбоку, «гирлянда» — огоньки по верху
 function drawNameFrame(f,x0,y0,w){ctx.save();if(f.k!=='pin'){ctx.strokeStyle=f.c;ctx.lineWidth=f.k==='thread'?1:2.2;rrect(ctx,x0-1.5,y0-1.5,w+3,25,9.5);ctx.stroke();}

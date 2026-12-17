@@ -38,6 +38,7 @@ function sharedPeerAction(){
 function drawSharedPeople(){
   for(const pr of peerRender.values()){if(!sharedPeerHere(pr))continue;
     const home=interior&&interior.kind==='home'&&Math.hypot(pr.ix-3.2,pr.iy-(interior.h-1.9))<1.7;
+    if(pr.cs&&pr.cs.aura&&typeof drawCosmeticAura==='function')drawCosmeticAura(pr.ix,pr.iy,1.15);
     drawPerson(pr.ix,pr.iy,pr.ihx,pr.ihy,Object.assign({clothes:pr.c,skin:'#F1D3B5',hair:'#2B1B12',role:'player'},pr.look),pr.iphase||0,{scale:.55,seated:home||pr.socialSeat,moving:!home&&!pr.socialSeat&&Math.hypot((pr.itx??pr.ix)-pr.ix,(pr.ity??pr.iy)-pr.iy)>0.03,time:cityAnimT});}
 }
 function sharedTappedPeer(it,x,y){
@@ -57,7 +58,7 @@ function drawSharedLabels(it){
     const name=(pr.rl==='barista'?'☕ ':'')+(pr.name.length>20?pr.name.slice(0,19)+'…':pr.name),sy=it.oy+(pr.iy-.55)*it.iz;
     const b=box(it.ox+pr.ix*it.iz,sy,name,pr.img);b.x=clamp(b.x,b.w/2+4,W-b.w/2-4);
     if(placed.some(a=>Math.abs(a.x-b.x)<(a.w+b.w)/2+3&&Math.abs(a.y-b.y)<(a.h+b.h)/2+3))continue;
-    placed.push(b);hits.push({b,pr});count++;labelPlayer(b.x,sy,name,false,pr.img,pr.look&&pr.look.frame);
+    placed.push(b);hits.push({b,pr});count++;labelPlayer(b.x,sy,name,false,pr.img,pr.look&&pr.look.frame,!!(pr.cs&&pr.cs.namegold));
   }ctx.restore();
 }
 function sharedCanHear(pr,s){

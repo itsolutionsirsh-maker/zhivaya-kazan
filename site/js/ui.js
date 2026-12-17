@@ -18,13 +18,13 @@ function uiFeedRemaining(at,now){return Math.max(0,5500-(now-at));}
   const status=document.getElementById('hudStatus'),wallet=document.getElementById('hudWallet');
   const compactMoney=new Intl.NumberFormat('ru-RU',{notation:'compact',maximumFractionDigits:1});
   const text=(el,s)=>{if(el&&el.textContent!==s)el.textContent=s;};
-  const moneyText=(n,compact)=>compact&&Math.abs(n)>=100000?compactMoney.format(n)+' ₽':fmtMoney(n);
+  const moneyText=(n,compact)=>compact&&Math.abs(n)>=100000?compactMoney.format(n)+' игровых ₽':fmtGame(n);
   const setExpanded=on=>{if(needs.getAttribute('aria-expanded')===String(on))return;status.setAttribute('aria-expanded',String(on));needs.setAttribute('aria-expanded',String(on));window.uiUpdateHud();};
   window.uiUpdateHud=function(){
     const compact=phone.matches;
     const owed=(player.debt||0)+(typeof ECON!=='undefined'?(ECON.owed||0)+(ECON.loan?ECON.loan.left||0:0):0);
-    text(money,moneyText(player.money,compact));money.title=fmtMoney(player.money);
-    debt.hidden=owed<=0;text(debt,(compact?'⚖ ':'Долг: ')+moneyText(owed,compact));debt.title='Долг за жильё, по суду и кредиту: '+fmtMoney(owed);
+    text(money,moneyText(player.money,compact));money.title=fmtGame(player.money);
+    debt.hidden=owed<=0;text(debt,(compact?'⚖ ':'Долг: ')+moneyText(owed,compact));debt.title='Долг за жильё, по суду и кредиту: '+fmtGame(owed);
     if(phone.matches)status.setAttribute('aria-label',`${fmtTime()} · Состояние персонажа`);
   };
   status.addEventListener('click',()=>setExpanded(status.getAttribute('aria-expanded')!=='true'));

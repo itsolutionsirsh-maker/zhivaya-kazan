@@ -91,6 +91,7 @@ function Wallet(be,opt){opt=opt||{};const L=Object.assign({},LIM,opt.limits||{})
     const amt=local(w,id,req,t);res.push(amt===req?{id:cid,amt,req}:{id:cid,amt,req,cut:req-amt});}}
   // сохранение принято: o = {prior: прежнее state на сервере, incoming: пришедшее state, wal: {who, ops}};
   // write() — запись сохранения, в той же транзакции. Ответ — баланс, отпечаток и итог по каждой операции
+  const portraitPrice=require('../../site/js/spend-catalog.js').PORTRAIT.price;
   const portraitOp='shop:map-portrait';
   function ownsMapPortrait(k){return !!be.op(k,portraitOp);}
   function commit(k,o,write){o=o||{};return be.tx(()=>{const t=now();let w=be.get(k);const init=w?null:(w=create(k,o.prior,o.incoming,t)).migrated;
@@ -103,10 +104,10 @@ function Wallet(be,opt){opt=opt||{};const L=Object.assign({},LIM,opt.limits||{})
     let portraitOwned=ownsMapPortrait(k),portraitError=null,portraitBought=false;
     if(wal&&wal.buyMapPortrait===true&&!portraitOwned){
       if(!hasWho||other)portraitError='sync';
-      else if(w.bal<1000)portraitError='funds';
+      else if(w.bal<portraitPrice)portraitError='funds';
       else{
-        w.bal-=1000;w.updated=t;
-        journal(w,{id:portraitOp,amt:-1000,kind:'cosmetic',why:'Фото вместо фигурки на карте'},t);
+        w.bal-=portraitPrice;w.updated=t;
+        journal(w,{id:portraitOp,amt:-portraitPrice,kind:'cosmetic',why:'Фото вместо фигурки на карте'},t);
         portraitOwned=true;portraitBought=true;
       }
     }
