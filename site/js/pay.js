@@ -33,13 +33,15 @@
     const v=el('shopSum').value;
     return /^\d+$/.test(v)&&+v>=100&&+v<=10000?+v:0;
   }
+  // Запрос статуса также возвращает признак сохранённой почты. Сумму можно выбирать сразу.
+  const lookingUpMail=()=>!savedMail&&!editingMail&&(!checked||checking);
   function quote(){
     const n=amount();
     for(const b of el('shopTops').children){b.setAttribute('aria-pressed',String(+b.value===n));b.disabled=issuing;}
     el('shopSum').setAttribute('aria-invalid',String(!n));
     el('shopGet').textContent=n?'На карту +'+money(n*100)+' игровых ₽':'Укажите от 100 до 10 000 ₽ без копеек.';
     const go=el('shopGo');go.textContent=issuing?'Готовим счёт…':n?'Оплатить '+money(n)+' ₽':'Перейти к оплате';
-    go.disabled=issuing||!!order||!n||!Net.pay||!Net.syncReady||!web();
+    go.disabled=issuing||lookingUpMail()||!!order||!n||!Net.pay||!Net.syncReady||!web();
     el('shopMail').disabled=el('shopSum').disabled=issuing;
   }
   function show(){
@@ -57,11 +59,15 @@
     notice.textContent=!site?'Пополнение в этом приложении недоступно.':
       !Net.acct?'Нет связи с сервером игры. Проверьте подключение.':
       !Net.pay?'Приём платежей временно выключен.':acct&&!Net.syncReady?'Проверяем аккаунт…':'';
-    notice.hidden=!notice.textContent;
     const form=!!(ready&&!order&&!receipt);
+    if(form&&lookingUpMail())notice.textContent='Проверяем, сохранена ли почта…';
+    notice.hidden=!notice.textContent;
     for(const id of ['shopSumRow','shopTops','shopGet','shopMailNote','shopGo'])el(id).hidden=!form;
-    el('shopMailRow').hidden=!form||savedMail&&!editingMail;
-    el('shopChangeMail').hidden=!form||!savedMail||editingMail;
+    el('shopMailRow').hidden=!form||lookingUpMail()||savedMail&&!editingMail;
+    const change=el('shopChangeMail');
+    change.hidden=!form||!savedMail;
+    change.disabled=issuing;
+    change.textContent=editingMail?'Использовать сохранённую почту':'Используем сохранённую почту · Изменить';
     el('shopAgain').hidden=!ready||!receipt;
     el('shopClose').textContent=receipt?'Вернуться в игру':'Закрыть';
     el('shopRetry').hidden=!ready||!order||checking;
@@ -117,14 +123,18 @@
     clearTimeout(timer);checked=checking=true;
     el('shopRetry').hidden=el('shopOther').hidden=true;
     if(id)message('Проверяем платёж в Platega…');
+    else if(lookingUpMail())timer=setTimeout(()=>{
+      if(current(g,k)&&checking&&!issuing){editingMail=true;show();}
+    },2500);
     let j;try{j=await acctCall('pay',{token:k,check:1,id:id||undefined});}catch{}
     if(!current(g,k))return;
-    checking=false;
+    clearTimeout(timer);checking=false;
     if(j?.err==='auth')return expired(k);
     if(j?.ok&&j.hasEmail===false)savedMail=false;
-    if(j?.ok&&j.hasEmail&&!el('shopMail').value){
+    if(j?.ok&&j.hasEmail){
+      const mail=el('shopMail');
+      if(!savedMail)editingMail=!!mail.value||document.activeElement===mail;
       savedMail=true;
-      if(document.activeElement===el('shopMail'))editingMail=true;
     }
     if(!id){
       show();
@@ -150,7 +160,7 @@
     el('shopRetry').hidden=el('shopOther').hidden=false;
   }
   async function pay(){
-    if(!acct||!Net.pay||!Net.syncReady||issuing||order||receipt||!web())return;
+    if(!acct||!Net.pay||!Net.syncReady||issuing||order||receipt||!web()||lookingUpMail())return;
     const n=amount(),field=el('shopMail'),reuse=savedMail&&!editingMail,email=reuse?'':field.value.trim().toLowerCase();
     if(!n){quote();el('shopSum').focus();return;}
     if(!reuse&&(!/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(email)||!field.validity.valid)){
@@ -184,7 +194,12 @@
     el('balanceTopUp').onclick=open;el('shopClose').onclick=()=>{if(!acct&&typeof tgwClear==='function')tgwClear();close();};
     el('shopTg').onclick=()=>{remember(true);acctTgStart();};
     el('shopPin').onclick=()=>{close(true);remember(true);openAccount('shop',true);};
-    el('shopChangeMail').onclick=()=>{editingMail=true;show();el('shopMail').focus();};
+    el('shopChangeMail').onclick=()=>{
+      if(issuing||!savedMail)return;
+      editingMail=!editingMail;
+      el('shopMail').removeAttribute('aria-invalid');message();show();
+      if(editingMail)el('shopMail').focus();
+    };
     el('shopAgain').onclick=()=>{receipt=false;message();show();};
     for(const n of [100,300,500,1000]){
       const btn=document.createElement('button');btn.className='btn';btn.type='button';btn.value=n;
