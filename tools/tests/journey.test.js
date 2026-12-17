@@ -9,7 +9,7 @@ const read=file=>fs.readFileSync(path.join(__dirname,'../../site/js',file),'utf8
 const main=read('main.js'),folk=read('folk.js');
 function section(text,start,end){const a=text.indexOf(start),b=text.indexOf(end,a);assert.ok(a>=0&&b>a,`Missing source boundaries: ${start}`);return text.slice(a,b);}
 const copy=value=>JSON.parse(JSON.stringify(value));
-function element(){return {children:[],hidden:false,textContent:'',innerHTML:'',value:'',style:{},events:{},append(...n){this.children.push(...n);},addEventListener(k,fn){this.events[k]=fn;},focus(){}};}
+function element(){return {children:[],hidden:false,textContent:'',innerHTML:'',value:'',style:{},classList:{add(){},remove(){},toggle(){},contains(){return false;}},events:{},append(...n){this.children.push(...n);},addEventListener(k,fn){this.events[k]=fn;},focus(){}};}
 function game(storage=new Map()){
   const nodes=[[0,0],[50,0],[500,0],[1000,0]],links=[[1],[0,2],[1,3],[2]];
   const ped={name:'ped',links},car={name:'car',links};
@@ -20,7 +20,7 @@ function game(storage=new Map()){
     WALK_SPEED:2,GAME_SCALE:4,ECON:{owed:0,carCond:100},cam:{x:0,y:0,z:6,zt:6},SIT:{dossier:[]},
     cars:[],buses:[],walkers:[],flags:{},keys:{},joyVec:[0,0],weather:{kind:'clear'},FOLK:{list:[]},
     performance:{now:()=>1000},Math:Object.create(Math),TAU:Math.PI*2,setTimeout:()=>0,clearTimeout:()=>{},
-    $:s=>{if(!dom.has(s))dom.set(s,element());return dom.get(s);},document:{createElement:element},
+    $:s=>{if(!dom.has(s))dom.set(s,element());return dom.get(s);},document:{createElement:element,getElementById:()=>null},
     localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,String(v)),removeItem:k=>storage.delete(k)},
     addEvent:t=>events.push(t),setHint:t=>hints.push(t),dist:(x,y,a,b)=>Math.hypot(x-a,y-b),
     clamp:(n,a,b)=>Math.min(b,Math.max(a,n)),fmtMoney:n=>n+' ₽',pedCost:()=>1,carCost:()=>1,

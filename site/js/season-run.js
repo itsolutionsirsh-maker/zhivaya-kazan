@@ -16,6 +16,12 @@ function seasonSoon(){const S=seasonData();if(!S)return false;const d=mskDate();
 function seasonState(){const S=seasonData();const id=S?S.id:'';if(!PROG.season||PROG.season.id!==id)PROG.season={id,lvl:0,xp:0,paid:false};return PROG.season;}
 function invList(){if(!Array.isArray(PROG.inv))PROG.inv=[];return PROG.inv;}
 function wearState(){if(!PROG.wear||typeof PROG.wear!=='object')PROG.wear={};return PROG.wear;}
+// Примерка в витрине «Стиль»: видно только у себя, в сохранение и к соседям не уходит.
+let stylePreviewId=null;
+function styleTry(id){const it=shopItem(id);stylePreviewId=it?it.id:null;_look.k='';return stylePreviewId;}
+function styleTryStop(){stylePreviewId=null;_look.k='';}
+function styleTrying(){return stylePreviewId;}
+function styleCarPreview(){if(!stylePreviewId)return null;const it=shopItem(stylePreviewId);return it&&it.kind==='car-color'?itemColor(it):null;}
 // опыт сезона; quiet — без своей строки в ленте (опыт допишет тот, кто вызвал). Возвращает, сколько начислено.
 function seasonXP(n,why,quiet){const S=seasonData();if(!S||!seasonOn()||!(n>0))return 0;const st=seasonState();if(st.lvl>=S.levels.length)return 0;
   st.xp+=n;const up=[];while(st.lvl<S.levels.length&&st.xp>=(S.levels[st.lvl].xp||100)){st.xp-=S.levels[st.lvl].xp||100;up.push(S.levels[st.lvl]);st.lvl++;}
@@ -33,10 +39,11 @@ function seasonReward(S,L){const r=L.free||{};if(r.money)player.money+=r.money;c
 function invAdd(it){const inv=invList();if(!inv.includes(it.id))inv.push(it.id);if(typeof interior!=='undefined'&&interior)homeItemsSync(interior);const slot=WEAR_SLOT[it.kind];if(!slot)return false;const w=wearState();if(w[slot])return false;w[slot]=it.id;wearApply();return true;}
 function wearPut(id){const it=shopItem(id);if(!it||!invList().includes(id))return;const slot=WEAR_SLOT[it.kind];if(!slot)return;wearState()[slot]=id;wearApply();progSave();}
 function wearOff(slot){delete wearState()[slot];wearApply();progSave();}
-function wornItem(slot){const id=wearState()[slot];return id&&invList().includes(id)?shopItem(id):null;}
+function wornItem(slot,preview){if(preview!==false&&stylePreviewId){const it=shopItem(stylePreviewId);if(it&&WEAR_SLOT[it.kind]===slot)return it;}
+  const id=wearState()[slot];return id&&invList().includes(id)?shopItem(id):null;}
 // машина и соседи узнают о смене сразу
 function wearApply(){if(typeof ownCar!=='undefined'&&ownCar)ownCar.color=wornCarColor()||player.carColor;if(typeof pushPresence==='function')try{pushPresence();}catch(e){}}
-function wornCarColor(){const c=wornItem('car');return c?itemColor(c):null;}
+function wornCarColor(){const c=wornItem('car',false);return c?itemColor(c):null;}
 // вид шапки — по названию вещи
 function hatStyle(id){return /ushanka|flap/.test(id)?'ush':/pompon/.test(id)?'pom':/tubeteika/.test(id)?'tub':/felt/.test(id)?'felt':/cap-flat/.test(id)?'cap':'knit';}
 function frameStyle(id){return /pin/.test(id)?'pin':/flake/.test(id)?'flake':/garland/.test(id)?'garland':/thread/.test(id)?'thread':'line';}
@@ -44,12 +51,13 @@ function lookFromIds(w){const o={};const h=shopItem(w.h||w.hat);if(h&&h.kind==='
   const s=shopItem(w.s||w.scarf);if(s&&s.kind==='scarf')o.scarf=itemColor(s);const g=shopItem(w.g||w.glasses);if(g&&g.kind==='glasses')o.glasses=itemColor(g);
   const b=shopItem(w.b||w.bag);if(b&&b.kind==='bag'){o.bag=itemColor(b);o.backpack=/backpack/.test(b.id);}
   const f=shopItem(w.f||w.frame);if(f&&f.kind==='frame')o.frame={c:itemColor(f),k:frameStyle(f.id)};return o;}
-function wornIds(){const o={};for(const [k,s] of [['h','hat'],['s','scarf'],['g','glasses'],['b','bag'],['f','frame']]){const it=wornItem(s);if(it)o[k]=it.id;}return o;}
-// как выглядит игрок: одежда из профиля (или надетая из вещей) и вещи
+function lookIds(preview){const o={};for(const [k,s] of [['h','hat'],['s','scarf'],['g','glasses'],['b','bag'],['f','frame']]){const it=wornItem(s,preview);if(it)o[k]=it.id;}return o;}
+function wornIds(){return lookIds(false);}
+// как выглядит игрок: одежда из профиля (или надетая из вещей) и вещи. Примерка рисуется здесь и не уходит в wornIds.
 const _look={k:'',v:null};   // каждый кадр — из запомненного, пересчёт только когда что-то сменили
-function myLook(){const k=player.clothes+'|'+player.skin+'|'+player.hair+'|'+JSON.stringify(wearState())+'|'+invList().length;if(_look.k===k)return _look.v;const top=wornItem('top');
-  _look.k=k;_look.v=Object.assign({clothes:top?itemColor(top):player.clothes,skin:player.skin,hair:player.hair,role:'player'},lookFromIds(wornIds()));return _look.v;}
-function myClothes(){const top=wornItem('top');return top?itemColor(top):player.clothes;}
+function myLook(){const k=player.clothes+'|'+player.skin+'|'+player.hair+'|'+JSON.stringify(wearState())+'|'+invList().length+'|'+(stylePreviewId||'');if(_look.k===k)return _look.v;const top=wornItem('top');
+  _look.k=k;_look.v=Object.assign({clothes:top?itemColor(top):player.clothes,skin:player.skin,hair:player.hair,role:'player'},lookFromIds(lookIds(true)));return _look.v;}
+function myClothes(){const top=wornItem('top',false);return top?itemColor(top):player.clothes;}
 
 // ---------- мебель из вещей — в своей квартире ----------
 const HOME_SPOT={'furn-shelf':{t:'own',x:0.45,y:4.0,w:0.6,h:1.8},'furn-chair':{t:'own',x:1.0,y:5.9,w:0.8,h:0.8},'furn-lamp':{t:'own',x:5.3,y:4.6,w:0.5,h:0.5},

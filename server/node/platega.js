@@ -34,6 +34,14 @@ function readShop(text){
   let m;while((m=re.exec(text)))out.push({id:m[1],title:m[2],rub:+m[3]});
   return out;
 }
+// Слоты внешности: сервер пропускает в присутствии только эти id, и только в своём слоте.
+function readWear(text){
+  const slot={hat:'h',scarf:'s',glasses:'g',bag:'b',frame:'f'};
+  const out={h:[],s:[],g:[],b:[],f:[]};
+  const re=/\{id:'([^']+)',\s*kind:'([^']+)'/g;
+  let m;while((m=re.exec(text))){const k=slot[m[2]];if(k&&/^[a-z0-9-]{1,24}$/.test(m[1]))out[k].push(m[1]);}
+  return out;
+}
 function Platega(o){
   o=o||{};
   const now=o.now||Date.now,fs=o.fs,file=o.file,fetchFn=o.fetch||fetch;
@@ -259,4 +267,4 @@ function Platega(o){
   return {invoice,remote,authenticated,on:()=>!!(merchant&&secret&&!storageError),item,owned,apply,create,spend,callback,pull,ack,status,balance,hasEmail:(k,created=0)=>!!savedEmail(k,created),forgetEmail,tops:()=>pricing.presets,min:()=>MIN,max:()=>MAX,orders:()=>db.orders};
 }
 function opId(prefix,id){const s=(String(prefix||'')+String(id||'').replace(/[^A-Za-z0-9]/g,'')).slice(0,48);return s.length>=6?s:null;}
-module.exports={Platega,readShop,RATE,MIN,MAX,opId,verifyMerchant};
+module.exports={Platega,readShop,readWear,RATE,MIN,MAX,opId,verifyMerchant};
