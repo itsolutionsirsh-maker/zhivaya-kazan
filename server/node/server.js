@@ -26,6 +26,7 @@ const BenchesLib=require('./benches.js');
 const OpenAiNpc=require('./openai-npc.js');
 const NpcDialogue=require('./npc-dialogue.js');
 const {NpcUsage}=require('./npc-usage.js');
+const FerzAi=require('./ferz-ai.js');
 
 const ENV=process.env;
 const PORT=+ENV.PORT||8080;
@@ -626,6 +627,28 @@ function apiCourt(body,ip){
 
 // ---------- ИИ: лимит на игрока в день и общий лимит в день ----------
 const llmQuota=NpcDialogue.quotas(LLM,npcUsage,mskDay);
+// Ферзь один на город. План и приветствие — редкие вызовы той же модели, что и у жителей.
+// Нет ключа или модель молчит — клиент едет по расписанию из site/js/ferz-life.js.
+async function ferzLlm(kind,system,user){
+  if(!npcProvider)return '';
+  const started=Date.now();
+  try{
+    const result=await completeNpc({system,messages:[{role:'user',content:user}],kind:'other',json:kind==='plan'},AbortSignal.timeout(7000));
+    const bad=result.refused||result.incomplete||!result.text;
+    npcUsage.record({provider:npcProvider,model:result.model||activeNpcModel(),kind:'other',ok:!bad,reason:result.refused?'refused':result.incomplete?'incomplete':'other',ms:Date.now()-started,...NpcDialogue.usageOf(result.usage)});
+    return bad?'':result.text;
+  }catch(e){
+    try{npcUsage.record({provider:npcProvider,model:activeNpcModel(),kind:'other',ok:false,reason:'upstream',ms:Date.now()-started,tin:0,tout:0,cached:0});}catch(_){}
+    return '';
+  }
+}
+const ferzAi=FerzAi.create({
+  players:()=>[...players.values()].map(p=>({id:p.id,x:p.x,y:p.y,room:p.room||null,b:p.b?1:0,at:p.positionAt?p.positionAt*1000:0,name:p.meta&&p.meta.n||''})),
+  meta:()=>getTerritoryMeta(),
+  llm:npcProvider?ferzLlm:null,
+  clean:s=>Mod.clean(typeof s==='string'?s:''),
+  log
+});
 // ---------- новости Казани для жителей: раз в 12 часов короткая сводка через поиск Claude; только город, без политики ----------
 const NEWS={text:'',t:0,src:[],busy:false,err:null,file:path.join(DATA,'news.json')};
 try{const j=JSON.parse(fs.readFileSync(NEWS.file,'utf8'));if(j&&typeof j.text==='string'){NEWS.text=j.text;NEWS.t=+j.t||0;NEWS.src=Array.isArray(j.src)?j.src:[];}}catch(e){}
@@ -797,6 +820,7 @@ async function handleReq(req,res){
     if(a==='territory')return send(res,req.method==='POST'?200:405,req.method==='POST'?apiTerritory(body,ip):{err:'method'});
     if(a==='bench'){if(body.list)return send(res,200,{ok:1,notes:benches.list(body.list)});const who=accByToken(body.token);if(!who)return send(res,200,{err:'auth'});return send(res,200,benches.put(who.k,who.name,body.id,body.text));}
     if(a==='city')return send(res,200,Object.assign({},realworld.snapshot(),{sev:sev.snapshot()}));
+    if(a==='ferz'){if(!allow('ferz:'+ip,40,60))return send(res,200,{err:'rate'});return send(res,200,ferzAi.snapshot());}
     if(a==='ratings')return send(res,200,{ok:1,coffeeWeek:roles.top(),taxiWeek:taxi.top()});   // «Бариста недели» и «Таксист недели»: имя в игре и сколько за неделю
     if(a==='sync')return send(res,200,apiSync(body,ip));
     if(a==='report')return send(res,200,modReport(body,ip));
