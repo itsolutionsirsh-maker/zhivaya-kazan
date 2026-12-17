@@ -79,15 +79,14 @@ function claimHomeAt(wx,wy){pickingHome=false;canvas.style.cursor='';
   const old=player.home,carHome=ownCar&&ownCar.parked&&old&&dist(ownCar.x,ownCar.y,old.cx,old.cy)<90,pin=!flags.homePinned;
   player.home=best;player.homeAt=null;player.flat=null;
   if(player.hasCar&&(pin||carHome||!ownCar))placeOwnCar();
-  if(pin){flags.homePinned=true;flags.needHome=false;}
+  if(pin)flags.homePinned=true;
   const street=nearestRoadName(best.cx,best.cy)||'этот двор';
   mark(null,'home',best.cx,best.cy,'🏠','Дом',{arrow:true,color:'#2BB062'});
   addEvent(`🏠 Теперь вы живёте здесь: ${street}`);setHint(player.hasCar&&(pin||carHome||!ownCar)?`Дом: ${street}. Машина стоит у подъезда`:`Дом: ${street}${player.hasCar?'. Машина осталась там, где вы её оставили':''}`);saveState();if(typeof pendingHomeGo==='function')pendingHomeGo();}
-function beginHomePick(){if(!player.hasCar||flags.homePinned||pickingHome)return;if(player.vehicle||player.bus||player.inside)return;
-  flags.needHome=true;pickingHome=true;canvas.style.cursor='crosshair';followPlayer();
-  if(player.home){cam.x=player.home.cx;cam.y=player.home.cy;}cam.zt=Math.max(8,Math.min(12,cam.zt||8));cam.z=cam.zt;clampCam();
-  setHint('Нажмите на свой дом. Машина встанет у подъезда',16);addEvent('Укажите дом, где живёте — своя машина будет стоять рядом');}
-function maybeAskHome(){if(!player.hasCar||flags.homePinned||pickingHome||player.flat)return;if(player.home&&ownCar){flags.homePinned=true;return;}if($('#profileModal')&&!$('#profileModal').hidden)return;if($('#howtoModal')&&!$('#howtoModal').hidden){flags.needHome=true;return;}beginHomePick();}
+// Дом уже выбран при появлении в городе. Касания карты меняют его только по явной просьбе.
+function settleHome(){
+  if(player.home&&!player.flat)flags.homePinned=true;
+}
 
 // ---------- автобус ----------
 function boardBus(bus,stop){if(player.vehicle||player.bus||player.inside)return false;journeyHint('boarding',bus,player.x,player.y,bus.x,bus.y);player.fare=null;player.bus=bus;startSit('fare');player.waitingStop=null;player.exitNext=false;if(window.citySaveShot)citySaveShot(/трамва/i.test(busWord(bus.route.type))?'Трамвай':'Автобус');addEvent(`Вы сели в ${busWord(bus.route.type).toLowerCase()} ${bus.route.ref} на «${stop.n}»`);const nx=bus.upcoming();setHint(`Следующая: «${nx?nx.n:'конечная'}». Выход — на следующей остановке.`);}
@@ -391,20 +390,51 @@ function showProfile(){const saved=loadProfile(),p=saved||{};$('#profileExtras')
 }
 document.querySelectorAll('#clothes .sw').forEach(el=>el.addEventListener('click',()=>{document.querySelectorAll('#clothes .sw').forEach(q=>q.classList.remove('on'));el.classList.add('on');}));
 $('#startBtn').addEventListener('click',()=>{const nm0=$('#pName').value.trim();if(nm0&&window.ModCore&&ModCore.bad(nm0)){setHint('Такое имя не подойдёт: без мата и ссылок');$('#pName').focus();return;}const sw=document.querySelector('#clothes .sw.on');const prev=loadProfile();const first=!prev;const ds=$('#pDistrict');const p={name:(nm0||'Гость').slice(0,24),desc:modClean($('#pDesc').value.trim()).slice(0,160),role:$('#pRole').value,avatar:pendingAvatar,thumb:pendingThumb,mapPortrait:$('#pMapPortrait').checked&&!!pendingAvatar,clothes:sw?sw.dataset.c:'#2F9E6B',hasCar:$('#pCar').checked,carColor:$('#pCarColor').value,district:ds?ds.value:''};saveProfile(p);applyProfile(p);if(p.avatar!==prev?.avatar||p.mapPortrait||prev?.mapPortrait)acctSave();pushPresence();$('#profileModal').hidden=true;player.busy=false;
-  const askHome=!!p.hasCar&&!flags.homePinned;
-  const ask=()=>{if(askHome){flags.needHome=true;if($('#howtoModal').hidden)beginHomePick();}};
+  const ready=()=>{
+    settleHome();
+    if(first||!flags.howtoSeen)showWalkTip();
+    saveState();
+  };
   // новый игрок из района или сменил район — переезжает во двор там (и обратно к Баумана, если выбрал центр)
-  if((first&&p.district)||(!first&&p.district!==(prev.district||'')))settleInDistrict(p.district).then(d=>{if(!d||d.busy){p.district=prev?prev.district||'':'';saveProfile(p);applyProfile(p);setHint(d&&d.busy?'Сменить район можно пешком на улице или дома':'Не нашли дом в этом районе — попробуйте ещё раз (нужна связь)');return;}
-    addEvent(d.name?`${player.name} вышел во двор: ${d.name}${d.parent?' · '+d.parent:''}`:`${player.name} вышел в город на улицу Баумана`);ask();});
-  else {addEvent(`${player.name} вышел в город на улицу Баумана`);ask();}if(first||!flags.howtoSeen)showHowto();});
+  if((first&&p.district)||(!first&&p.district!==(prev.district||'')))settleInDistrict(p.district).then(d=>{if(!d||d.busy){p.district=prev?prev.district||'':'';saveProfile(p);applyProfile(p);ready();setHint(d&&d.busy?'Сменить район можно пешком на улице или дома':'Не нашли дом в этом районе — попробуйте ещё раз (нужна связь)');return;}
+    addEvent(d.name?`${player.name} вышел во двор: ${d.name}${d.parent?' · '+d.parent:''}`:`${player.name} вышел в город на улицу Баумана`);ready();});
+  else {if(first)addEvent(`${player.name} вышел в город на улицу Баумана`);ready();}});
 // подсказка в поле имени — каждый раз другой пример
 {const ex=['Айдар', 'Алина', 'Рустем', 'Гульназ', 'Тимур', 'Камила', 'Артём', 'Диляра', 'Ильдар', 'Анастасия', 'Марат', 'Эльвира', 'Булат', 'Регина', 'Никита', 'Лейсан', 'Азат', 'Софья', 'Ринат', 'Аделя'];let k;try{k=crypto.getRandomValues(new Uint32Array(1))[0]%ex.length;}catch(e){k=Math.floor(Math.random()*ex.length);}$('#pName').placeholder='Например, '+ex[k];}
 $('#pName').addEventListener('keydown',e=>{if(e.key==='Enter')$('#startBtn').click();});
 // самое сильное отдаление: чтобы вся карта помещалась на экран (для старой маленькой карты — как раньше, 0,22)
 function zMin(){const bb=world&&world.bbox;if(!bb||typeof W==='undefined')return 0.22;return Math.min(0.22,Math.max(0.01,0.9*Math.min(W/(bb[2]-bb[0]),H/(bb[3]-bb[1]))));}
-function showHowto(){$('#howtoModal').hidden=false;player.busy=true;}
+// Короткая подсказка не захватывает фокус и не останавливает движение.
+let walkTipTimer,howtoOrigin;
+function closeWalkTip(){
+  if(!howtoOrigin)return;
+  clearTimeout(walkTipTimer);
+  const close=$('#howtoClose');
+  $('#walkTip').hidden=true;
+  close.textContent=howtoOrigin.text;close.removeAttribute('aria-label');
+  howtoOrigin.row.append(close);howtoOrigin=null;
+}
+function showWalkTip(){
+  flags.howtoSeen=true;
+  try{localStorage.setItem('zk.howto','1');}catch{}
+  const tip=$('#walkTip'),close=$('#howtoClose');
+  if(howtoOrigin||!tip||!close)return;
+  howtoOrigin={row:close.parentElement,text:close.textContent};
+  close.textContent='×';close.setAttribute('aria-label','Скрыть подсказку');
+  tip.append(close);tip.hidden=false;
+  walkTipTimer=setTimeout(closeWalkTip,10000);
+}
+function showHowto(){
+  closeWalkTip();
+  if(typeof TG!=='undefined'&&TG.on&&typeof tgIntroShow==='function')return tgIntroShow();
+  $('#howtoModal').hidden=false;player.busy=true;
+}
 $('#neighbourStoryBtn').addEventListener('click',()=>{$('#menuModal').hidden=true;player.busy=false;neighbourStoryOpen();});
-$('#howtoClose').addEventListener('click',()=>{$('#howtoModal').hidden=true;player.busy=false;flags.howtoSeen=true;try{localStorage.setItem('zk.howto','1');}catch(e){}if(player.hasCar&&!flags.homePinned)beginHomePick();});
+$('#howtoClose').addEventListener('click',()=>{
+  if(howtoOrigin)return closeWalkTip();
+  $('#howtoModal').hidden=true;player.busy=false;
+});
+for(const el of [$('#map'),$('#joy')])el.addEventListener('pointerdown',closeWalkTip,{passive:true});
 
 // ---------- сохранение ----------
 function saveState(){if(window.zkNoSave)return;try{const v=player.vehicle;localStorage.setItem('zk.state',JSON.stringify({t:Date.now(),x:player.x,y:player.y,energy:player.energy,food:player.food,mood:player.mood,money:player.money,startPocket:player.startPocket||20000,pantry:player.pantry,drunk:Math.round(player.drunk||0),rep:player.rep||0,dossier:SIT.dossier,debt:player.debt||0,purseDay:player.purseDay||0,purseN:player.purseN||0,ferzTill:player.ferzTill||0,cosmetics:player.cosmetics||undefined,fame:player.fame||0,homePinned:!!flags.homePinned,cold:!!player.cold,umbrella:!!player.umbrella,job:player.job?Object.assign({},player.job,{task:null}):null,minutes:clock.minutes,cool:player.cool||undefined,z:cam.zt,econ:typeof econDump==='function'?econDump():undefined,folk:typeof folkDump==='function'?folkDump():undefined,residentLife:globalThis.residentLife?.dump(),journey:journeyDump(),journeySettled:JOURNEY.settled.length?JOURNEY.settled:undefined,wal:typeof walletDump==='function'?walletDump():undefined,flat:player.flat||undefined,home:player.home?{x:player.home.cx,y:player.home.cy}:(player.homeAt?{x:player.homeAt[0],y:player.homeAt[1]}:null),homeless:!player.home&&!player.homeAt,bills:typeof bills!=='undefined'?{rent:bills.rent,util:bills.util,call:bills.call,era:bills.era}:undefined,delayAsked:!!player.delayAsked,stay:(player.stay&&player.stay.until>clock.minutes)?player.stay:undefined,bath:(player.bathAt&&player.bathTill>clock.minutes)?{n:player.bathAt,until:player.bathTill,use:player.bathUse||{}}:undefined,own:(ownCar&&(ownCar.parked||ownCar.towed))?{x:ownCar.x,y:ownCar.y,hx:ownCar.hx,hy:ownCar.hy,towed:!!ownCar.towed,lot:ownCar.lot||null,paidTill:ownCar.paidTill||0,rate:ownCar.rate||0,color:ownCar.color||'',model:ownCar.model||'',brand:ownCar.brand||'',price:ownCar.price||0,len:ownCar.len||0,wid:ownCar.wid||0}:(v&&v.kind==='own'?{x:v.x,y:v.y,hx:v.hx,hy:v.hy,color:v.color||(ownCar&&ownCar.color)||'',model:(ownCar&&ownCar.model)||'',brand:(ownCar&&ownCar.brand)||'',price:(ownCar&&ownCar.price)||0,len:(v.spec&&v.spec.len)||0,wid:(v.spec&&v.spec.wid)||0}:null),carLoan:player.carLoan&&player.carLoan.left>0?{left:player.carLoan.left,daily:player.carLoan.daily,name:player.carLoan.name||'',over:player.carLoan.over||0}:undefined}));}catch(e){}}
@@ -413,8 +443,9 @@ function loadState(){try{const s=JSON.parse(localStorage.getItem('zk.state')||'n
 // ---------- ввод ----------
 window.addEventListener('keydown',e=>{if(e.target&&(e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA'||e.target.tagName==='SELECT')){if(e.key==='Escape')e.target.blur();return;}
   if(document.body.classList.contains('ui-dialog-open')||((e.key==='Enter'||e.key===' ')&&e.target.closest?.('button,a[href]')))return;
+  if(/^(Arrow|Key[WASD]|Escape)/.test(e.code)&&typeof closeWalkTip==='function')closeWalkTip();
   keys[e.key.toLowerCase()]=true;keys[e.code]=true;
-  if(e.key==='Escape'){if(!$('#chatModal').hidden)closeChat();if($('#bankModal')&&!$('#bankModal').hidden)closeBank();if(!$('#menuModal').hidden){$('#menuModal').hidden=true;player.busy=false;}if(!$('#howtoModal').hidden)$('#howtoClose').click();if(!$('#rallyModal').hidden)closeRallyModal();if(!$('#speechModal').hidden)closeSpeech();if(!$('#logModal').hidden)$('#logClose').click();if(!$('#routeModal').hidden)closeRouteModal();if(!$('#orderModal').hidden)closeOrder();if(!$('#jobsModal').hidden)closeJobs();if(!$('#questModal').hidden)closeQuests();if(!$('#seasonModal').hidden)closeSeason();if(pickingDest){pickingDest=false;canvas.style.cursor='';}if(pickingHome){pickingHome=false;canvas.style.cursor='';if(flags.needHome&&player.hasCar&&player.home){placeOwnCar();flags.homePinned=true;flags.needHome=false;setHint('Дом остался во дворе, куда вы вышли. Машина стоит у подъезда. Сменить дом — в «Работа и жильё»');saveState();}}if(chatOpen())closeChatPanel();}
+  if(e.key==='Escape'){if(!$('#chatModal').hidden)closeChat();if($('#bankModal')&&!$('#bankModal').hidden)closeBank();if(!$('#menuModal').hidden){$('#menuModal').hidden=true;player.busy=false;}if(!$('#howtoModal').hidden)$('#howtoClose').click();if(!$('#rallyModal').hidden)closeRallyModal();if(!$('#speechModal').hidden)closeSpeech();if(!$('#logModal').hidden)$('#logClose').click();if(!$('#routeModal').hidden)closeRouteModal();if(!$('#orderModal').hidden)closeOrder();if(!$('#jobsModal').hidden)closeJobs();if(!$('#questModal').hidden)closeQuests();if(!$('#seasonModal').hidden)closeSeason();if(pickingDest){pickingDest=false;canvas.style.cursor='';}if(pickingHome){pickingHome=false;canvas.style.cursor='';}if(chatOpen())closeChatPanel();}
   if(e.key==='Enter'&&!player.busy&&!chatOpen()){e.preventDefault();openChatPanel('near');return;}
   if((e.key==='e'||e.key==='E'||e.key==='у'||e.key==='У')&&!player.busy){if(currentAction){currentAction.run();e.preventDefault();}}
   if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key))e.preventDefault();});
@@ -777,7 +808,7 @@ async function boot(){
     const rl=$('#routesLbl');rl.innerHTML='';for(const r of world.routes){const c=document.createElement('span');c.className='chip '+r.type;c.textContent=(r.type==='tram'?'Т':r.type==='trolleybus'?'Тб':'А')+' '+r.ref;c.title=r.name;rl.append(c);}
     loadLater();
     setTimeout(()=>{if(!Net.acct)return;try{fetch('api.php',{method:'POST',headers:{'Content-Type':'application/json'},keepalive:true,body:JSON.stringify({a:'boot',ms:BT,tg:!!(typeof TG!=='undefined'&&TG.on),conn:navigator.connection&&navigator.connection.effectiveType||''})}).catch(()=>{});}catch(e){}},4000);
-    if(prof){addEvent(`${player.name} снова в городе`);if(!flags.howtoSeen)showHowto();else maybeAskHome();}else showProfile();
+    if(prof){addEvent(`${player.name} снова в городе`);settleHome();if(!flags.howtoSeen)showWalkTip();}else showProfile();
     addEvent(world.meta.chunks?'Казань: '+Object.keys(world.meta.chunks).length+' кварталов по 2×2 км, '+world.crossings.length.toLocaleString('ru-RU')+' переходов. Дома вокруг подгружаются, пока вы идёте или едете':'Центр Казани: '+world.buildings.length.toLocaleString('ru-RU')+' зданий, '+world.roads.length.toLocaleString('ru-RU')+' улиц, '+world.crossings.length+' переходов');
     engineInit();initCaps();gameStarted=true;requestAnimationFrame(frame);
     if(Net.syncReady)acctSave(); // Telegram мог подтвердить аккаунт до восстановления кошелька

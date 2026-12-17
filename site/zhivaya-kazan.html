@@ -565,7 +565,16 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
 #pTgRow:has([data-tgw-link]) #pTgBtn,#acctBox:has([data-tgw-link]) #acctTgRow,#shopModal:has([data-tgw-link]) #shopTg{display:none}
 #loginModal .authNotice,#profileModal #pAuthNote,#profileModal #profileHello{color:#c6efd9}
 .authNotice [data-tgw-link]{margin-top:10px}
-#profileModal #startBtn.guestAction{background:transparent;color:var(--fg);border-color:#4b6f5c}
+#profileModal #startBtn.guestAction{font-size:16px}
+#walkTip{display:flex;align-items:center;gap:6px;max-width:calc(100vw - 24px);padding:0 0 0 14px;line-height:1.35;
+  border:1px solid #6fa88d;border-radius:16px;background:#102d23f7;color:#f5fff9;font-size:14px;pointer-events:none}
+#walkTip #howtoClose{pointer-events:auto;background:transparent;color:#c3e8d5;min-height:44px;width:44px;flex:none;padding:0;border:none;font-size:22px}
+#walkTip:not([hidden])~#hint{display:none}
+@media(max-width:640px),(max-height:500px) and (pointer:coarse){
+  #walkTip{position:absolute;bottom:calc(172px + var(--ui-trip-space,0px));left:0;right:0;width:fit-content;margin-inline:auto}
+  #hud:has(#sitCard:not([hidden])) #walkTip{display:none}
+}
+@media(max-height:500px){#walkTip{bottom:calc(90px + var(--ui-trip-space,0px))}}
 #profileModal .legal{font-size:12px;line-height:1.45}
 #menuLogin{justify-content:space-between;font-size:14px;text-align:left}
 #menuLogin:after{content:'';width:8px;height:8px;border:solid #9be0b9;border-width:2px 2px 0 0;transform:rotate(45deg);margin:0 6px;flex:none}
@@ -669,7 +678,7 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
   </div>
   <div class="bottom">
     <div id="joy"><i></i></div>
-    <div id="action"><div id="sitCard" hidden><div class="sc-head"><span id="scIcon">❗</span><b id="scTitle"></b><button id="scX" aria-label="Скрыть">×</button></div><p id="scText"></p><div id="scBtns"></div><i id="scTimer"></i></div><div id="tripBox" hidden><span id="tripLbl"></span><button class="btn" id="tripResume" hidden>Продолжить</button><button class="btn" id="tripDriver" hidden>Водитель</button><button class="btn" id="tripCancel">Отменить</button></div><div id="compBox" hidden><span id="compLbl"></span><button class="btn" id="compTalk" title="Поговорить">💬</button><button class="btn" id="compFollow" hidden>Идти самому</button><button class="btn" id="compBye">Отпустить</button></div><div id="vehBox" hidden><span id="vehLbl"></span></div><button class="btn" id="socialInsideBtn" type="button" aria-controls="socialModal" hidden>Вечер вместе</button><button class="btn" id="sceneLookBtn" hidden>Посмотреть подробнее</button><button class="btn primary" id="actBtn" hidden><kbd aria-hidden="true">E</kbd><span></span></button><div id="hint" hidden></div></div>
+    <div id="action"><div id="sitCard" hidden><div class="sc-head"><span id="scIcon">❗</span><b id="scTitle"></b><button id="scX" aria-label="Скрыть">×</button></div><p id="scText"></p><div id="scBtns"></div><i id="scTimer"></i></div><div id="tripBox" hidden><span id="tripLbl"></span><button class="btn" id="tripResume" hidden>Продолжить</button><button class="btn" id="tripDriver" hidden>Водитель</button><button class="btn" id="tripCancel">Отменить</button></div><div id="compBox" hidden><span id="compLbl"></span><button class="btn" id="compTalk" title="Поговорить">💬</button><button class="btn" id="compFollow" hidden>Идти самому</button><button class="btn" id="compBye">Отпустить</button></div><div id="vehBox" hidden><span id="vehLbl"></span></div><button class="btn" id="socialInsideBtn" type="button" aria-controls="socialModal" hidden>Вечер вместе</button><button class="btn" id="sceneLookBtn" hidden>Посмотреть подробнее</button><button class="btn primary" id="actBtn" hidden><kbd aria-hidden="true">E</kbd><span></span></button><div id="walkTip" hidden>Нажмите на карту, чтобы идти</div><div id="hint" hidden></div></div>
     <div class="side">
       <canvas id="mini" class="card" width="420" height="300"></canvas>
       <div class="zoom"><button class="btn mebtn" id="centerBtn" title="Показать меня вблизи" aria-label="Показать меня"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="6.5" r="3.1" fill="currentColor"/><path d="M5.5 19.5c.7-3.6 3-5.4 6.5-5.4s5.8 1.8 6.5 5.4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button><button class="btn" id="zin">+</button><button class="btn" id="zout">−</button></div>
@@ -697,8 +706,8 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
       <div class="authOr">или начните без входа</div>
     </div>
     <p id="profileHello" hidden></p>
-    <div class="field"><label for="pName">Имя в игре</label><input type="text" id="pName" maxlength="24" placeholder="Например, Айдар"></div>
-    <div class="field"><label for="pDistrict">Где живёте</label><select id="pDistrict"><option value="">В центре, у Баумана</option></select></div>
+    <div class="field"><label for="pName">Имя в игре · необязательно</label><input type="text" id="pName" maxlength="24" placeholder="Например, Айдар"></div>
+    <div class="field"><label for="pDistrict">Район старта</label><select id="pDistrict"><option value="">В центре, у Баумана</option></select></div>
     <details id="profileExtras">
       <summary>Фото, одежда и другие настройки</summary>
       <div class="profile-extra-fields">

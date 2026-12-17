@@ -32,7 +32,7 @@ function tgBoot(){const W=window.Telegram?.WebApp;if(!W||W===TG.W)return;TG.W=W;
   try{if(W.disableVerticalSwipes)W.disableVerticalSwipes();}catch(e){}         // свайп вниз не закрывает игру, когда тянешь карту
   try{W.setHeaderColor('#10161A');W.setBackgroundColor('#10161A');}catch(e){}
   const u=W.initDataUnsafe||{};if(TG.state!=='ok'){TG.user=u.user||null;TG.startParam=u.start_param||'';}
-  try{W.BackButton.onClick(tgBack);}catch(e){}setInterval(()=>{tgBackSync();tgSwapHowto();},400);
+  try{W.BackButton.onClick(tgBack);}catch(e){}setInterval(tgBackSync,400);
   const ib=document.getElementById('inviteBtn');if(ib&&TG.user)ib.hidden=false;
   // имя из Телеги подставляем в анкету персонажа, если игрок ещё не создан
   const pn=document.getElementById('pName');if(pn&&!pn.value)pn.value=tgDefaultName();
@@ -98,7 +98,7 @@ function tgInvites(){let q=[];try{q=JSON.parse(localStorage.getItem('zk.invq')||
 function tgInvite(){const W=TG.W;if(!W||!TG.user)return;const link=`https://t.me/${TG_BOT}/${TG_APP}?startapp=ref_${TG.user.id}`;
   const url=`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent('Заходи в «Живую Казань» — живой центр Казани прямо в Телеге. Встретимся на Баумана!')}`;
   try{W.openTelegramLink(url);}catch(e){window.open(url,'_blank');}}
-// три коротких экрана при первом запуске в Телеге (вместо подсказок для клавиатуры)
+// Три коротких экрана по кнопке «Как играть» в Telegram.
 const TG_INTRO=[['🚶','Ходить','Джойстик слева внизу — идти. Нажмите на карту — персонаж дойдёт сам. Двумя пальцами — приблизить.'],
   ['🟢','Кнопка внизу','Подойдите к кафе, человеку, метро «М» или самокату — внизу справа появится жёлтая кнопка с действием. Нажмите её.'],
   ['🏙','Город живёт сам','Утром пробки, ночью такси. 💼 — работа и жильё, «Сегодня» — что в городе, ☰ — всё остальное. Прогресс хранится в вашем Телеграме.']];
@@ -109,9 +109,6 @@ function tgIntroDraw(){const [ic,t,x]=TG_INTRO[tgIntroI];document.getElementById
 function tgIntroClose(){document.getElementById('tgIntro').hidden=true;if(typeof player!=='undefined')player.busy=false;try{localStorage.setItem('zk.tgintro','1');}catch(e){}}
 (function(){const n=document.getElementById('tgIntroNext'),k=document.getElementById('tgIntroSkip');if(!n)return;
   n.addEventListener('click',()=>{if(tgIntroI<TG_INTRO.length-1){tgIntroI++;tgIntroDraw();}else tgIntroClose();});k.addEventListener('click',tgIntroClose);})();
-// подсказки для клавиатуры в Телеге подменяем своими
-function tgSwapHowto(){if(!TG.on)return;const h=document.getElementById('howtoModal');if(!h||h.hidden)return;let seen=false;try{seen=!!localStorage.getItem('zk.tgintro');}catch(e){}
-  const c=document.getElementById('howtoClose');if(c)c.click();else h.hidden=true;if(!seen)tgIntroShow();}
 // «у меня уже есть игрок на сайте»: имя + PIN — дальше Телега открывает его
 async function tgLink(name,pin){if(!acct||!acct.tg)return;const token=acct.token;const j=await acctCall('tglink',{token,name,pin}).catch(()=>({err:'net'}));
   if(acct?.token!==token)return;
