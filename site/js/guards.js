@@ -30,7 +30,7 @@
   const mine={on:false,until:0,mode:'ask',offset:0};
   const passes=new Map(),queue=[];
   const self=[{ready:false},{ready:false}],peers=new Map();
-  let anchor=null,sceneKey='',hintAt=0,busy=false,request=null,showing='';
+  let anchor=null,sceneKey='',hintAt=0,busy=false,request=null,showing='',description='';
   const web=()=>window.cityPlatform?.id==='web'&&!window.zkTg?.on&&!window.Telegram?.WebApp?.initData;
   const catalog=()=>window.citySpend&&citySpend.GUARD?citySpend.GUARD:{price:500,firstPrice:100,per:'сутки'};
   // intro — доступны ли аккаунту пробные сутки охраны. Решает сервер; до ответа считаем, что доступны.
@@ -40,7 +40,7 @@
   const offerText=()=>window.citySpend&&citySpend.dayOffer?citySpend.dayOffer(catalog(),introNow()):(introNow()?'100 настоящих ₽ за первые сутки, продление 500 настоящих ₽':'500 настоящих ₽ / сутки');
   const real=n=>typeof fmtReal==='function'?fmtReal(n):n+' настоящих ₽';
   const time=()=>Date.now()+mine.offset;
-  const msg={auth:'Для оплаты войдите в аккаунт через меню.',email:'Укажите почту для оплаты.',off:'Оплата сейчас недоступна.',rate:'Подождите немного и повторите.',request:'Откройте окно ещё раз.'};
+  const msg={quote:'Цена изменилась. Проверьте новую сумму перед оплатой.',issuing:'Счёт уже создаётся. Дождитесь его открытия.',trial_pending:'Есть незавершённый счёт. Проверьте прежний платёж в Platega. Если деньги списались, не платите повторно. Помощь — support@lifegorod.com.',auth:'Для оплаты войдите в аккаунт через меню.',email:'Укажите почту для оплаты.',off:'Оплата сейчас недоступна.',rate:'Подождите немного и повторите.',request:'Откройте окно ещё раз.'};
   function leftText(ms){
     if(ms<=0)return 'время вышло';
     const min=Math.max(1,Math.ceil(ms/60000)),h=Math.floor(min/60),m=min%60;
@@ -58,15 +58,21 @@
   }
   function paint(){
     paintButtons();paintMode();
-    const pay=el('guardPay');
-    pay.textContent=mine.on?'Продлить ещё на 24 часа · '+real(price()):'Оплатить '+real(price())+(introNow()?' за первые сутки':' за 24 часа');
+    const pay=el('guardPay'),logged=typeof acct!=='undefined'&&!!acct;
+    el('guardMailRow').hidden=!web()||!logged;
+    pay.hidden=!web();
+    if(!logged)pay.textContent='Войти для покупки';
+    else pay.textContent=mine.on?'Продлить ещё на 24 часа · '+real(price()):'Оплатить '+real(price())+(introNow()?' за первые сутки':' за 24 часа');
     const left=el('guardLeft');
     if(mine.on){left.hidden=false;left.textContent='Охрана с вами '+leftText(mine.until-time())+'. Двое идут рядом, пока вы пешком.';}
     else{left.hidden=true;}
-    if(!panel.hidden&&!busy){
-      el('guardNote').textContent=mine.on
+    // Обновление таймера и состояния с сервера не должно стирать ошибку оплаты.
+    const note=el('guardNote');
+    if(!panel.hidden&&!busy&&(!note.textContent||note.textContent===description)){
+      description=mine.on
         ?'Пока охрана на смене, чужие не подходят вплотную. Обратиться к вам можно, если вы впустите. Сами вы говорите и подходите как обычно.'
         :'Двое в тёмных костюмах сутки ходят рядом. Чужие не подходят ближе трёх метров. Диалог — только если вы впустите. Цена: '+offerText()+'.';
+      if(note.textContent!==description)note.textContent=description;
     }
   }
   function applyMine(d){
@@ -76,6 +82,7 @@
     mine.on=!!d.on;mine.until=+d.until||0;mine.mode=d.mode==='shut'?'shut':'ask';
     if(typeof d.intro==='boolean')intro=d.intro;
     if(!mine.on){self[0].ready=self[1].ready=false;}
+    showAsk();
     paint();
   }
   function send(data){
@@ -89,6 +96,9 @@
   const outbox=[];
   function take(){return outbox.splice(0);}
   function showAsk(){
+    const now=time();
+    if(!mine.on||mine.mode==='shut'||mine.until<=now)queue.length=0;
+    while(queue.length&&queue[0].exp<=now)queue.shift();
     const q=queue[0];
     const id=q?q.id:'';
     if(showing===id)return;
@@ -100,7 +110,7 @@
     if(!d||typeof d!=='object')return;
     if(d.k==='mine'){applyMine(d);return;}
     if(d.k==='ask'&&d.id){
-      if(!queue.some(q=>q.id===d.id))queue.push(d);
+      if(!queue.some(q=>q.id===d.id))queue.push({...d,exp:Number.isFinite(d.exp)?d.exp:time()+90000});
       showAsk();return;
     }
     if(d.k==='pass'&&d.peer){passes.set(d.peer,+d.until||time()+600000);return;}
@@ -108,13 +118,15 @@
     if(d.k==='held'&&typeof setHint==='function')setHint('Личная охрана не пускает');
   }
   function answer(choice){
-    const q=queue.shift();showAsk();
-    if(q)send({k:'answer',id:q.id,choice});
+    const q=queue[0];showAsk();
+    // Если срок истёк во время нажатия, не отвечаем заодно на следующий запрос.
+    if(q&&q===queue[0]&&send({k:'answer',id:q.id,choice})){queue.shift();showAsk();}
   }
   function open(){
     const shop=el('shopModal'),menu=el('menuModal');
     if(shop&&!shop.hidden)el('shopClose')?.click();
     if(menu&&!menu.hidden)el('menuClose')?.click();
+    el('guardNote').textContent='';
     panel.hidden=false;request=crypto.randomUUID();paint();
     if(typeof acct!=='undefined'&&acct&&typeof acctCall==='function'){
       acctCall('guards',{action:'mine',token:acct.token}).then(j=>{if(j&&j.ok!==0&&j.now)applyMine(j);}).catch(()=>{});
@@ -124,35 +136,42 @@
   async function checkout(){
     const mail=el('guardEmail');
     if(busy||!web())return;
-    if(typeof acct==='undefined'||!acct){el('guardNote').textContent=msg.auth;return;}
+    if(typeof acct==='undefined'||!acct){
+      if(typeof openAccount==='function'&&Net.acct){close();openAccount('hud');}
+      else el('guardNote').textContent=msg.auth;
+      return;
+    }
     if(typeof Net==='undefined'||!Net.pay){el('guardNote').textContent=msg.off;return;}
     if(!mail.reportValidity()||!mail.value.trim()){el('guardNote').textContent=msg.email;return;}
+    const expectedRub=price(),buyer=acct.token;
     busy=true;el('guardPay').disabled=true;el('guardNote').textContent='Открываем оплату…';
     try{
-      const j=await acctCall('guards',{action:'buy',token:acct.token,email:mail.value.trim(),request});
+      const j=await acctCall('guards',{action:'buy',token:buyer,email:mail.value.trim(),request,expectedRub});
+      if(buyer!==acct?.token)throw Error('account');
       if(j.id){try{sessionStorage.setItem('zk.guard.order',j.id);}catch{}}
       if(typeof j.intro==='boolean')intro=j.intro;
+      if(j.err==='quote'||j.status==='canceled'){request=crypto.randomUUID();paint();}
       if(j.on||j.status==='paid'){applyMine({on:true,until:j.until,mode:j.mode||mine.mode,now:Date.now()});el('guardNote').textContent='Охрана уже с вами.';busy=false;el('guardPay').disabled=false;paint();return;}
-      if(j.url&&j.status==='pending'){location.assign(j.url);return;}
-      el('guardNote').textContent=msg[j.err]||'Не удалось открыть оплату. Попробуйте ещё раз.';
+      if(j.url&&j.status==='pending'&&j.paid===expectedRub&&/^https:\/\//i.test(j.url)){location.assign(j.url);return;}
+      el('guardNote').textContent=j.status==='canceled'?'Оплата отменена. Можно открыть новый счёт.':j.status==='underpaid'?msg.trial_pending:msg[j.err]||'Не удалось открыть оплату. Попробуйте ещё раз.';
     }catch{el('guardNote').textContent='Нет связи с оплатой. Попробуйте ещё раз.';}
     busy=false;el('guardPay').disabled=false;
   }
   async function setMode(mode){
     if(!mine.on||mine.mode===mode)return;
-    mine.mode=mode;paintMode();
+    mine.mode=mode;paintMode();showAsk();
     if(!send({k:'mode',mode})&&typeof acct!=='undefined'&&acct){
       try{const j=await acctCall('guards',{action:'mode',token:acct.token,mode});if(j&&j.now)applyMine(j);}catch{}
     }
   }
   async function receipt(){
-    if(!new URLSearchParams(location.search).has('guard'))return;
-    let id;try{id=sessionStorage.getItem('zk.guard.order');}catch{}
+    const params=new URLSearchParams(location.search);if(!params.has('guard'))return;
+    let id=params.get('order');if(!/^guard-[a-f0-9]{32}$/.test(id))try{id=sessionStorage.getItem('zk.guard.order');}catch{return;}
     if(!id||typeof acct==='undefined'||!acct)return;
     try{
       const j=await acctCall('guards',{action:'status',token:acct.token,id});
       if(j&&j.now==null&&j.status)j.now=Date.now();
-      if(j&&j.status==='underpaid'&&typeof setHint==='function')setHint('Эти пробные сутки уже использованы. Оформите охрану заново по обычной цене.');
+      if(j&&j.status==='underpaid'&&typeof setHint==='function')setHint(msg.trial_pending);
       else if(j&&j.status==='paid'){applyMine({on:true,until:j.until,mode:j.mode||'ask',now:j.now||Date.now()});if(typeof setHint==='function')setHint('Личная охрана с вами '+leftText((j.until||0)-(j.now||Date.now()))+'.');}
       else if(j&&j.status==='pending'&&typeof setHint==='function')setHint('Ждём подтверждения оплаты. Охрана выйдет, как только платёж подтвердится.');
       else if(j&&j.status==='canceled'&&typeof setHint==='function')setHint('Оплата отменена.');
@@ -271,8 +290,16 @@
   el('guardBtn')?.addEventListener('click',open);
   el('shopGuard')?.addEventListener('click',open);
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.hidden)close();});
-  setInterval(()=>{if(mine.on)paint();},1000);
+  setInterval(()=>{if(queue.length)showAsk();if(mine.on)paint();},1000);
   window.cityGuards={applyMine,receive,take,restrain,tick,drawCity,drawInterior,open};
-  if(/^https?:$/.test(location.protocol))setTimeout(receipt,3000);
+  if(/^https?:$/.test(location.protocol)){
+    setTimeout(receipt,3000);
+    window.addEventListener('pageshow',e=>{
+      if(!e.persisted||!busy)return;
+      busy=false;el('guardPay').disabled=false;
+      el('guardNote').textContent='Если деньги списались, не платите повторно. Дождитесь подтверждения.';
+      paint();
+    });
+  }
   paint();
 })();
