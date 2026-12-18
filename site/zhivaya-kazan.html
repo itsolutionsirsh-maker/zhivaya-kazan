@@ -574,13 +574,11 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
 @media (pointer:coarse){#actBtn kbd,#scBtns kbd,.keyboard-instruction{display:none}}
 .places-pin{display:none}
 #balanceTopUp{appearance:none;-webkit-appearance:none;display:inline-grid;place-items:center;flex:none;width:36px;height:36px;padding:0;border-radius:10px;border:1px solid #557565;background:#254437;color:#f5fff6;font:600 22px/1 system-ui;cursor:pointer;touch-action:manipulation}
-#shopModal .box{width:min(100%,430px);gap:6px}
-@media(max-width:640px){
-  #shopModal .box{display:flex;flex-direction:column;max-height:100%;overflow:hidden}
-  #shopModal .ui-sheet-body{flex:1 1 auto;min-height:0;overflow-y:auto}
-  #shopModal .ui-sheet-foot{flex:none}
-}
-#shopModal .ui-sheet-body{gap:12px}
+#shopModal .box{display:flex;flex-direction:column;gap:6px;min-height:0;overflow:hidden}
+#shopModal .ui-sheet-body{display:flex;flex-direction:column;flex:1 1 auto;gap:9px;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+#shopModal .ui-sheet-body>*{flex-shrink:0;min-width:0}
+#shopModal .ui-sheet-foot{display:block;flex:none}
+@media(min-width:641px) and (pointer:fine){#shopModal .box{max-height:min(calc(100dvh - 32px),780px)}}
 #shopModal input{font:inherit;font-size:16px;box-sizing:border-box;width:100%;min-height:44px;padding:9px 12px;color:var(--fg);background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:10px}
 #shopModal input[aria-invalid=true]{border-color:#ffb49a}
 #shopModal .btn{min-height:44px;white-space:normal}
@@ -644,7 +642,14 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
 #shopModal #shopBreakdown:empty{display:none}
 #shopModal #shopCurrency{margin:0;color:#c6efd9;font-size:13px;line-height:1.4}
 #shopAfford{margin:0;padding:8px 10px;border-radius:12px;background:#173028}
-#shopAfford h3{margin:0 0 6px;font-size:13px;font-weight:650;color:#e7fff2}
+#shopModal details summary{cursor:pointer;line-height:1.35;padding:9px 0;font-size:14px;font-weight:600;color:#d4efdf}
+#shopModal details[open] summary{margin-bottom:5px}
+#shopModal #shopAfford,#shopServices{background:#193329;padding:3px 11px;border-radius:12px}
+#shopModal #shopServices .btn{width:100%;margin-bottom:8px;white-space:normal;line-height:1.3}
+#shopModal #shopServices p{margin:0 0 8px;line-height:1.35;color:#bfdbc9;font-size:13px}
+#shopModal #shopMailNote{margin:0;line-height:1.35;font-size:12px}
+#shopModal #shopAfford[open]{padding-bottom:10px}
+@media(max-height:700px){#shopModal .ui-sheet-body{gap:6px}#shopModal #shopTops .btn{min-height:48px;padding:5px 0}}
 #shopAfford ul{margin:0;padding:0;list-style:none;display:grid;gap:3px}
 #shopAfford li{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:12.5px;line-height:1.25}
 #shopAfford li span{min-width:0}
@@ -676,7 +681,7 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
   #hudStatus{position:relative}
   #hudStatus[aria-expanded=true]{background:#36554a}
   #hud .clock .money{grid-area:1/2;min-width:0;display:flex;align-items:center;justify-content:flex-end;gap:4px;padding-right:2px;white-space:nowrap;font-family:var(--font-mono)}
-  #hud .clock .money b{min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--gold);font-size:clamp(10px,3.1vw,13px)}
+  #hud .clock .money b{min-width:0;margin-left:4px;white-space:pre;text-align:right;line-height:1.2;overflow:hidden;text-overflow:ellipsis;color:var(--gold);font-size:clamp(10px,3.2vw,13px);font-variant-numeric:tabular-nums}
   #hud .clock :is(#nameLbl,#acctHud){display:none}
   #hud .clock #balanceTopUp{width:44px;height:44px;border-radius:10px;background:#2e5848;border-color:#507664;color:#f5fff6;font-size:22px}
   #hud .clock :is(#nearbyPlacesBtn,#routeBtn,#menuBtn){appearance:none;-webkit-appearance:none;display:grid;place-items:center;color:#eaf4ed;background:transparent;border-color:transparent;padding:0}
@@ -939,7 +944,6 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
 
 <div class="modal" id="shopModal" hidden>
   <div class="box">
-    <div class="ui-sheet-body">
     <h2 id="shopTitle">Пополнить баланс</h2>
     <p class="hint" id="shopBal"></p>
     <p class="hint" id="shopAvailability" role="status" hidden></p>
@@ -954,15 +958,18 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
     <div class="field" id="shopSumRow" hidden><label for="shopSum">Сумма, настоящие ₽</label><input id="shopSum" type="number" inputmode="numeric" min="100" max="10000" step="1" value="500" required aria-describedby="shopGet shopCurrency"></div>
     <div id="shopTops" role="group" aria-label="Сумма в настоящих рублях и бонус" hidden></div>
     <p id="shopGet" aria-live="polite" aria-atomic="true" hidden><span id="shopTotal"></span> <span id="shopBreakdown"></span></p>
-    <p class="hint" id="shopCurrency" hidden>Платите настоящими рублями. На карту приходят игровые, их нельзя вывести.</p>
-    <button type="button" class="btn" id="shopGuard" hidden>Личная охрана · 100 настоящих ₽ за первые сутки</button>
-    <section id="shopAfford" hidden aria-label="На что хватит выбранной суммы"><h3>На что хватит</h3><ul id="shopAffordList"></ul></section>
+    <p class="hint" id="shopCurrency" hidden>Игровые рубли нельзя вывести.</p>
     <button id="shopChangeMail" class="btn quietAction" type="button" hidden>Используем сохранённую почту · Изменить</button>
     <div class="field" id="shopMailRow" hidden><label for="shopMail">Почта для Platega</label><input id="shopMail" type="email" inputmode="email" maxlength="80" autocomplete="email" placeholder="name@mail.ru" required aria-describedby="shopMailNote"></div>
-    <p class="hint" id="shopMailNote" hidden>Оплата через Platega. Игровые рубли нельзя вывести.</p>
+    <p class="hint" id="shopMailNote" hidden>Проверьте итог в Platega. Возможная комиссия зависит от способа оплаты.</p>
+    <details id="shopAfford" hidden><summary>Что можно купить за игровые ₽</summary><ul id="shopAffordList"></ul></details>
+    <details id="shopServices" hidden><summary>Статуя и охрана · отдельная оплата</summary>
+      <p>Эти услуги оплачиваются отдельно через Platega. Пополнять игровую карту для них не нужно.</p>
+      <button type="button" class="btn" id="shopGuard" hidden>Личная охрана · 100 настоящих ₽ за первые сутки</button>
+      <button type="button" class="btn" id="shopStatue">Именная статуя</button>
+    </details>
     <details id="shopInfo" hidden><summary>Условия и поддержка</summary><p class="legal" id="shopLegal"><a href="prices.html" target="_blank" rel="noopener">Цены</a> · <a href="terms.html" target="_blank" rel="noopener">Соглашение</a> · <a href="privacy.html" target="_blank" rel="noopener">Конфиденциальность</a> · <a href="mailto:support@lifegorod.com">Поддержка</a></p></details>
-    </div>
-    <div class="ui-sheet-foot"><div class="row"><button class="btn primary" id="shopGo" type="button">Перейти к оплате</button><button class="btn" id="shopClose" type="button">Закрыть</button></div></div>
+    <div class="row"><button class="btn primary" id="shopGo" type="button">Перейти к оплате</button><button class="btn" id="shopClose" type="button">Закрыть</button></div>
   </div>
 </div>
 
