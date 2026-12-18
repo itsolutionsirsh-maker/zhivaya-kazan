@@ -1,16 +1,54 @@
 <title>Живая Казань</title>
 <meta name="claude:viewport-fit-sides" content="cover">
+<link rel="icon" type="image/x-icon" href="img/favicon.ico">
 <script>
+// Прерываем остановившееся скачивание, но не теряем медленную карту, если приходят данные.
 async function fetchMapJson(url,options){
-  const controller=new AbortController();
-  const deadline=setTimeout(()=>controller.abort(),20000);
+  const controller=new AbortController(),start=performance.now();
+  let deadline;
+  function heartbeat(){
+    clearTimeout(deadline);
+    deadline=setTimeout(()=>controller.abort(),Math.min(7000,Math.max(1,start+45000-performance.now())));
+  }
+  heartbeat();
   try{
     const response=await fetch(url,{...options,signal:controller.signal});
-    if(!response.ok)throw new Error('HTTP '+response.status);
-    return await response.json();
+    if(!response.ok)throw Object.assign(new Error('HTTP '+response.status),{status:response.status});
+    heartbeat();
+    if(!response.body?.getReader)return await response.json();
+    const reader=response.body.getReader(),decoder=new TextDecoder();
+    let text='',bytes=0,next=128*1024;
+    for(;;){
+      const {done,value}=await reader.read();
+      if(done)break;
+      heartbeat();text+=decoder.decode(value,{stream:true});bytes+=value.length;
+      if(options?.stage&&bytes>=next){
+        const msg=document.getElementById('loadMsg');
+        if(msg)msg.textContent=options.stage+' · '+(bytes/1048576).toFixed(1).replace('.',',')+' МБ';
+        next=bytes+128*1024;
+      }
+    }
+    return JSON.parse(text+decoder.decode());
   }finally{clearTimeout(deadline);}
 }
-window.zkBase=fetchMapJson('map/base.json',{cache:'no-cache'}).catch(()=>null);
+async function cityMap(url,stage,cache){
+  const data=await fetchMapJson(url,{cache,stage,priority:'high'});
+  const bbox=data?.meta?.bbox;
+  if(!Array.isArray(bbox)||bbox.length!==4||!bbox.every(Number.isFinite)||
+     !['nodes','roads','stops','routes'].every(key=>Array.isArray(data[key]))||
+     !data.nodes.length||!data.roads.length)throw new Error('Bad city map');
+  return data;
+}
+async function cityBase(){
+  try{return await cityMap('map/base.json','Загружаем карту','no-cache');}
+  catch(e){
+    // У старой сборки есть только kazan.json. При временной ошибке даём основной карте второй шанс.
+    if(e.status===404||e.name==='AbortError')return null;
+    await new Promise(resolve=>setTimeout(resolve,450));
+    return cityMap('map/base.json','Повторяем загрузку карты','reload').catch(()=>null);
+  }
+}
+window.zkBase=cityBase();
 </script>
 <style>
 [hidden]{display:none!important}
@@ -271,14 +309,18 @@ textarea{resize:vertical;min-height:64px}
 .persona .face.photo{width:84px;height:84px}
 .persona b{display:block;font-size:15px}
 .persona span{color:var(--muted);font-size:12px}
-#loading{position:fixed;inset:0;background:var(--bg);display:grid;place-items:center;z-index:30;text-align:center;padding:24px}
-#loading h1{font-family:var(--font-display);font-size:clamp(22px,5vw,38px);margin:0 0 6px}
-#loading p{color:var(--muted);margin:0}
-#loading.load-error{z-index:200}
-#loadRetry{margin-top:16px}
-#loading .pr{margin-top:18px;height:4px;width:min(320px,70vw);background:rgba(255,255,255,.1);border-radius:3px;overflow:hidden;margin-inline:auto}
-#loading .pr i{display:block;height:100%;width:30%;background:var(--accent);animation:slide 1.2s infinite}
-@keyframes slide{from{transform:translateX(-120%)}to{transform:translateX(400%)}}
+#loading{position:fixed;inset:0;background:radial-gradient(ellipse at 50% 34%,#21625f 0,#10363e 53%,#0a202b 100%);display:grid;place-items:center;z-index:500;overflow:auto;text-align:center;padding:22px;color:#fffbef;font:16px/1.5 system-ui,sans-serif}
+#loading>div{max-width:min(100%,390px)}
+#loading .load-city{display:block;width:min(78vw,360px);height:auto;max-height:34vh;margin:0 auto 16px}
+#loading h1{font:750 clamp(28px,6vw,40px)/1.2 system-ui,sans-serif;letter-spacing:-.03em;margin:0 0 10px}
+#loading p{font-size:15px;color:#c6e8df;margin:0;text-wrap:balance}
+#loading.load-error p{color:#ffe0ac}
+#loadRetry{display:block;margin:20px auto 0;background:#ffdb86;color:#173733;padding:12px 22px;min-height:48px;font-weight:650;border-radius:14px}
+#loading .pr{margin-top:22px;height:4px;width:min(256px,64vw);background:#ffffff24;border-radius:3px;overflow:hidden;margin-inline:auto}
+#loading .pr i{display:block;height:100%;width:35%;border-radius:3px;background:#8be8c6;animation:slide 1.7s ease-in-out infinite alternate}
+@keyframes slide{from{transform:translateX(0)}to{transform:translateX(186%)}}
+@media (prefers-reduced-motion:reduce){#loading .pr i{animation:none;width:100%}}
+@media (max-height:400px){#loading .load-city{max-height:25vh;margin-bottom:6px}}
 .legend{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;font-size:12.5px;color:var(--muted)}
 .legend kbd{font-family:var(--font-mono);background:rgba(255,255,255,.08);border-radius:5px;padding:1px 7px;color:var(--fg);font-size:11px;text-align:center}
 .routes{display:flex;flex-wrap:wrap;gap:6px}
@@ -717,6 +759,56 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
   .ui-trip-stack{bottom:112px;left:104px;right:min(34%,238px)}
   #sitCard{bottom:calc(112px + var(--ui-trip-space,0px));max-height:calc(var(--ui-visible-height) - var(--ui-top) - var(--ui-bottom) - 150px - var(--ui-trip-space,0px))}
 }
+/* На широком экране «Сегодня» следует за фактической высотой шапки, даже если она переносится. */
+:root,body{margin:0;padding:0;overflow:hidden}
+#hud{grid-template-rows:auto minmax(0,1fr) auto}
+#hud .mid{min-height:0}
+#alertBar{box-sizing:border-box;max-height:48vh;overflow:auto;overscroll-behavior:contain}
+body:is(.ui-dialog-open,.story-open) #raidBanner,body:has(#sitCard:not([hidden])) #raidBanner{display:none}
+@media (max-width:640px),(max-height:500px){
+  body.rw-alert #raidBanner{display:none}
+}
+body.rw-alert #hud{padding-top:calc(max(10px,env(safe-area-inset-top,0px) + 10px) + var(--notice-height,52px))}
+@media(max-height:500px){
+  #alertBar.min{padding-block:2px}
+  #alertBar{max-height:36vh}
+  @media(min-width:641px) and (pointer:fine){
+    #hud .top{display:grid;grid-template-columns:minmax(0,1fr) auto}
+    #hud .clock{width:100%;grid-template-columns:64px minmax(0,1fr) 44px 44px}
+    #hud .clock .t{font-size:18px}
+    #hud #needsPanel{padding:4px 8px;gap:2px 6px}
+    #hud .mid{min-height:44px}
+  }
+  .rw-alert:has(#alertBar:not(.min)) #hud .mid{visibility:hidden}
+}
+#hud #zkToday{pointer-events:auto}
+body:has(#zkTodayPanel:not([hidden])) #hud #feed{visibility:hidden}
+#hud .mid:has(#venuePhotoCredit:not([hidden])) #nextGoal{display:none}
+@media (min-width:641px){
+  .top .clock{max-width:100%;min-width:0;box-sizing:border-box;flex-wrap:wrap;flex:1 1 540px;gap:6px 9px}
+  .top .needs{max-width:min(360px,100%);box-sizing:border-box}
+  .top .needs .money{flex-wrap:wrap}
+}
+@media (min-width:641px) and (min-height:501px),(min-width:641px) and (pointer:fine),(min-width:641px) and (pointer:none){
+  #hud>.mid{display:grid;grid-template-columns:minmax(0,1fr) min(46%,350px);grid-template-rows:auto minmax(0,1fr);align-items:start;gap:8px}
+  #hud #zkToday{position:static!important;grid-area:1/1;justify-self:start}
+  html body #zkTodayPanel[role=dialog]{--today-top:min(38vh,var(--today-y,130px));top:var(--today-top)!important;left:max(16px,env(safe-area-inset-left))!important;max-width:calc(100vw - 32px);max-height:min(65vh,calc(100dvh - var(--today-top) - 12px))!important;box-sizing:border-box}
+  #hud #feed{grid-area:2/1;max-width:100%;max-height:100%;overflow:clip;overflow-clip-margin:4px}
+  #hud #nextGoal{grid-area:1/2/3/3;max-height:100%;overflow:auto}
+  #hud #feed,#hud #nextGoal,#hud #zkToday{align-self:start}
+}
+@media(max-width:640px),(pointer:coarse) and (max-height:500px){
+  #hud:has(.needs[aria-expanded=true]) .mid :is(#nextGoal,#feed),
+  body:has(#zkTodayPanel:not([hidden])) #hud #nextGoal{visibility:hidden}
+  #hud .mid{gap:4px}
+  html body.rw-alert #zkTodayPanel{top:calc(var(--notice-height,52px) + 10px + var(--ui-top))!important;max-height:calc(var(--ui-visible-height) - var(--ui-top) - var(--ui-bottom) - var(--notice-height,52px) - 20px)!important}
+  #hud #nextGoal{flex:none}
+  #hud #feed{order:-1}
+}
+@media (pointer:coarse) and (orientation:landscape) and (max-height:500px){
+  #hud #feed{align-self:flex-start;width:calc(100% - 370px);position:absolute;left:0;top:0}
+  #hud #nextGoal{width:min(46%,350px)}
+}
 </style>
 
 <canvas id="map"></canvas>
@@ -765,7 +857,51 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
   </div>
 </div>
 
-<div id="loading"><div><h1>Живая Казань</h1><p id="loadMsg" role="status">Загружаем Казань из OpenStreetMap…</p><div class="pr"><i></i></div><button id="loadRetry" class="btn primary" type="button" hidden>Загрузить ещё раз</button></div></div>
+<div id="loading"><div>
+  <svg class="load-city" viewBox="0 0 360 152" aria-hidden="true">
+    <defs>
+      <linearGradient id="zkRoof" x2="0" y2="1"><stop stop-color="#7ce7cd"/><stop offset="1" stop-color="#37aaa8"/></linearGradient>
+      <g id="zkMinaret"><path d="M-3 0v-53l-2-4h10l-2 4V0" fill="#e1efe2"/><path d="M-5-58 0-88 5-58" fill="url(#zkRoof)"/><path d="M0-88v-6m-5 36h10" stroke="#ffdb92" stroke-width="1.5"/></g>
+    </defs>
+    <circle cx="235" cy="51" r="32" fill="#ffd288"/>
+    <g fill="#fadb99"><circle cx="94" cy="31" r="1.8"/><circle cx="59" cy="58" r="1"/><circle cx="276" cy="25" r="1.5"/><path d="m182 7 1.2 4 4 1.2-4 1-1.2 4-1-4-4-1 4-1.2z"/></g>
+    <path d="M5 118Q56 93 115 104L194 101Q264 64 355 118" fill="#357e79"/>
+    <g transform="translate(145 118)"><use href="#zkMinaret" x="-33"/><use href="#zkMinaret" x="33"/><use href="#zkMinaret" transform="translate(-23) scale(.8)"/><use href="#zkMinaret" transform="translate(23) scale(.8)"/>
+      <path d="M-26 0v-27l9-10h34l9 10V0" fill="#fff3d4"/><path d="M-18-36Q-19-52 0-65Q19-52 18-36Z" fill="url(#zkRoof)"/>
+      <path d="M0-65v-8m-19 38h38" stroke="#fdd592" stroke-width="2"/>
+      <path d="M-7 0v-14Q-7-21 0-25Q7-21 7-14V0m-26 0v-13q3-7 6 0V0m26 0v-13q3-7 6 0V0" fill="#215865"/>
+    </g>
+    <path d="M220 118V97h4V83h4V70h8v13h4v14h4v21" fill="#ecaa78"/><path d="M226 70l6-33 6 33M217 98l6-6h18l6 6M221 84l5-5h12l5 5" fill="#296863"/>
+    <path d="M38 118v-9h19V94h14v15h27v-5h12v14m77 0v-11h19v-6h11v17m34 0v-15h25V90h13v17h24v11" fill="#acd5c7"/>
+    <path d="m54 94 10-17 10 17m199-4 9-16 10 16" fill="#65c8ae"/>
+    <path d="M14 119h332m-300 9h94m40 0h107m-191 9h116m12 0h34m-106 8h42" stroke="#87d4c3" opacity=".72" stroke-linecap="round" stroke-width="2"/>
+    <path d="M214 124h35m-30 8h18m-14 8h8" stroke="#ffcf83" stroke-width="2.5" stroke-linecap="round"/>
+  </svg>
+  <h1>Живая Казань</h1><p id="loadMsg" role="status">Загружаем карту города…</p>
+  <div class="pr" aria-hidden="true"><i></i></div>
+  <button id="loadRetry" class="btn primary" type="button" hidden>Попробовать снова</button>
+</div></div>
+<script>
+// Если обязательный файл не пришёл, даже отсутствие самого main.js не оставит экран без кнопки.
+(function(){
+  const loading=document.getElementById('loading'),retry=document.getElementById('loadRetry');
+  function fail(text){
+    document.getElementById('loadMsg').textContent=text;
+    retry.hidden=false;retry.onclick=()=>{retry.disabled=true;location.reload();};
+  }
+  function failed(e){
+    if(e.target?.tagName!=='SCRIPT'||!e.target.getAttribute('src')?.startsWith('js/'))return;
+    window.zkScriptFailed=true;
+    fail('Часть игры не загрузилась. Проверьте соединение.');
+    loading.classList.add('load-error');loading.querySelector('.pr').hidden=true;
+  }
+  window.addEventListener('error',failed,true);
+  const slow=setTimeout(()=>{if(!window.zkScriptFailed)fail('Загрузка занимает больше времени. Можно подождать или попробовать снова.');},16000);
+  document.addEventListener('DOMContentLoaded',()=>{
+    clearTimeout(slow);window.removeEventListener('error',failed,true);
+  },{once:true});
+})();
+</script>
 
 <div class="modal" id="otherDevModal" hidden style="z-index:300">
   <div class="box" style="max-width:420px">
@@ -1169,8 +1305,8 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
   <div class="row"><button class="btn" id="territoryMeetingClose">Уйти без конфликта</button></div>
 </div></div>
 
-<script src="js/util.js?v=2"></script><script src="js/platform.js"></script>
-<script src="js/world.js"></script><script src="js/chunks.js"></script>
+<script src="js/util.js?v=3"></script><script src="js/platform.js"></script>
+<script src="js/world.js"></script><script src="js/chunks.js?v=1"></script>
 <script src="js/agents.js?v=7"></script>
 <script src="js/vehicles.js?v=5"></script>
 <script src="js/nightlife-data.js"></script><script src="js/nightlife-look.js"></script>
@@ -1195,13 +1331,13 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
 <script src="js/talk.js?v=3"></script>
 <script src="js/companion.js?v=8"></script>
 <script src="js/transport.js?v=7"></script><script src="js/journey.js?v=3"></script>
-<script src="js/rhythm.js?v=2"></script>
+<script src="js/rhythm.js?v=3"></script>
 <script src="js/folk.js?v=4"></script>
 <script src="js/drunk.js"></script>
-<script src="js/situations.js"></script>
+<script src="js/situations.js?v=1"></script>
 <script src="js/sit-street.js"></script>
 <script src="js/sit-scam.js"></script>
-<script src="js/sit-transport.js"></script>
+<script src="js/sit-transport.js?v=1"></script>
 <script src="js/sit-life.js?v=2"></script>
 <script src="js/bank.js"></script>
 <script src="js/metro.js"></script>
@@ -1210,17 +1346,17 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
 <script src="js/quests.js"></script>
 <script src="js/shop.js"></script>
 <script src="js/districts.js"></script><script src="js/district-bounds.js"></script><script src="js/territory-core.js"></script><script src="js/yard-story-data.js"></script>
-<script src="js/events.js"></script>
+<script src="js/events.js?v=1"></script>
 <script src="js/people.js?v=2"></script>
-<script src="js/story-ui.js"></script><script src="js/postcard.js?v=1"></script><script src="js/phone.js?v=1"></script>
-<script src="js/fixtures.js"></script><script src="js/landmarks.js"></script><script src="js/roles.js"></script><script src="js/season.js"></script><script src="js/tutorial.js"></script><script src="js/folk2.js"></script><script src="js/folk-color.js?v=1"></script><script src="js/home-spots.js"></script><script src="js/engine.js"></script><script src="js/season-run.js?v=3"></script><script src="js/topup-pricing.js"></script><script src="js/spend-catalog.js?v=4"></script><script src="js/guard-rules.js?v=1"></script><script src="js/pay.js?v=13"></script><script src="js/render.js?v=13"></script><script src="js/ferz-life.js?v=1"></script><script src="js/ferz.js?v=7"></script><script src="js/venue-vibes.js?v=5"></script><script src="js/shop-plus.js?v=3"></script><script src="js/style-shop.js?v=1"></script>
+<script src="js/story-ui.js"></script><script src="js/postcard.js?v=1"></script><script src="js/phone.js?v=2"></script>
+<script src="js/fixtures.js"></script><script src="js/landmarks.js"></script><script src="js/roles.js"></script><script src="js/season.js"></script><script src="js/tutorial.js"></script><script src="js/folk2.js"></script><script src="js/folk-color.js?v=1"></script><script src="js/home-spots.js"></script><script src="js/engine.js?v=1"></script><script src="js/season-run.js?v=3"></script><script src="js/topup-pricing.js"></script><script src="js/spend-catalog.js?v=4"></script><script src="js/guard-rules.js?v=1"></script><script src="js/pay.js?v=13"></script><script src="js/render.js?v=14"></script><script src="js/ferz-life.js?v=1"></script><script src="js/ferz.js?v=7"></script><script src="js/venue-vibes.js?v=5"></script><script src="js/shop-plus.js?v=3"></script><script src="js/style-shop.js?v=1"></script>
 <script src="js/city-people.js"></script><script src="js/city-texts.js"></script><script src="js/prosecutor.js"></script><script src="js/folk-acts.js?v=4"></script><script src="js/neighbour-story.js"></script><script src="js/flats.js"></script><script src="js/housing.js"></script><script src="js/paper.js"></script><script src="js/gossip.js"></script><script src="js/weather-lines.js"></script><script src="js/gangs.js"></script><script src="js/realworld-lines.js"></script><script src="js/citymemory.js"></script><script src="js/fans.js"></script><script src="js/matchday.js"></script>
 <script src="js/stories.js"></script>
 <script src="js/story.js"></script>
 <script src="js/police-ride.js"></script>
 <script src="js/ambulance-ride.js"></script>
 <template id="zkLater"><script src="js/folk3.js"></script></template>
-<script src="js/faces.js?v=9"></script><script src="js/sky-slot.js"></script><script src="js/main.js?v=29"></script><script src="js/statue-showcase.js?v=3"></script><script src="js/statues.js?v=3"></script><script src="js/guards.js?v=1"></script><script src="js/errands.js"></script><script src="js/errand-run.js"></script><script src="js/guests.js"></script><script src="js/territories.js"></script><script src="js/yard-story.js"></script><script src="js/objectives.js?v=1"></script><script src="js/first-neighbor.js"></script><script src="js/courtyard-data.js"></script><script src="js/courtyard.js"></script><script src="js/realworld.js?v=2"></script><script src="js/shared-events.js"></script><script src="js/shared-layer.js"></script><script src="js/barista.js"></script><script src="js/taxi-players.js"></script><script src="js/fame.js?v=1"></script><script src="js/court-life.js"></script><script src="js/ui.js?v=5"></script><script src="js/park-life.js"></script><script src="js/city-bits.js?v=1"></script><script src="js/guests-play.js?v=4"></script><script src="js/taxi-talk.js?v=4"></script><script src="js/ride-frame.js"></script><script src="js/scene-look.js?v=2"></script><script src="js/street-look.js?v=3"></script><script src="js/hotels.js?v=7"></script><script src="js/counter.js?v=7"></script><script src="js/baths.js?v=3"></script><script src="js/bars.js?v=2"></script><script src="js/eats.js?v=2"></script><script src="js/bites.js?v=1"></script><script src="js/cafes.js?v=1"></script><script src="js/chains.js?v=1"></script><script src="js/dealers.js?v=2"></script>
+<script src="js/faces.js?v=9"></script><script src="js/sky-slot.js"></script><script src="js/main.js?v=30"></script><script src="js/statue-showcase.js?v=3"></script><script src="js/statues.js?v=3"></script><script src="js/guards.js?v=1"></script><script src="js/errands.js"></script><script src="js/errand-run.js"></script><script src="js/guests.js"></script><script src="js/territories.js"></script><script src="js/yard-story.js"></script><script src="js/objectives.js?v=1"></script><script src="js/first-neighbor.js?v=1"></script><script src="js/courtyard-data.js"></script><script src="js/courtyard.js"></script><script src="js/realworld.js?v=2"></script><script src="js/shared-events.js"></script><script src="js/shared-layer.js"></script><script src="js/barista.js"></script><script src="js/taxi-players.js"></script><script src="js/fame.js?v=1"></script><script src="js/court-life.js"></script><script src="js/ui.js?v=6"></script><script src="js/park-life.js"></script><script src="js/city-bits.js?v=2"></script><script src="js/guests-play.js?v=4"></script><script src="js/taxi-talk.js?v=4"></script><script src="js/ride-frame.js"></script><script src="js/scene-look.js?v=2"></script><script src="js/street-look.js?v=3"></script><script src="js/hotels.js?v=7"></script><script src="js/counter.js?v=7"></script><script src="js/baths.js?v=3"></script><script src="js/bars.js?v=3"></script><script src="js/eats.js?v=2"></script><script src="js/bites.js?v=1"></script><script src="js/cafes.js?v=1"></script><script src="js/chains.js?v=2"></script><script src="js/dealers.js?v=2"></script>
 <script src="js/resident-notes.js"></script>
 <script src="js/resident-meet.js"></script>
 <script src="js/resident-life.js"></script>
@@ -1235,7 +1371,7 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
 <script src="js/malls.js?v=2"></script>
 <script src="js/rally-mass.js?v=3"></script>
 <script src="js/cortege.js?v=12"></script>
-<script src="js/patrols.js?v=5"></script>
-<script src="js/visits.js?v=6"></script>
+<script src="js/patrols.js?v=6"></script>
+<script src="js/visits.js?v=7"></script>
 <script src="js/cafe-stories-data.js"></script><script src="js/cafe-stories-rules.js"></script><script src="js/cafe-stories.js"></script>
 <script src="js/nearby-places.js?v=3"></script><script src="js/club-beat.js"></script><script src="js/social-evenings.js"></script><script src="js/evening-match.js"></script>
