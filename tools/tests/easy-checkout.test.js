@@ -4,6 +4,14 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const script=fs.readFileSync(path.join(__dirname,'../../site/js/pay.js'),'utf8');
 
+test('Касса оставляет нижнюю строку с оплатой вне прокрутки, обёртки создаёт ui.js',()=>{
+  const html=fs.readFileSync(path.join(__dirname,'../../site/zhivaya-kazan.html'),'utf8');
+  const dialog=html.slice(html.indexOf('id="shopModal"'),html.indexOf('<div class="modal" id="questModal"'));
+  assert.doesNotMatch(dialog,/class="ui-sheet-(body|foot)"/);
+  assert.match(dialog,/<div class="row"><button [^>]*id="shopGo"[^>]*>[^<]*<\/button><button [^>]*id="shopClose"[^>]*>[^<]*<\/button><\/div>\s*<\/div>\s*<\/div>\s*$/);
+  assert.ok(dialog.indexOf('id="shopMail"')<dialog.indexOf('id="shopAfford"'));
+});
+
 // Run the actual checkout with a controllable account lookup. No network or browser navigation.
 function checkout(){
   const ui={},pending=[],orders=[],timers=new Map();
@@ -104,8 +112,11 @@ test('the checkout displays the whole payment bonus for typed amounts and preset
       assert.equal(ui.shopAfford.hidden,false);
       assert.ok(labels.some(t=>t.startsWith('Золотое имя')));
       assert.ok(labels.some(t=>t.startsWith('Фото вместо фигурки')));
-      assert.ok(labels.some(t=>t.startsWith('Именная статуя')));
-      assert.equal(ui.shopAffordList.children.find(li=>li.children[0].textContent.startsWith('Именная статуя')).children[1].textContent,'хватит на 5 сут.'); // пробные первые сутки статуи за 100 настоящих ₽
+      assert.ok(labels.every(t=>!/Именная статуя|Личная охрана|настоящих ₽/.test(t)));
+      assert.equal(ui.shopServices.hidden,false);
+      assert.match(ui.shopStatue.textContent,/Именная статуя/);
+      assert.match(ui.shopGuard.textContent,/Личная охрана/);
+      assert.doesNotMatch(ui.shopGuard.textContent,/хватит/);
     }
   }
   for(const raw of ['99','10001','0','','0.01','300.50','1e3']){

@@ -57,6 +57,10 @@ test('каталог: у статуи и охраны первые сутки 10
   const trial=Object.fromEntries(spend.afford(0,100,{intro:{statue:true,guard:true}}).map(r=>[r.id,r]));
   assert.equal(trial.statue.price,100);assert.equal(trial.statue.fit,true);
   assert.match(trial.guard.label,/100 настоящих ₽ за первые сутки, продление 500 настоящих ₽/);
+  for(const [amount,count] of [[99,0],[100,1],[500,1],[599,1],[600,2],[1099,2],[1100,3]]){
+    const services=spend.afford(0,amount,{intro:{statue:true,guard:true}}).filter(r=>r.unit==='real');
+    assert.deepEqual(services.map(r=>r.count),[count,count]);
+  }
   const mixed=Object.fromEntries(spend.afford(0,100,{intro:{statue:false,guard:true}}).map(r=>[r.id,r]));
   assert.equal(mixed.statue.fit,false);assert.equal(mixed.guard.fit,true);
   const plain=Object.fromEntries(spend.afford(0,100).map(r=>[r.id,r]));
@@ -104,11 +108,12 @@ test('статуя: первая покупка 100 ₽, цена клиента
   assert.equal(f.api.offer(B.k).intro,true,'другой аккаунт получает свои пробные сутки');
 });
 
-test('статуя: два счёта по 100 ₽ до оплаты — второй после оплаты первого не ставит статую',async t=>{
+test('статуя: два старых счёта по 100 ₽ до обновления — второй после оплаты первого не ставит статую',async t=>{
   const f=statues(t);
-  const a=await f.buy(A,1),b=await f.buy(A,2);
-  assert.equal(f.p.last(),100);
-  assert.equal(f.p.invoices.filter(i=>i.amount===100).length,2);
+  const a=await f.buy(A,1);
+  const list=JSON.parse(fs.readFileSync(f.file));
+  const b={...list[0],id:'statue-legacy2',tx:'tx-statue-legacy2',x:24};
+  fs.writeFileSync(f.file,JSON.stringify([...list,b]));f.reload();
   await f.pay(b.id,100);assert.equal(f.api.snapshot().items.length,1);
   await f.pay(a.id,100);
   assert.deepEqual(f.api.snapshot().items.map(i=>i.id),[b.id]);
@@ -147,10 +152,12 @@ test('охрана: первая покупка 100 ₽, продление ак
   assert.equal(f.api.view(B.k).intro,true);
 });
 
-test('охрана: два счёта по 100 ₽ до оплаты — второй не добавляет сутки; удаление аккаунта не возвращает пробную цену',async t=>{
+test('охрана: два старых счёта по 100 ₽ — второй не добавляет сутки; удаление аккаунта не возвращает пробную цену',async t=>{
   const f=guards(t);
-  const a=await f.buy(A,1),b=await f.buy(A,2);
-  assert.equal(f.p.invoices.filter(i=>i.amount===100).length,2);
+  const a=await f.buy(A,1);
+  const data=JSON.parse(fs.readFileSync(f.file));
+  const b={...data.orders[0],id:'guard-legacy2',tx:'tx-guard-legacy2'};
+  data.orders.push(b);fs.writeFileSync(f.file,JSON.stringify(data));f.reload();
   await f.pay(a.id,100);
   const until=f.api.view(A.k).until;
   await f.pay(b.id,100);
@@ -160,6 +167,29 @@ test('охрана: два счёта по 100 ₽ до оплаты — вто�
   f.reload();
   assert.equal(f.api.view(A.k).intro,false);
 });
+
+for(const setup of [statues,guards]){
+  test(setup.name+': два окна, перезагрузка, другой адрес и отмена пробного счёта',async t=>{
+    const f=setup(t),same={x:23,expectedRub:100};
+    const [a,b]=await Promise.all([f.buy(A,1,same),f.buy(A,2,same)]);
+    assert.equal(a.status,'pending');assert.equal(b.err,'issuing');
+    assert.equal(f.p.invoices.length,1);
+    f.reload();assert.equal((await f.buy(A,2,same)).id,a.id);
+    assert.equal((await f.buy(A,3,{...same,email:'other@example.com'})).err,'trial_pending');
+    if(setup===statues)assert.equal((await f.buy(A,4)).err,'trial_pending');
+    assert.equal(f.p.invoices.length,1);
+    f.p.confirm(a.id,100,'CANCELED');
+    const fresh=await f.buy(A,5,same);assert.equal(fresh.status,'pending');
+    assert.notEqual(fresh.id,a.id);assert.equal(f.p.invoices.length,2);
+    f.p.confirm(fresh.id,100);
+    const settled=await f.buy(A,6,same);
+    assert.equal(settled.status,'paid');assert.equal(settled.id,fresh.id);
+    assert.equal((await f.buy(A,7,same)).err,'quote');
+    assert.equal(f.p.invoices.length,2);
+    const full=await f.buy(A,8,{expectedRub:500});assert.equal(full.paid,500);
+    assert.equal(f.p.invoices.length,3);
+  });
+}
 
 test('статуя и охрана независимы: пробная статуя не отнимает пробную охрану и наоборот',async t=>{
   const s=statues(t),g=guards(t);
