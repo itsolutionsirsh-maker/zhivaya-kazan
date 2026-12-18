@@ -155,12 +155,20 @@
     'Утро':'img/shots/utro.gif',
     'Ночь':'img/shots/noch.gif'
   };
+  function writePhotos(list){
+    try{localStorage.setItem('zk.photos',JSON.stringify(list));return true;}catch(e){
+      const slim=list.map(p=>{if(!p||!p.frame)return p;const q=Object.assign({},p);delete q.frame;return q;});
+      try{localStorage.setItem('zk.photos',JSON.stringify(slim));return true;}catch(e2){return false;}
+    }
+  }
   function saveShot(title){
     const src=SHOT_FILE[title]||postcard(title);if(!src)return;
     let list=[];try{list=JSON.parse(localStorage.getItem('zk.photos')||'[]')||[];}catch(e){list=[];}
     if(list.some(p=>p&&p.title===title&&Date.now()-(p.at||0)<120000))return;
-    list.push({src,title,at:Date.now()});if(list.length>12)list=list.slice(-12);
-    try{localStorage.setItem('zk.photos',JSON.stringify(list));}catch(e){return;}
+    const item={src,title,at:Date.now()};
+    try{const frame=window.cityPostcard&&cityPostcard.captureFrame&&cityPostcard.captureFrame();if(frame)item.frame=frame;}catch(e){}
+    list.push(item);if(list.length>12)list=list.slice(-12);
+    if(!writePhotos(list))return;
     if(window.cityPhone&&cityPhone.push)cityPhone.push({from:'Телефон',text:'Снимок («'+title+'») во вкладке «Снимки».',kind:'photo'});
   }
   function benchId(g){return 'b:'+Math.round(g.x)+':'+Math.round(g.y);}
