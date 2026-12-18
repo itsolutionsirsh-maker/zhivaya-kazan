@@ -27,6 +27,7 @@ const OpenAiNpc=require('./openai-npc.js');
 const NpcDialogue=require('./npc-dialogue.js');
 const {NpcUsage}=require('./npc-usage.js');
 const FerzAi=require('./ferz-ai.js');
+const Referrals=require('./referrals.js');
 
 const ENV=process.env;
 const PORT=+ENV.PORT||8080;
@@ -126,7 +127,7 @@ const store=(()=>{let sqlite=null;try{process.removeAllListeners('warning');sqli
     db.exec('CREATE TABLE IF NOT EXISTS visits(d TEXT,id TEXT,PRIMARY KEY(d,id)) WITHOUT ROWID;CREATE TABLE IF NOT EXISTS firsts(id TEXT PRIMARY KEY,d TEXT,src TEXT) WITHOUT ROWID;CREATE INDEX IF NOT EXISTS firsts_d ON firsts(d);');
     // воронка историй новичка (story.js): какой шаг прошёл игрок — только номер устройства (хэш) и день
     db.exec('CREATE TABLE IF NOT EXISTS funnel(s TEXT,st TEXT,id TEXT,d TEXT,PRIMARY KEY(s,st,id)) WITHOUT ROWID;CREATE INDEX IF NOT EXISTS funnel_d ON funnel(d);');
-    for(const c of ['tg TEXT','city TEXT','refBy TEXT','invites TEXT','refCode TEXT','playSec REAL','playAt REAL','refPaid INTEGER','refNotes TEXT'])try{db.exec('ALTER TABLE accounts ADD COLUMN '+c);}catch(e){}
+    for(const c of ['tg TEXT','city TEXT','refBy TEXT','invites TEXT','refCode TEXT','playSec REAL','playAt REAL','refPaid INTEGER','refFriend INTEGER','refNotes TEXT'])try{db.exec('ALTER TABLE accounts ADD COLUMN '+c);}catch(e){}
     try{db.exec('CREATE INDEX IF NOT EXISTS acc_ref ON accounts(refCode)');}catch(e){}
     const q={get:db.prepare('SELECT * FROM accounts WHERE k=?'),byTok:db.prepare('SELECT * FROM accounts WHERE tok=?'),ins:db.prepare('INSERT INTO accounts(k,name,salt,pin,tok,created,updated) VALUES(?,?,?,?,?,?,0)'),
       tok:db.prepare('UPDATE accounts SET tok=?,fails=0 WHERE k=?'),fail:db.prepare('UPDATE accounts SET fails=?,lock_until=? WHERE k=?'),save:db.prepare('UPDATE accounts SET state=?,profile=?,city=?,updated=? WHERE k=?'),count:db.prepare('SELECT COUNT(*) n FROM accounts'),
@@ -134,7 +135,7 @@ const store=(()=>{let sqlite=null;try{process.removeAllListeners('warning');sqli
       tgGet:db.prepare('SELECT k FROM tgmap WHERE id=?'),tgSet:db.prepare('INSERT OR REPLACE INTO tgmap(id,k) VALUES(?,?)'),setTg:db.prepare('UPDATE accounts SET tg=? WHERE k=?'),setRef:db.prepare('UPDATE accounts SET refBy=? WHERE k=?'),setPin:db.prepare('UPDATE accounts SET salt=?,pin=? WHERE k=?'),
       imp:db.prepare('INSERT OR REPLACE INTO accounts(k,name,salt,pin,tok,state,profile,city,created,updated,fails,lock_until,tg,refBy,invites) VALUES(?,?,?,?,\'\',?,?,?,?,?,0,0,?,?,?)'),setInv:db.prepare('UPDATE accounts SET invites=? WHERE k=?'),insTg:db.prepare('INSERT INTO accounts(k,name,salt,pin,tok,created,updated,tg) VALUES(?,?,\'\',\'\',\'\',?,0,?)'),
       setRefCode:db.prepare('UPDATE accounts SET refCode=? WHERE k=?'),byRef:db.prepare('SELECT k FROM accounts WHERE refCode=?'),
-      setPlay:db.prepare('UPDATE accounts SET playSec=?,playAt=? WHERE k=?'),setRefPaid:db.prepare('UPDATE accounts SET refPaid=1 WHERE k=?'),setNotes:db.prepare('UPDATE accounts SET refNotes=? WHERE k=?'),
+      setPlay:db.prepare('UPDATE accounts SET playSec=?,playAt=? WHERE k=?'),setRefPaid:db.prepare('UPDATE accounts SET refPaid=1 WHERE k=?'),setRefFriend:db.prepare('UPDATE accounts SET refFriend=1 WHERE k=?'),setNotes:db.prepare('UPDATE accounts SET refNotes=? WHERE k=?'),
       rmAcc:db.prepare('DELETE FROM accounts WHERE k=?'),rmTok:db.prepare('DELETE FROM tokens WHERE k=?'),rmTg:db.prepare('DELETE FROM tgmap WHERE k=?'),
       vis:db.prepare('INSERT OR IGNORE INTO visits(d,id) VALUES(?,?)'),first:db.prepare('INSERT OR IGNORE INTO firsts(id,d,src) VALUES(?,?,?)'),
       dau:db.prepare('SELECT d,COUNT(*) n FROM visits WHERE d>=? GROUP BY d'),nu:db.prepare('SELECT d,COUNT(*) n FROM firsts WHERE d>=? GROUP BY d'),
@@ -144,7 +145,7 @@ const store=(()=>{let sqlite=null;try{process.removeAllListeners('warning');sqli
     const row=r=>r&&Object.assign({},r,{state:r.state?JSON.parse(r.state):null,profile:r.profile?JSON.parse(r.profile):null,city:r.city?JSON.parse(r.city):null,invites:r.invites?JSON.parse(r.invites):[],refNotes:r.refNotes?JSON.parse(r.refNotes):[]});
     return {kind:'sqlite',db,get:k=>row(q.get.get(k)),byTok:t=>{const m=q.tokGet.get(t);return m?row(q.get.get(m.k)):row(q.byTok.get(t));},
       addTok:(k,t)=>{q.tokIns.run(t,k,now());q.tokOld.run(k,k);},tgGet:id=>{const m=q.tgGet.get(id);return m?m.k:null;},tgSet:(id,k)=>{q.tgSet.run(id,k);q.setTg.run(id,k);},setRef:(k,r)=>q.setRef.run(r,k),setInvites:(k,l)=>q.setInv.run(JSON.stringify(l||[]),k),setPin:(k,salt,pin)=>q.setPin.run(salt,pin,k),
-      setRefCode:(k,c)=>q.setRefCode.run(c,k),byRef:c=>{const m=q.byRef.get(c);return m?m.k:null;},setPlay:(k,sec,at)=>q.setPlay.run(sec,at,k),setRefPaid:k=>q.setRefPaid.run(k),setRefNotes:(k,l)=>q.setNotes.run(JSON.stringify(l||[]),k),
+      setRefCode:(k,c)=>q.setRefCode.run(c,k),byRef:c=>{const m=q.byRef.get(c);return m?m.k:null;},setPlay:(k,sec,at)=>q.setPlay.run(sec,at,k),setRefPaid:k=>q.setRefPaid.run(k),setRefFriend:k=>q.setRefFriend.run(k),setRefNotes:(k,l)=>q.setNotes.run(JSON.stringify(l||[]),k),
       importAcc:a=>q.imp.run(a.k,a.name,a.salt||'',a.pin||'',JSON.stringify(a.state??null),JSON.stringify(a.profile??null),JSON.stringify(a.city??null),a.created||now(),a.updated||0,a.tg||null,a.refBy||null,JSON.stringify(a.invites||[])),
       importTok:(h,k,t)=>q.tokIns.run(h,k,t||now()),createTg:(k,name,id)=>q.insTg.run(k,name,now(),id),create:(k,name,salt,pin,tok)=>q.ins.run(k,name,salt,pin,tok,now()),setTok:(k,t)=>q.tok.run(t,k),
       remove:k=>{q.rmAcc.run(k);q.rmTok.run(k);q.rmTg.run(k);},setFail:(k,f,l)=>q.fail.run(f,l,k),save:(k,s,p,c)=>q.save.run(JSON.stringify(s),JSON.stringify(p),JSON.stringify(c??null),now(),k),count:()=>q.count.get().n,
@@ -155,7 +156,7 @@ const store=(()=>{let sqlite=null;try{process.removeAllListeners('warning');sqli
   const flush=()=>{if(!dirty)return;dirty=false;fs.writeFileSync(F+'.tmp',JSON.stringify(acc));fs.renameSync(F+'.tmp',F);};setInterval(flush,3000).unref();
   return {kind:'json',get:k=>acc[k]||null,byTok:t=>Object.values(acc).find(a=>a.tok===t||(a.toks||[]).includes(t))||null,
     addTok:(k,t)=>{const a=acc[k];a.toks=[t].concat(a.toks||[]).slice(0,8);dirty=true;},tgGet:id=>{const a=Object.values(acc).find(x=>x.tg===id&&x.k!=='tg:'+id)||acc['tg:'+id];return a?a.k:null;},tgSet:(id,k)=>{acc[k].tg=id;dirty=true;},setRef:(k,r)=>{acc[k].refBy=r;dirty=true;},setInvites:(k,l)=>{acc[k].invites=l||[];dirty=true;},setPin:(k,salt,pin)=>{acc[k].salt=salt;acc[k].pin=pin;dirty=true;},
-    setRefCode:(k,c)=>{acc[k].refCode=c;dirty=true;},byRef:c=>{const a=Object.values(acc).find(x=>x.refCode===c);return a?a.k:null;},setPlay:(k,sec,at)=>{acc[k].playSec=sec;acc[k].playAt=at;dirty=true;},setRefPaid:k=>{acc[k].refPaid=1;dirty=true;},setRefNotes:(k,l)=>{acc[k].refNotes=l||[];dirty=true;},
+    setRefCode:(k,c)=>{acc[k].refCode=c;dirty=true;},byRef:c=>{const a=Object.values(acc).find(x=>x.refCode===c);return a?a.k:null;},setPlay:(k,sec,at)=>{acc[k].playSec=sec;acc[k].playAt=at;dirty=true;},setRefPaid:k=>{acc[k].refPaid=1;dirty=true;},setRefFriend:k=>{acc[k].refFriend=1;dirty=true;},setRefNotes:(k,l)=>{acc[k].refNotes=l||[];dirty=true;},
     importAcc:a=>{acc[a.k]=Object.assign({tok:'',fails:0,lock_until:0},a);dirty=true;},importTok:(h,k)=>{const a=acc[k];if(a){a.toks=[h].concat(a.toks||[]).slice(0,8);dirty=true;}},
     createTg:(k,name,id)=>{acc[k]={k,name,salt:'',pin:'',tok:'',tg:id,state:null,profile:null,city:null,created:now(),updated:0,fails:0,lock_until:0};dirty=true;},create:(k,name,salt,pin,tok)=>{acc[k]={k,name,salt,pin,tok,state:null,profile:null,created:now(),updated:0,fails:0,lock_until:0};dirty=true;},
     remove:k=>{delete acc[k];dirty=true;},setTok:(k,t)=>{acc[k].tok=t;acc[k].fails=0;dirty=true;},setFail:(k,f,l)=>{acc[k].fails=f;acc[k].lock_until=l;dirty=true;},save:(k,s,p,c)=>{acc[k].state=s;acc[k].profile=p;acc[k].city=c??null;acc[k].updated=now();dirty=true;},count:()=>Object.keys(acc).length,
@@ -285,24 +286,15 @@ function saveFor(token,state,profile,city,base,wal){const a=accByToken(token);if
   }
   if(w.init&&w.init.req>w.init.amt)log('кошелёк: перенос урезан',w.init.req,'→',w.init.amt,'у',a.k);
   {const cut=w.res.reduce((s,x)=>s+(x.cut||0),0)+(w.init?w.init.firstReq-w.init.first:0);if(cut>0)log('кошелёк: сверх потолка не засчитано',cut,'у',a.k);}
-  const b=store.get(a.k);refTick(a.k);return {ok:1,updated:b?b.updated:now(),wallet:w,ref:b?refCodeOf(b):undefined,bonus:takeRefNotes(a.k)};}
+  const b=store.get(a.k);refTick(a.k);const card=wallet.info(a.k);if(w&&card&&card.bal!=null)w.bal=card.bal;return {ok:1,updated:b?b.updated:now(),wallet:w,ref:b?refCodeOf(b):undefined,bonus:takeRefNotes(a.k)};}
 function accOut(a,extra){return Object.assign({ok:1,name:a.name,tg:!!a.tg,state:a.state,profile:a.profile,city:a.city||null,updated:a.updated,ref:refCodeOf(a)},extra||{});}
 function refCodeOf(a){if(!a)return '';if(a.refCode&&/^[a-f0-9]{10}$/.test(a.refCode))return a.refCode;
   let code=sha('zkref:'+a.k).slice(0,10);const other=store.byRef(code);if(other&&other!==a.k)code=sha('zkref2:'+a.k).slice(0,10);
   store.setRefCode(a.k,code);a.refCode=code;return code;}
-function inviterByRef(ref){if(typeof ref!=='string')return null;
-  const tg=/^ref_(\d{3,15})$/.exec(ref);if(tg){const ik=store.tgGet(tg[1])||(store.get('tg:'+tg[1])?'tg:'+tg[1]:null);return ik?store.get(ik):null;}
-  const web=/^r_([a-f0-9]{10})$/.exec(ref);if(!web)return null;const ik=store.byRef(web[1]);return ik?store.get(ik):null;}
-function attachRef(newK,ref,name){const inv=inviterByRef(ref);if(!inv||inv.k===newK)return null;
-  store.setRef(newK,inv.k);store.setInvites(inv.k,(inv.invites||[]).concat([{name:clean(name,24)||'Игрок',t:Math.floor(now())}]).slice(-20));return inv.name;}
+function attachRef(newK,ref,name){const r=Referrals.attach(store,newK,ref,name);return r&&r.ok?r.name:null;}
 function notesOf(a){const n=a&&a.refNotes;if(Array.isArray(n))return n;if(typeof n==='string'&&n){try{const p=JSON.parse(n);return Array.isArray(p)?p:[];}catch(e){return [];}}return [];}
 function takeRefNotes(k){const a=store.get(k);const n=notesOf(a).filter(x=>x&&x.amt>0).slice(-20);if(n.length)store.setRefNotes(k,[]);return n;}
-function refTick(k){const a=store.get(k);if(!a)return;const t=now();let sec=+a.playSec||0;const prev=+a.playAt||0;
-  if(prev>0){const gap=t-prev;if(gap>=1&&gap<=180)sec+=Math.min(45,gap);}store.setPlay(k,sec,t);
-  if(sec<300||!a.refBy||a.refPaid||a.refBy===k)return;const inv=store.get(a.refBy);if(!inv||inv.k===k)return;
-  const g=wallet.grant(inv.k,5000,'ref'+sha(a.k).slice(0,20),'Друг '+clean(a.name,24),'ref');
-  if(!g||(!g.ok&&!g.dup))return;store.setRefPaid(k,1);
-  if(g.ok&&!g.dup)store.setRefNotes(inv.k,notesOf(inv).concat([{name:a.name,amt:g.amt||5000}]).slice(-20));}
+function refTick(k){Referrals.tick(store,wallet,k,now);}
 // мини-приложение Телеги: initData подписан ботом, проверяем HMAC-SHA256 (ключ — HMAC «WebAppData» от токена бота)
 const TG_TOKEN=ENV.TG_BOT_TOKEN||'';
 function tgVerify(initData){if(typeof initData!=='string'||initData.length>4096||!TG_TOKEN)return null;let sp;try{sp=new URLSearchParams(initData);}catch(e){return null;}

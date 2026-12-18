@@ -226,13 +226,22 @@
     if(shots){
       const box=panel.querySelector('#shotList');
       let list=[];try{list=JSON.parse(localStorage.getItem('zk.photos')||'[]')||[];}catch(e){list=[];}
+      const live=document.createElement('button');live.type='button';live.textContent='Открытка с этого места';
+      live.style.cssText='width:100%;min-height:44px;margin:8px 0 4px;padding:8px 12px;border-radius:999px;border:1px solid currentColor;background:transparent;color:inherit;font:600 14px inherit;cursor:pointer';
+      live.addEventListener('click',function(){if(window.cityPostcard)cityPostcard.open({live:true});});
+      const liveNote=document.createElement('div');liveNote.style.cssText='font-size:13px;opacity:.7;margin:0 0 8px';
+      liveNote.textContent='Кадр улицы, вас и того, что рядом, с подписью «Живая Казань».';
+      box.append(live,liveNote);
       if(!list.length){const empty=document.createElement('div');empty.style.cssText='padding:8px 0;font-size:15px';empty.textContent='Пока пусто. Снимки сами падают сюда: фотограф, голуби, шаурма, бабушка, кортеж, вечерняя ярмарка.';box.append(empty);}
       list.slice().reverse().forEach(function(p){
         const src=shotSrc(p);if(!src)return;
         const img=document.createElement('img');img.src=src;img.alt=p.title||'снимок';img.style.cssText='width:100%;border-radius:12px;margin-top:8px;display:block';
         const cap=document.createElement('div');cap.textContent=p.title||'Баумана';cap.style.cssText='font-size:13px;opacity:.7;margin-top:2px';
+        const row=document.createElement('div');row.style.cssText='display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 10px';
         const share=document.createElement('button');share.type='button';share.textContent='Показать рядом';
-        share.style.cssText='margin:4px 0 10px;min-height:44px;padding:8px 12px;border-radius:999px;border:1px solid rgba(0,0,0,.15);background:#fff;font:600 14px inherit;cursor:pointer';
+        const open=document.createElement('button');open.type='button';open.textContent='Открытка';
+        const btnCss='flex:1 1 140px;min-height:44px;padding:8px 12px;border-radius:999px;border:1px solid currentColor;background:transparent;color:inherit;font:600 14px inherit;cursor:pointer';
+        share.style.cssText=btnCss;open.style.cssText=btnCss;
         share.addEventListener('click',function(){
           const line='Смотрите снимок: '+(p.title||'Казань');
           if(typeof sayAloud==='function')sayAloud(line);
@@ -240,7 +249,9 @@
           if(navigator.share)navigator.share({title:'Живая Казань',text:text}).catch(function(){});
           else if(typeof setHint==='function')setHint('Фраза ушла тем, кто стоит рядом');
         });
-        box.append(img,cap,share);
+        open.addEventListener('click',function(){if(window.cityPostcard)cityPostcard.open({shot:p});});
+        row.append(share,open);
+        box.append(img,cap,row);
       });
     }
     panel.querySelectorAll('[data-tab]').forEach(function(b){
