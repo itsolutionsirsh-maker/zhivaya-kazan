@@ -140,3 +140,25 @@ test('Отменённый обход не возобновляется, без 
   })()`);
   assert.equal(r.retries,3);assert.equal(r.stopped,true);
 });
+
+// Три дома рядом с первой точкой в Ягодной слободе не имеют пешеходного
+// узла в радиусе 250 м. Это не повод отказываться от всего района.
+test('Заселение пропускает дом без пути, занятый тротуар и воду, не меняет игрока при полном отказе',async()=>{
+  const src=fs.readFileSync(path.join(root,'site/js/main.js'),'utf8');
+  const buildings=[75,95,150,159,165,190,910].map(cx=>({cx,cy:0,t:'apartments',h:4})).reverse();
+  const player={x:5,y:6,home:null},cam={},seen=[];
+  let saves=0;
+  const g={player,cam,window:{cityHomeSpots:[],cityDistricts:[{id:'yard',name:'Ягодная слобода',parent:'k',center:[0,0]}]},
+    world:{bbox:[-1000,-1000,1000,1000],buildings,meta:{}},cine:false,scene:'city',
+    llToXY:ll=>ll,dist:(x,y,a,b)=>Math.hypot(x-a,y-b),
+    nearestNode(x,y,adj,r){assert.equal(r,250);seen.push(x);return x<159?-1:x;},
+    sidewalkPos:n=>[n,1],inBuilding:x=>x===159,inWater:x=>x===165,
+    populationJump(){},spawnRentals(){},saveState(){saves++;}};
+  vm.runInNewContext(src.slice(src.indexOf('const HOME_T'),src.indexOf('var pickingHome')),g);
+  assert.equal((await g.settleInDistrict('yard')).id,'yard');
+  assert.deepEqual(seen,[75,95,150,159,165,190]);
+  assert.equal(player.home.cx,190);assert.deepEqual([player.x,player.y,cam.x,cam.y],[190,1,190,1]);
+  g.inWater=()=>true;seen.length=0;
+  assert.equal(await g.settleInDistrict('yard'),null);assert.equal(seen.includes(910),false);
+  assert.equal(saves,1);assert.equal(player.home.cx,190);
+});

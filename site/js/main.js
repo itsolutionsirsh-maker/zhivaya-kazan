@@ -65,8 +65,22 @@ async function settleInDistrict(id){const d=id?homeDistricts().find(q=>q.id===id
   // точка двора дальше 2,5 км от центра своего района — скорее ошибка в данных (попала в соседний район): такую не берём
   const spots=d?(window.cityHomeSpots||[]).filter(s=>s.district===id&&Array.isArray(s.ll)&&(q=>dist(q[0],q[1],d.x,d.y)<2500)(llToXY(s.ll))):[];const at=d?(spots.length?llToXY(pick(spots).ll):[d.x,d.y]):startPoint();
   if(world.meta.chunks){setHint(d?`Строим дома: ${d.name}…`:'Строим дома вокруг…');await loadChunksAround([at],1200);}
-  let best=null,bd=d?900:400;for(const b of world.buildings){if(!HOME_T.has(b.t||''))continue;const k=dist(b.cx,b.cy,at[0],at[1])+((b.t===''||b.t==='apartments'||b.t==='residential')&&b.h>=3?0:250);if(k<bd){bd=k;best=b;}}
-  if(!best)return null;const n=nearestNode(best.cx,best.cy,world.pedAdj,250);if(n<0)return null;const q=sidewalkPos(n);
+  // Ближайший дом может оказаться за оградой без доступного выхода. Сохраняем
+  // приоритет жилых домов, но проверяем тротуар до выбора места и записи профиля.
+  const candidates=[],radius=d?900:400;
+  for(const b of world.buildings){
+    if(!HOME_T.has(b.t||''))continue;
+    const k=dist(b.cx,b.cy,at[0],at[1])+((b.t===''||b.t==='apartments'||b.t==='residential')&&b.h>=3?0:250);
+    if(k<radius)candidates.push({b,k});
+  }
+  let best,q;
+  for(const {b} of candidates.sort((a,b)=>a.k-b.k)){
+    const n=nearestNode(b.cx,b.cy,world.pedAdj,250);if(n<0)continue;
+    const pos=sidewalkPos(n);
+    if(inBuilding(...pos)||inWater(...pos))continue;
+    best=b;q=pos;break;
+  }
+  if(!best)return null;
   player.x=q[0];player.y=q[1];cam.x=q[0];cam.y=q[1];player.waypoints=null;player.home=best;player.homeAt=null;
   populationJump(q[0],q[1]);spawnRentals(q[0],q[1]);if(player.hasCar)placeOwnCar();if(typeof folkReanchor==='function')folkReanchor();saveState();
   return d||{name:'',parent:''};}
@@ -397,7 +411,7 @@ $('#startBtn').addEventListener('click',()=>{const nm0=$('#pName').value.trim();
     saveState();
   };
   // новый игрок из района или сменил район — переезжает во двор там (и обратно к Баумана, если выбрал центр)
-  if((first&&p.district)||(!first&&p.district!==(prev.district||'')))settleInDistrict(p.district).then(d=>{if(!d||d.busy){p.district=prev?prev.district||'':'';saveProfile(p);applyProfile(p);ready();setHint(d&&d.busy?'Сменить район можно пешком на улице или дома':'Не нашли дом в этом районе — попробуйте ещё раз (нужна связь)');return;}
+  if((first&&p.district)||(!first&&p.district!==(prev.district||'')))settleInDistrict(p.district).then(d=>{if(!d||d.busy){p.district=prev?prev.district||'':'';saveProfile(p);applyProfile(p);ready();setHint(d&&d.busy?'Сменить район можно пешком на улице или дома':'Не нашли дом с выходом на улицу. Попробуйте ещё раз или выберите другой район.');return;}
     addEvent(d.name?`${player.name} вышел во двор: ${d.name}${d.parent?' · '+d.parent:''}`:`${player.name} вышел в город на улицу Баумана`);ready();});
   else {if(first)addEvent(`${player.name} вышел в город на улицу Баумана`);ready();}});
 // подсказка в поле имени — каждый раз другой пример
