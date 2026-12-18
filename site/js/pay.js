@@ -36,10 +36,22 @@
   }
   // Запрос статуса также возвращает признак сохранённой почты. Сумму можно выбирать сразу.
   const lookingUpMail=()=>!savedMail&&!editingMail&&(!checked||checking);
+  // Пробные сутки статуи и охраны. Пока сервер не ответил, считаем, что они доступны.
+  const introFor={statue:true,guard:true};
+  let introSeq=0;
+  async function loadIntro(){
+    if(typeof acctCall!=='function'||!/^https?:$/.test(location.protocol))return;
+    const seq=++introSeq,token=typeof acct!=='undefined'&&acct?acct.token:undefined;
+    try{const s=await acctCall('statues',{action:'offer',token});if(seq===introSeq&&s&&typeof s.intro==='boolean')introFor.statue=s.intro;}catch{}
+    if(token)try{const g=await acctCall('guards',{action:'mine',token});if(seq===introSeq&&g&&typeof g.intro==='boolean')introFor.guard=g.intro&&!g.on;}catch{}
+    if(seq===introSeq)quote();
+  }
   function paintAfford(game,rub){
     const box=el('shopAfford'),list=el('shopAffordList');
     if(!box||!list)return;
-    const rows=window.citySpend&&typeof citySpend.afford==='function'?citySpend.afford(game,rub,typeof citySpend.live==='function'?citySpend.live():{}):[];
+    const sources=typeof citySpend?.live==='function'?citySpend.live():{};
+    sources.intro={statue:introFor.statue,guard:introFor.guard};
+    const rows=window.citySpend&&typeof citySpend.afford==='function'?citySpend.afford(game,rub,sources):[];
     list.replaceChildren();
     for(const row of rows){
       const li=document.createElement('li');
@@ -119,7 +131,7 @@
       pausedPanel=document.querySelector('#profileModal:not([hidden]),#howtoModal:not([hidden])')||pausedPanel;
       if(pausedPanel)pausedPanel.hidden=true;
       cancel();message();shop().hidden=false;player.busy=true;}
-    show();
+    show();loadIntro();
   }
   function sync(){
     if(!booted)return;

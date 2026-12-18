@@ -1,25 +1,44 @@
 'use strict';
 const fs=require('node:fs'),crypto=require('node:crypto');
-const PRICE=require('../../site/js/spend-catalog.js').STATUE.price,DAY=86400000;
+const CATALOG=require('../../site/js/spend-catalog.js').STATUE;
+const PRICE=CATALOG.price,FIRST=CATALOG.firstPrice>0?CATALOG.firstPrice:CATALOG.price,DAY=86400000;
+// Пробные сутки за FIRST настоящих ₽ — один раз на аккаунт. Факт хранится в том же statues.json
+// отдельной записью {intro:k} и переживает рестарт и окончание суток. Старые оплаченные статуи тоже считаются.
 function Statues({file,checkPoint,gateway,changed=()=>{},now=Date.now}){
-  let rows=new Map(),storageError=false;
+  let rows=new Map(),intros=new Set(),storageError=false;
   if(file)try{
-    rows=new Map(JSON.parse(fs.readFileSync(file,'utf8')).map(r=>[r.id,r]));
+    const list=JSON.parse(fs.readFileSync(file,'utf8'));
+    rows=new Map(list.filter(r=>!r.intro).map(r=>[r.id,r]));
+    intros=new Set(list.filter(r=>r.intro).map(r=>r.intro));
   }catch(e){if(e.code!=='ENOENT')storageError=true;}
   const issuing=new Map(),checking=new Map(),lastCheck=new Map();
   const displayed=new Map([...rows].filter(([,r])=>r.status==='paid'&&r.started+DAY>now()));
-  function store(r){
+  function flush(nextRows,nextIntros){
     if(storageError)throw Error('unreadable statue orders');
+    if(file){fs.writeFileSync(file+'.tmp',JSON.stringify([...nextRows.values(),...[...nextIntros].map(k=>({intro:k}))]));fs.renameSync(file+'.tmp',file);}
+    rows=nextRows;intros=nextIntros;
+  }
+  // Пробные сутки уже использованы: есть отметка или любая оплаченная (в том числе до этой правки или после возврата) статуя.
+  function introUsed(k){
+    if(!k)return false;
+    if(intros.has(k))return true;
+    for(const r of rows.values())if(r.k===k&&(r.status==='paid'||r.status==='chargeback'||r.started))return true;
+    return false;
+  }
+  function introAvailable(k){return !!k&&!introUsed(k);}
+  function priceFor(k){return introAvailable(k)?FIRST:PRICE;}
+  function offer(k){const intro=introAvailable(k);return {intro,price:intro?FIRST:PRICE,firstPrice:FIRST,dayPrice:PRICE};}
+  function store(r,markIntro){
     const next=new Map(rows);next.set(r.id,r);
-    if(file){fs.writeFileSync(file+'.tmp',JSON.stringify([...next.values()]));fs.renameSync(file+'.tmp',file);}
-    rows=next;if(r.status==='paid'&&r.started+DAY>now())displayed.set(r.id,r);else displayed.delete(r.id);return r;
+    const marks=new Set(intros);if(markIntro&&r.k)marks.add(r.k);
+    flush(next,marks);if(r.status==='paid'&&r.started+DAY>now())displayed.set(r.id,r);else displayed.delete(r.id);return r;
   }
   function publicItem(r){return {id:r.id,x:r.x,y:r.y,name:r.name,color:r.color,pose:r.pose,until:r.started+DAY};}
   function snapshot(){const t=now(),items=[];
     for(const [id,r] of displayed){if(r.started+DAY<=t)displayed.delete(id);else items.push(publicItem(r));}
     return {now:t,items};
   }
-  function result(r){return {ok:1,id:r.id,status:r.status,until:r.started?r.started+DAY:undefined,url:r.status==='pending'?r.url:undefined};}
+  function result(r){return {ok:1,id:r.id,status:r.status,paid:r.rub||undefined,until:r.started?r.started+DAY:undefined,url:r.status==='pending'?r.url:undefined,...offer(r.k)};}
   function forCallback(body){
     if(typeof body.payload==='string'&&body.payload.startsWith('statue-'))return body.payload;
     if(typeof body.id==='string')for(const r of rows.values())if(r.tx===body.id)return r.id;
@@ -31,8 +50,12 @@ function Statues({file,checkPoint,gateway,changed=()=>{},now=Date.now}){
     const live=await gateway.remote(tx);
     if(!live||live.payload&&live.payload!==id||!row.tx&&live.payload!==id)return;
     const r=rows.get(id);if(r.tx&&r.tx!==tx||r.status==='chargeback')return;
-    if(live.status==='CONFIRMED'&&r.status!=='paid'&&live.paymentDetails?.currency==='RUB'&&+live.paymentDetails.amount===PRICE){
-      store({...r,tx,status:'paid',started:now(),url:null});changed();
+    // Сумма сверяется с ценой, которую сервер сам записал при выставлении счёта. Старые счета без цены были по PRICE.
+    const expected=r.rub>0?r.rub:PRICE;
+    if(live.status==='CONFIRMED'&&r.status!=='paid'&&r.status!=='underpaid'&&live.paymentDetails?.currency==='RUB'&&+live.paymentDetails.amount===expected){
+      // Второй счёт по пробной цене, оплаченный после того, как пробные сутки уже использованы, статую не ставит.
+      if(expected<PRICE&&introUsed(r.k)){store({...r,tx,status:'underpaid',url:null});return;}
+      store({...r,tx,status:'paid',started:now(),url:null},true);changed();
     }else if(live.status==='CHARGEBACKED'){
       store({...r,tx,status:'chargeback',url:null});changed();
     }else if(live.status==='CANCELED'&&r.status!=='paid'){
@@ -57,8 +80,10 @@ function Statues({file,checkPoint,gateway,changed=()=>{},now=Date.now}){
     if(issuing.has(id))return issuing.get(id);
     const job=(async()=>{
       const issue=await checkPoint(x,y);if(issue)return {err:issue};
-      const r=prior||store({id,k:account.k,name:account.name,color:account.color,pose,x,y,status:'creating',at:now()});
-      const made=await gateway.invoice(account.k,{rub:PRICE,title:'Именная статуя в Казани на 24 часа'},id,urls,ip,email);
+      // Цену с клиента не берём: сервер сам решает, доступны ли аккаунту пробные сутки.
+      const rub=prior&&prior.rub>0?prior.rub:priceFor(account.k);
+      const r=prior||store({id,k:account.k,name:account.name,color:account.color,pose,x,y,status:'creating',at:now(),rub});
+      const made=await gateway.invoice(account.k,{rub,title:'Именная статуя в Казани на 24 часа'},id,urls,ip,email);
       if(made.err)return made;
       const latest=rows.get(id);
       if(latest.status!=='creating')return result(latest);
@@ -83,6 +108,6 @@ function Statues({file,checkPoint,gateway,changed=()=>{},now=Date.now}){
     }
     return result(r);
   }
-  return {checkout,status,snapshot,forCallback,callback,recover};
+  return {checkout,status,snapshot,forCallback,callback,recover,offer,introAvailable,priceFor};
 }
-module.exports={Statues,PRICE,DAY};
+module.exports={Statues,PRICE,FIRST,DAY};

@@ -15,7 +15,7 @@ function fixture(t){
   let shop=Statues(options);
   return {get shop(){return shop;},buy:(b=spot)=>shop.checkout(buyer,b,{ok:'https://example.test/back',fail:'https://example.test/fail'},'127.0.0.1'),
     fire:(id,headers={'x-merchantid':'test','x-secret':'test-secret'})=>shop.callback(headers,{id:'test-tx',payload:id},id),
-    reload(){shop=Statues(options);}, live(id,status='CONFIRMED',amount=500,currency='RUB'){live={payload:id,status,paymentDetails:{amount,currency}};},
+    reload(){shop=Statues(options);}, live(id,status='CONFIRMED',amount=100,currency='RUB'){live={payload:id,status,paymentDetails:{amount,currency}};},
     jump:n=>clock+=n,block:v=>blocked=v,get issued(){return issued;},get price(){return price;},get changes(){return changes;}};
 }
 test('carriageway footprint includes lanes, junctions and service roads; pedestrian streets stay open',()=>{
@@ -31,15 +31,15 @@ test('chunked map checks segments crossing a distant chunk and refuses an incomp
   fs.writeFileSync(path.join(dir,'c_2_0.json'),JSON.stringify({nodes:[[45000,0]],roads:[{p:[-1,0],c:8}]}));
   assert.equal(await check(1,1),'road');assert.equal(await check(1,10),null);
 });
-test('preview and checkout reject road before provider; simultaneous retry gives one 500 RUB invoice',async t=>{
+test('preview and checkout reject road before provider; simultaneous retry gives one 100 RUB intro invoice',async t=>{
   const f=fixture(t);f.block('road');assert.deepEqual(await f.buy(),{err:'road'});assert.equal(f.issued,0);f.block(null);
-  const [a,b]=await Promise.all([f.buy({...spot,rub:1}),f.buy()]);assert.deepEqual(a,b);assert.equal(f.issued,1);assert.deepEqual(f.price,{amount:PRICE,currency:'RUB'});
+  const [a,b]=await Promise.all([f.buy({...spot,rub:1}),f.buy()]);assert.deepEqual(a,b);assert.equal(f.issued,1);assert.deepEqual(f.price,{amount:100,currency:'RUB'});
   assert.equal((await f.buy({...spot,x:24})).err,'point');assert.equal((await f.shop.status('account-b',a.id)).err,'unknown');assert.deepEqual(f.shop.snapshot().items,[]);
 });
 test('public lease survives restart, has no personal billing data and expires exactly 24h after confirmation',async t=>{
   const f=fixture(t),a=await f.buy();f.jump(3600000);
   assert.equal(await f.fire(a.id,{}),401);
-  for(const [status,n,c] of [['PENDING',500,'RUB'],['CONFIRMED',499,'RUB'],['CONFIRMED',500,'USD']]){
+  for(const [status,n,c] of [['PENDING',100,'RUB'],['CONFIRMED',99,'RUB'],['CONFIRMED',500,'USD']]){
     f.live(a.id,status,n,c);await f.fire(a.id);assert.equal(f.shop.snapshot().items.length,0);
   }
   f.live('wrong');await f.fire(a.id);assert.equal(f.shop.snapshot().items.length,0);

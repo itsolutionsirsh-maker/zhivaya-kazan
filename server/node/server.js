@@ -204,10 +204,18 @@ const guards=Guards({file:path.join(DATA,'guards.json'),gateway:platega,changed:
 setInterval(()=>guards.recover().catch(e=>log('охрана: сверка оплаты',e.message)),30000).unref();
 async function statueFor(req,body,ip){
   if(req.method!=='POST')return {ok:1,...statues.snapshot()};
+  // Цена статуи для этого аккаунта: пробные сутки или обычные. Без входа показываем пробную цену.
+  if(body.action==='offer'){
+    if(!allow('statue-offer:'+ip,60,60))return {err:'rate'};
+    const who=body.token?accByToken(body.token):null;
+    if(who)return {ok:1,...statues.offer(who.k)};
+    const o=statues.offer(null);return {ok:1,...o,intro:true,price:o.firstPrice};
+  }
   if(body.action==='preview'){
     if(!allow('statue-preview:'+ip,120,60))return {err:'rate'};
     if(!Number.isFinite(body.x)||!Number.isFinite(body.y))return {err:'bounds'};
-    return {err:await checkStatuePoint(body.x,body.y),price:STATUE_PRICE};
+    const who=body.token?accByToken(body.token):null,o=statues.offer(who?who.k:null);
+    return {err:await checkStatuePoint(body.x,body.y),...o,intro:who?o.intro:true,price:who?o.price:o.firstPrice};
   }
   const a=accByToken(body.token);if(!a)return {err:'auth'};
   if(!allow('statue:'+a.k,30,60))return {err:'rate'};

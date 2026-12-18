@@ -105,7 +105,7 @@ test('the checkout displays the whole payment bonus for typed amounts and preset
       assert.ok(labels.some(t=>t.startsWith('Золотое имя')));
       assert.ok(labels.some(t=>t.startsWith('Фото вместо фигурки')));
       assert.ok(labels.some(t=>t.startsWith('Именная статуя')));
-      assert.equal(ui.shopAffordList.children.find(li=>li.children[0].textContent.startsWith('Именная статуя')).children[1].textContent,'хватит на 1 сутки');
+      assert.equal(ui.shopAffordList.children.find(li=>li.children[0].textContent.startsWith('Именная статуя')).children[1].textContent,'хватит на 5 сут.'); // пробные первые сутки статуи за 100 настоящих ₽
     }
   }
   for(const raw of ['99','10001','0','','0.01','300.50','1e3']){
