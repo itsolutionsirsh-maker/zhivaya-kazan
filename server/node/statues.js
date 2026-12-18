@@ -1,5 +1,6 @@
 'use strict';
 const fs=require('node:fs'),crypto=require('node:crypto');
+const {chargedKop,orderReturnUrl}=require('./platega');
 const CATALOG=require('../../site/js/spend-catalog.js').STATUE;
 const PRICE=CATALOG.price,FIRST=CATALOG.firstPrice>0?CATALOG.firstPrice:CATALOG.price,DAY=86400000;
 // Пробные сутки за FIRST настоящих ₽ — один раз на аккаунт. Факт хранится в том же statues.json
@@ -11,7 +12,7 @@ function Statues({file,checkPoint,gateway,changed=()=>{},now=Date.now}){
     rows=new Map(list.filter(r=>!r.intro).map(r=>[r.id,r]));
     intros=new Set(list.filter(r=>r.intro).map(r=>r.intro));
   }catch(e){if(e.code!=='ENOENT')storageError=true;}
-  const issuing=new Map(),checking=new Map(),lastCheck=new Map();
+  const placeOrder=require('./day-order.js').dayOrders(),checking=new Map(),lastCheck=new Map();
   const displayed=new Map([...rows].filter(([,r])=>r.status==='paid'&&r.started+DAY>now()));
   function flush(nextRows,nextIntros){
     if(storageError)throw Error('unreadable statue orders');
@@ -48,11 +49,12 @@ function Statues({file,checkPoint,gateway,changed=()=>{},now=Date.now}){
     const row=rows.get(id);
     if(!row||!tx||row.tx&&row.tx!==tx)return;
     const live=await gateway.remote(tx);
-    if(!live||live.payload&&live.payload!==id||!row.tx&&live.payload!==id)return;
+    if(!live||live.id!=null&&live.id!==tx||live.payload&&live.payload!==id||
+      (!row.tx||!live.id)&&live.payload!==id)return;
     const r=rows.get(id);if(r.tx&&r.tx!==tx||r.status==='chargeback')return;
     // Сумма сверяется с ценой, которую сервер сам записал при выставлении счёта. Старые счета без цены были по PRICE.
     const expected=r.rub>0?r.rub:PRICE;
-    if(live.status==='CONFIRMED'&&r.status!=='paid'&&r.status!=='underpaid'&&live.paymentDetails?.currency==='RUB'&&+live.paymentDetails.amount===expected){
+    if(live.status==='CONFIRMED'&&r.status!=='paid'&&r.status!=='underpaid'&&chargedKop(live,expected)!==null){
       // Второй счёт по пробной цене, оплаченный после того, как пробные сутки уже использованы, статую не ставит.
       if(expected<PRICE&&introUsed(r.k)){store({...r,tx,status:'underpaid',url:null});return;}
       store({...r,tx,status:'paid',started:now(),url:null},true);changed();
@@ -74,23 +76,19 @@ function Statues({file,checkPoint,gateway,changed=()=>{},now=Date.now}){
     if(typeof request!=='string'||!/^[a-f0-9-]{36}$/i.test(request))return {err:'request'};
     if(typeof email!=='string'||email.length>80||!/^\S+@\S+\.\S+$/.test(email))return {err:'email'};
     const id='statue-'+crypto.createHash('sha256').update(account.k+'|'+request).digest('hex').slice(0,32);
-    const prior=rows.get(id);
-    if(prior&&(prior.x!==x||prior.y!==y||prior.pose!==pose))return {err:'point'};
-    if(prior&&prior.status!=='creating')return result(prior);
-    if(issuing.has(id))return issuing.get(id);
-    const job=(async()=>{
+    return placeOrder({account,body,id,rows:rows,now,priceFor,offer,first:FIRST,regular:PRICE,result,status,
+      match:r=>r.x===x&&r.y===y&&(r.pose==='wave'?'wave':'classic')===pose,
+      create:async(rub,emailTag)=>{
       const issue=await checkPoint(x,y);if(issue)return {err:issue};
-      // Цену с клиента не берём: сервер сам решает, доступны ли аккаунту пробные сутки.
-      const rub=prior&&prior.rub>0?prior.rub:priceFor(account.k);
-      const r=prior||store({id,k:account.k,name:account.name,color:account.color,pose,x,y,status:'creating',at:now(),rub});
-      const made=await gateway.invoice(account.k,{rub,title:'Именная статуя в Казани на 24 часа'},id,urls,ip,email);
+      if(rub!==priceFor(account.k))return {err:'quote',...offer(account.k)};
+      const r=store({id,k:account.k,emailTag,name:account.name,color:account.color,pose,x,y,status:'creating',at:now(),rub});
+      const made=await gateway.invoice(account.k,{rub,title:'Именная статуя в Казани на 24 часа'},id,
+        {ok:orderReturnUrl(urls.ok,id),fail:orderReturnUrl(urls.fail,id)},ip,email);
       if(made.err)return made;
       const latest=rows.get(id);
       if(latest.status!=='creating')return result(latest);
-      return result(store({...r,tx:made.transactionId,url:made.url,status:'pending'}));
-    })();
-    issuing.set(id,job);
-    try{return await job;}finally{issuing.delete(id);}
+      return result(store({...r,tx:made.transactionId,url:made.url,expiresAt:made.expiresAt,status:'pending'}));
+    }});
   }
   async function recover(){
     if(!gateway.on())return;

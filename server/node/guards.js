@@ -2,6 +2,7 @@
 // Повтор того же платежа Platega срок не удлиняет. Новый оплаченный счёт добавляет ещё сутки.
 'use strict';
 const fs=require('node:fs'),crypto=require('node:crypto');
+const {chargedKop,orderReturnUrl}=require('./platega');
 const CATALOG=require('../../site/js/spend-catalog.js').GUARD;
 const PRICE=CATALOG.price,FIRST=CATALOG.firstPrice>0?CATALOG.firstPrice:CATALOG.price;
 // Пробные сутки за FIRST настоящих ₽ — один раз на аккаунт, независимо от статуи.
@@ -12,7 +13,7 @@ const NOTE='Охрана не пропустила';
 
 function Guards({file,gateway,changed=()=>{},now=Date.now}){
   let orders=new Map(),leases=new Map(),intros=new Set(),storageError=false;
-  const pending=new Map(),passes=new Map(),issuing=new Map(),checking=new Map(),lastCheck=new Map();
+  const pending=new Map(),passes=new Map(),placeOrder=require('./day-order.js').dayOrders(),checking=new Map(),lastCheck=new Map();
   if(file)try{
     const j=JSON.parse(fs.readFileSync(file,'utf8'));
     orders=new Map((Array.isArray(j.orders)?j.orders:[]).map(r=>[r.id,r]));
@@ -50,26 +51,30 @@ function Guards({file,gateway,changed=()=>{},now=Date.now}){
     const key=whoKey(owner);let bag=passes.get(key);if(!bag){bag=new Map();passes.set(key,bag);}
     bag.set(whoKey(visitor),now()+PASS);
   }
-  function clearPasses(account){if(account)passes.delete(account);}
+  function clearPasses(account){
+    if(!account)return;
+    passes.delete(account);
+    // Старое приглашение не должно открыть проход даже после возврата в «Спрашивать».
+    for(const [id,q] of pending)if(q.to.account===account)pending.delete(id);
+  }
   function screen(target,from){
     if(!target||!from||same(target,from))return 'open';
     if(!active(target.account))return 'open';
-    if(admitted(target,from))return 'open';
-    return leaseOf(target.account).mode==='shut'?'shut':'ask';
+    if(leaseOf(target.account).mode==='shut')return 'shut';
+    return admitted(target,from)?'open':'ask';
   }
   function consider(target,from,kind){
     const gate=screen(target,from);
     if(gate==='open')return {ok:true};
     if(gate==='shut')return {ok:false,note:NOTE};
     const prior=[...pending.values()].find(q=>q.exp>now()&&q.kind===kind&&same(q.to,target)&&same(q.from,from));
-    if(prior)return {ok:false,ask:{id:prior.id,kind,name:from.name||'Игрок',from:from.id}};
-    const id=crypto.randomUUID();
-    pending.set(id,{id,to:target,from,kind,exp:now()+ASK});
-    return {ok:false,ask:{id,kind,name:from.name||'Игрок',from:from.id}};
+    const id=prior?prior.id:crypto.randomUUID(),exp=prior?prior.exp:Math.min(now()+ASK,leaseOf(target.account).until);
+    if(!prior)pending.set(id,{id,to:target,from,kind,exp});
+    return {ok:false,ask:{id,kind,name:from.name||'Игрок',from:from.id,exp}};
   }
   function answer(account,id,askId,choice){
     const q=pending.get(askId);
-    if(!q||q.exp<=now()||!(q.to.account&&q.to.account===account||q.to.id===id))return {err:'expired'};
+    if(!q||q.to.account!==account||q.exp<=now()||!active(account)||leaseOf(account).mode==='shut')return {err:'expired'};
     pending.delete(askId);
     if(choice==='in'){admit(q.to,q.from);return {ok:true,admit:true,from:q.from,kind:q.kind,until:now()+PASS};}
     return {ok:true,admit:false,from:q.from,note:NOTE};
@@ -98,12 +103,28 @@ function Guards({file,gateway,changed=()=>{},now=Date.now}){
     if(active(accountKey))out.gd=1;
     return out;
   }
-  function markIntro(k){if(k&&!intros.has(k)){intros.add(k);save();}}
-  function extend(k){
-    const r=leaseOf(k)||{k,until:0,mode:'ask',epoch:0};
-    r.until=Math.max(now(),r.until||0)+DAY;
-    if(r.mode!=='shut')r.mode='ask';
-    putLease(r);return r;
+  // Смены идут без промежутков. Только у первой могут остаться неполные сутки.
+  function shifts(lease,t){
+    if(!lease||lease.until<=t)return [];
+    const count=Math.ceil((lease.until-t)/DAY);
+    // У старых покупок сохранился общий срок и порядок выставления счетов.
+    const ids=lease.shifts||[...orders.values()].filter(r=>r.k===lease.k&&r.status==='paid'&&
+      (r.epoch||0)===(lease.epoch||0)).map(r=>r.id);
+    return ids.slice(-count);
+  }
+  // Заказ, первая скидка и срок должны пережить перезапуск вместе.
+  function settle(next,lease){
+    const {id,k}=next,prior=orders.get(id),prev=leaseOf(k),used=intros.has(k);
+    orders.set(id,next);
+    if(lease)leases.set(k,lease);
+    if(next.status==='paid')intros.add(k);
+    try{save();}catch(e){
+      orders.set(id,prior);
+      if(prev)leases.set(k,prev);else leases.delete(k);
+      if(!used)intros.delete(k);
+      throw e;
+    }
+    changed(k);
   }
   function result(r){return {ok:1,id:r.id,status:r.status,paid:r.rub||undefined,until:active(r.k)?leaseOf(r.k).until:r.status==='paid'?leaseOf(r.k)&&leaseOf(r.k).until:undefined,url:r.status==='pending'?r.url:undefined,mode:view(r.k).mode,...offer(r.k)};}
   function forCallback(body){
@@ -118,29 +139,31 @@ function Guards({file,gateway,changed=()=>{},now=Date.now}){
     const row=orders.get(id);
     if(!row||!tx||row.tx&&row.tx!==tx)return;
     const live=await gateway.remote(tx);
-    if(!live||live.payload&&live.payload!==id||!row.tx&&live.payload!==id)return;
+    if(!live||live.id!=null&&live.id!==tx||live.payload&&live.payload!==id||
+      (!row.tx||!live.id)&&live.payload!==id)return;
     const r=orders.get(id);if(r.tx&&r.tx!==tx)return;
-    const details=live.paymentDetails||{};
+    const lease=leaseOf(r.k),t=now();
     if(live.status==='CHARGEBACKED'){
       if(r.status==='chargeback')return;
-      const paid=r.status==='paid'&&r.applied;
-      const next={...r,tx,status:'chargeback',applied:true,url:null};
-      putOrder(next);
-      if(paid){const lease=leaseOf(r.k);if(lease&&(lease.epoch||0)===(r.epoch||0)){lease.until=Math.max(now(),lease.until-DAY);putLease(lease);}}
-      changed(r.k);return;
+      const ids=shifts(lease,t),i=ids.indexOf(id);
+      let updated;
+      if(i!==-1&&r.status==='paid'&&r.applied&&(lease.epoch||0)===(r.epoch||0)){
+        ids.splice(i,1);
+        updated={...lease,shifts:ids,until:i===0?t+ids.length*DAY:lease.until-DAY};
+      }
+      settle({...r,tx,status:'chargeback',applied:true,url:null},updated);return;
     }
     if(r.applied||r.status==='chargeback')return;
     if(live.status==='CANCELED'){putOrder({...r,tx,status:'canceled',url:null});return;}
     // Сумма сверяется с ценой, которую сервер сам записал при выставлении счёта. Старые счета без цены были по PRICE.
     const expected=r.rub>0?r.rub:PRICE;
-    if(live.status==='CONFIRMED'&&details.currency==='RUB'&&+details.amount===expected){
-      const lease=leaseOf(r.k);
+    if(live.status==='CONFIRMED'&&chargedKop(live,expected)!==null){
       if((lease&&lease.epoch||0)!==(r.epoch||0)){putOrder({...r,tx,status:'void',applied:true,url:null});return;}
       // Второй счёт по пробной цене, оплаченный после того, как пробные сутки уже использованы, срок не добавляет.
       if(expected<PRICE&&introUsed(r.k)){putOrder({...r,tx,status:'underpaid',applied:true,url:null});return;}
-      putOrder({...r,tx,status:'paid',applied:true,url:null});
-      markIntro(r.k);
-      extend(r.k);changed(r.k);
+      const next=lease||{k:r.k,mode:'ask',epoch:0,until:0};
+      settle({...r,tx,status:'paid',applied:true,url:null},
+        {...next,until:Math.max(t,next.until)+DAY,shifts:[...shifts(next,t),id]});
     }
   }
   async function callback(headers,body,id){
@@ -154,22 +177,19 @@ function Guards({file,gateway,changed=()=>{},now=Date.now}){
     if(typeof request!=='string'||!/^[a-f0-9-]{36}$/i.test(request))return {err:'request'};
     if(typeof email!=='string'||email.length>80||!/^\S+@\S+\.\S+$/.test(email))return {err:'email'};
     const id='guard-'+crypto.createHash('sha256').update(account.k+'|'+request).digest('hex').slice(0,32);
-    const prior=orders.get(id);
-    if(prior&&prior.status!=='creating')return result(prior);
-    if(issuing.has(id))return issuing.get(id);
-    const job=(async()=>{
+    return placeOrder({account,body,id,rows:orders,now,priceFor,offer,first:FIRST,regular:PRICE,result,status,
+      match:()=>true,
+      create:async(rub,emailTag)=>{
       const lease=leaseOf(account.k)||{k:account.k,until:0,mode:'ask',epoch:0};
-      // Цену с клиента не берём: сервер сам решает, доступны ли аккаунту пробные сутки.
-      const rub=prior&&prior.rub>0?prior.rub:priceFor(account.k);
-      const r=prior||putOrder({id,k:account.k,status:'creating',at:now(),applied:false,epoch:lease.epoch||0,rub});
-      const made=await gateway.invoice(account.k,{rub,title:'Личная охрана в Казани на 24 часа'},id,urls,ip,email);
+      if(rub!==priceFor(account.k))return {err:'quote',...offer(account.k)};
+      const r=putOrder({id,k:account.k,emailTag,status:'creating',at:now(),applied:false,epoch:lease.epoch||0,rub});
+      const made=await gateway.invoice(account.k,{rub,title:'Личная охрана в Казани на 24 часа'},id,
+        {ok:orderReturnUrl(urls.ok,id),fail:orderReturnUrl(urls.fail,id)},ip,email);
       if(made.err)return made;
       const latest=orders.get(id);
       if(latest.status!=='creating')return result(latest);
-      return result(putOrder({...r,tx:made.transactionId,url:made.url,status:'pending'}));
-    })();
-    issuing.set(id,job);
-    try{return await job;}finally{issuing.delete(id);}
+      return result(putOrder({...r,tx:made.transactionId,url:made.url,expiresAt:made.expiresAt,status:'pending'}));
+    }});
   }
   async function status(k,id){
     let r=orders.get(id);if(!r||r.k!==k)return {err:'unknown'};

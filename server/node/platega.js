@@ -9,6 +9,22 @@ const {MIN,MAX,tariff}=pricing;
 const RATE=tariff.rate;
 const LEGACY_RATE=100;
 
+// В API сумма указана в рублях. Не округляем дроби меньше копейки и не принимаем
+// произвольные значения, которые Number() способен превратить в число.
+function kopecks(value){
+  if(typeof value==='string'&&/^\d+(?:\.\d+)?$/.test(value))value=Number(value);
+  if(!Number.isFinite(value)||value<0)return null;
+  const n=Math.round(value*100);
+  return Number.isSafeInteger(n)&&Math.abs(value*100-n)<1e-6?n:null;
+}
+// Общая проверка ответа GET для карты, статуи и охраны. У некоторых методов
+// комиссия входит в сумму платежа. Сохраняем верхний предел 20% и не даём скидку.
+function chargedKop(live,rub){
+  const details=live?.paymentDetails,amount=kopecks(details?.amount),expected=kopecks(rub);
+  if(details?.currency!=='RUB'||!expected||amount===null||amount<expected||amount*5>expected*6)return null;
+  return amount;
+}
+
 function same(a,b){const x=Buffer.from(String(a||'')),y=Buffer.from(String(b||''));return x.length>0&&x.length===y.length&&crypto.timingSafeEqual(x,y);}
 function headers(merchant,secret){return {'X-MerchantId':merchant,'X-Secret':secret,'Content-Type':'application/json'};}
 function orderReturnUrl(address,id){
@@ -184,11 +200,8 @@ function Platega(o){
   }
   function reconcile(id,live,event){
     // Пока GET был в сети, колбэк или второй браузер могли уже поменять заказ.
-    const row=order(id),details=live?.paymentDetails;
-    // Platega может прислать сумму с комиссией сверху (325 вместо 300). Берём, если близко к заказу.
-    const got=Number(details?.amount),okAmt=Number.isFinite(got)&&got>=row.rub*0.98&&got<=row.rub*1.2;
-    if(!row||!live||live.id!==row.tx||live.payload&&live.payload!==id||
-      details?.currency!=='RUB'||!okAmt)return;
+    const row=order(id);
+    if(!row||!live||live.id!==row.tx||live.payload&&live.payload!==id)return;
     if(row.status==='chargeback')return;
     const state=live.status;
     if(state==='CANCELED'){
@@ -196,6 +209,8 @@ function Platega(o){
       return;
     }
     if(!['CONFIRMED','PARTIALLY_REFUNDED','CHARGEBACKED'].includes(state))return;
+    const charged=chargedKop(live,row.rub);
+    if(charged===null)return;
     const wasPaid=row.status==='paid'||row.status==='partial';
     if(row.kind!=='top'){
       // Старые счета до введения пополнения городской карты.
@@ -211,10 +226,13 @@ function Platega(o){
     let refundedKop=prevKop;
     if(state==='PARTIALLY_REFUNDED'){
       // Колбэк присылает накопительный итог. Дубли и старые события не двигают баланс.
-      if(event?.id!==row.tx||event.status!==state||event.refundStatus!=='Succeeded'||
-        event.amount!==row.rub||event.currency!=='RUB'||!Number.isFinite(event.refundedAmount))return;
-      refundedKop=Math.round(event.refundedAmount*100);
-      if(refundedKop<=prevKop||refundedKop>=paidKop||Math.abs(event.refundedAmount*100-refundedKop)>1e-6)return;
+      if(event?.id!==row.tx||event.status!==state||event.refundStatus!=='Succeeded'||event.currency!=='RUB')return;
+      const original=kopecks(event.amount),returned=kopecks(event.refundedAmount);
+      if(original!==paidKop&&original!==charged&&original!==row.chargedKop)return;
+      if(returned===null||returned<=prevKop||returned>=original)return;
+      if(event.refundableAmount!=null&&kopecks(event.refundableAmount)!==original-returned)return;
+      // Комиссия сама не даёт игровых денег. Снимаем возврат в валюте счёта в пределах номинала.
+      refundedKop=Math.min(returned,paidKop);
     }else if(state==='CHARGEBACKED'){
       if(event?.status===state&&event.refundStatus==='Declined')return;
       refundedKop=paidKop;
@@ -229,7 +247,7 @@ function Platega(o){
       moves.push(move(row,refunded-prev,refundedKop-prevKop,op,true));
     }
     const status=!left?'chargeback':refundedKop?'partial':'paid';
-    saveRow(row,{...row,status,paidAt:row.paidAt||now(),game,refundedGame:refunded,refundedKop,moves});
+    saveRow(row,{...row,status,paidAt:row.paidAt||now(),chargedKop:row.chargedKop??charged,game,refundedGame:refunded,refundedKop,moves});
   }
   function ack(k,m){
     const row=order(m.orderId);
@@ -267,4 +285,4 @@ function Platega(o){
   return {invoice,remote,authenticated,on:()=>!!(merchant&&secret&&!storageError),item,owned,apply,create,spend,callback,pull,ack,status,balance,hasEmail:(k,created=0)=>!!savedEmail(k,created),forgetEmail,tops:()=>pricing.presets,min:()=>MIN,max:()=>MAX,orders:()=>db.orders};
 }
 function opId(prefix,id){const s=(String(prefix||'')+String(id||'').replace(/[^A-Za-z0-9]/g,'')).slice(0,48);return s.length>=6?s:null;}
-module.exports={Platega,readShop,readWear,RATE,MIN,MAX,opId,verifyMerchant};
+module.exports={Platega,readShop,readWear,RATE,MIN,MAX,opId,verifyMerchant,chargedKop,orderReturnUrl};
