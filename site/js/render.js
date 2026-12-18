@@ -19,8 +19,7 @@ const SEASON_LOOK={
   winter:{ground:'#E6E8EA',water:'#C5D6E2',park:'#E7EEF2',grass:'#F4F7F8',forest:'#D5E0E6',cemetery:'#E4E8EA',pitch:'#E8EEF1',tree:['#4A3C34','#5C4A3E','#3E342C'],hi:['#F7FBFD','#EEF3F6','#FFFFFF']}
 };
 let seasonLookNow='summer';
-function cityMonthReal(){const d=new Date(Date.now()+(typeof clockOff==='number'?clockOff:0)+3*3600e3);return d.getUTCMonth()+1;}
-function seasonLookKey(){const m=cityMonthReal();if(m===12||m<=2)return 'winter';if(m===3)return 'thaw';if(m===4)return 'spring';if(m===9)return 'early';if(m===10)return 'gold';if(m===11)return 'bare';return 'summer';}
+function seasonLookKey(){const m=cityMonthReal();if(m===12||m<=2)return 'winter';if(m===3)return 'thaw';if(m===4||m===5)return 'spring';if(m===9)return 'early';if(m===10)return 'gold';if(m===11)return 'bare';return 'summer';}
 function seasonSnowing(){return typeof weather!=='undefined'&&!!(weather.kind==='snow'||weather.ice);}
 function seasonRoofSnow(){return seasonLookNow==='winter'||(seasonSnowing()&&seasonLookNow!=='summer'&&seasonLookNow!=='spring');}
 function applySeasonPalette(key){const p=SEASON_LOOK[key]||SEASON_LOOK.summer;
@@ -60,6 +59,13 @@ function citySun(minutes,night){
 let facadeSun=null;
 
 function fillWin(list){if(!list.length)return;ctx.beginPath();for(const q of list){ctx.moveTo(q[0],q[1]);ctx.lineTo(q[2],q[3]);ctx.lineTo(q[4],q[5]);ctx.lineTo(q[6],q[7]);}ctx.fill();}
+function underCityHud(x,y,halfWidth,halfHeight=9){
+  const boxes=globalThis.cityHudRects;
+  if(boxes)for(const r of boxes){
+    if(x+halfWidth>=r.left-3&&x-halfWidth<=r.right+3&&y+halfHeight>=r.top-3&&y-halfHeight<=r.bottom+3)return true;
+  }
+  return false;
+}
 function render(){
   syncSeasonLook();
   const z=cam.z;LOD=z>8?2:z>3?1:0;const t=performance.now()/1000;cityAnimT=t;const night=nightAmount();
@@ -162,12 +168,13 @@ function render(){
   drawSkyBirds(night);
   if(z>2.1){ctx.font='500 11px "IBM Plex Sans",system-ui';ctx.textAlign='center';ctx.textBaseline='middle';const done=new Set();
     for(const r of vis){if(!r.n||r.c>8||done.has(r.n))continue;let bi=0,bl=0;for(let i=0;i<r.p.length-1;i++){const a=world.nodes[r.p[i]],b=world.nodes[r.p[i+1]];const L=dist(a[0],a[1],b[0],b[1]);if(L>bl){bl=L;bi=i;}}
-      const a=world.nodes[r.p[bi]],b=world.nodes[r.p[bi+1]];const tw=ctx.measureText(r.n).width;if(bl*z<tw+14)continue;const [sx,sy]=toS((a[0]+b[0])/2,(a[1]+b[1])/2);if(sx<-50||sx>W+50||sy<-20||sy>H+20)continue;let an=Math.atan2(b[1]-a[1],b[0]-a[0]);if(an>Math.PI/2)an-=Math.PI;if(an<-Math.PI/2)an+=Math.PI;done.add(r.n);
+      const a=world.nodes[r.p[bi]],b=world.nodes[r.p[bi+1]];const tw=ctx.measureText(r.n).width;if(bl*z<tw+14)continue;const [sx,sy]=toS((a[0]+b[0])/2,(a[1]+b[1])/2);if(sx<-50||sx>W+50||sy<-20||sy>H+20)continue;let an=Math.atan2(b[1]-a[1],b[0]-a[0]);if(an>Math.PI/2)an-=Math.PI;if(an<-Math.PI/2)an+=Math.PI;
+      if(underCityHud(sx,sy,7+Math.abs(Math.cos(an))*tw/2,7+Math.abs(Math.sin(an))*tw/2))continue;done.add(r.n);
       ctx.save();ctx.translate(sx,sy);ctx.rotate(an);ctx.strokeStyle='rgba(255,255,255,.7)';ctx.lineWidth=3;ctx.strokeText(r.n,0,0);ctx.fillStyle='#3F3830';ctx.fillText(r.n,0,0);ctx.restore();}}
   if(z>1.5){ctx.textAlign='center';ctx.textBaseline='middle';const occ=new Set();const cell=z>4?26:34;const shown=[];
-    for(const p of pois){const [sx,sy]=toS(p.x,p.y);const k=Math.floor(sx/cell)*4096+Math.floor(sy/cell);if(occ.has(k))continue;occ.add(k);shown.push([p,sx,sy]);}
+    for(const p of pois){const [sx,sy]=toS(p.x,p.y);const k=Math.floor(sx/cell)*4096+Math.floor(sy/cell);if(occ.has(k)||underCityHud(sx,sy,10))continue;occ.add(k);shown.push([p,sx,sy]);}
     for(const [p,sx,sy] of shown){ctx.fillStyle='rgba(255,255,255,.92)';ctx.beginPath();ctx.arc(sx,sy,9,0,TAU);ctx.fill();ctx.font='11px system-ui';ctx.fillStyle='#000';ctx.fillText(POI_GLYPH[p.t]||'•',sx,sy+0.5);}
-    if(z>4.2){ctx.font='500 10px "IBM Plex Sans",system-ui';for(const [p,sx,sy] of shown){if(!p.n)continue;ctx.lineWidth=3;ctx.strokeStyle='rgba(255,255,255,.8)';ctx.strokeText(p.n,sx,sy+17);ctx.fillStyle='#3A3128';ctx.fillText(p.n,sx,sy+17);}}}
+    if(z>4.2){ctx.font='500 10px "IBM Plex Sans",system-ui';for(const [p,sx,sy] of shown){if(!p.n||underCityHud(sx,sy+17,Math.min(190,p.n.length*4+8)))continue;ctx.lineWidth=3;ctx.strokeStyle='rgba(255,255,255,.8)';ctx.strokeText(p.n,sx,sy+17);ctx.fillStyle='#3A3128';ctx.fillText(p.n,sx,sy+17);}}}
   const transitBounds=[];
   ctx.font='700 11px "JetBrains Mono",monospace';ctx.textAlign='center';ctx.textBaseline='middle';
   for(const b of buses){if(b.x<vx0||b.x>vx1||b.y<vy0||b.y>vy1)continue;const [sx,sy]=toS(b.x,b.y);const bounds=drawRouteBadge(b,sx,sy,z);if(bounds)transitBounds.push(bounds);}
@@ -568,6 +575,7 @@ function drawStopNames(toS,z,stops,vehicles,night){
       else if(right<=W-w/2-2)sx=right;
       else sy=box.top-9;
     }
+    if(underCityHud(sx,sy,w/2))return;
     if(nearby)nearby.push(point);else shown.set(s.n,[point]);
     ctx.lineWidth=3;ctx.strokeStyle=night>.5?'#232d3b':'#f6f7ed';ctx.strokeText(s.n,sx,sy);
     ctx.fillStyle=night>.5?'#f4eddd':'#254a5a';ctx.fillText(s.n,sx,sy);

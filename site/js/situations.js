@@ -63,7 +63,16 @@ function sitCard(o){if(SIT.card&&SIT.card!==o){if(o.urgent){SIT.queue.unshift(SI
   const bx=$('#scBtns');bx.innerHTML='';(o.choices||[]).forEach((c,i)=>{const b=document.createElement('button');b.className='btn'+(c.primary?' primary':'');const k=document.createElement('kbd');k.textContent=String(i+1);b.append(k,document.createTextNode(c.t));b.addEventListener('click',()=>pickChoice(o,c));bx.append(b);});
   $('#scTimer').style.width=o.ttl?'100%':'0';return o;}
 function pickChoice(o,c){if(SIT.card!==o)return;closeSitCardObj(o);c.run&&c.run();}
-function closeSitCardObj(o){if(SIT.card!==o)return;SIT.card=null;$('#sitCard').hidden=true;const nx=SIT.queue.shift();if(nx)setTimeout(()=>sitCard(nx),250);}
+function closeSitCardObj(o){
+  if(SIT.card!==o)return;
+  SIT.card=null;$('#sitCard').hidden=true;$('#scTitle').textContent='';
+  // Пока идёт пауза, очередь может измениться (например, игрок уже заговорил с жителем).
+  if(SIT.queue.length)setTimeout(()=>{if(!SIT.card&&SIT.queue.length)sitCard(SIT.queue.shift());},250);
+}
+function cancelEntryPrompt(){
+  SIT.queue=SIT.queue.filter(o=>!o.entryGate);
+  if(SIT.card?.entryGate)closeSitCardObj(SIT.card);
+}
 function closeSitCard(s){if(SIT.card&&SIT.card.s===s)closeSitCardObj(SIT.card);SIT.queue=SIT.queue.filter(o=>o.s!==s);}
 $('#scX').addEventListener('click',()=>{const o=SIT.card;if(!o)return;closeSitCardObj(o);o.onTimeout&&o.onTimeout(true);});
 window.addEventListener('keydown',e=>{if(!SIT.card||e.target&&/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;const i=parseInt(e.key,10)-1;const c=SIT.card.choices&&SIT.card.choices[i];if(c){e.preventDefault();pickChoice(SIT.card,c);}});

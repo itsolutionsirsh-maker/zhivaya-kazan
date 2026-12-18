@@ -6,7 +6,7 @@ const PROG_KEY='zk.prog';
 const PROG=(()=>{let s=null;try{s=JSON.parse(localStorage.getItem(PROG_KEY)||'null');}catch(e){}
   s=s&&typeof s==='object'?s:{};s.c=s.c||{};s.metroSt=s.metroSt||[];s.folk=s.folk||[];s.ach=s.ach||{};s.days=s.days||{last:'',streak:0,total:0};s.q=s.q||{day:'',ids:[],p:{},done:[]};s.ev=s.ev||{};s.seenD=s.seenD||[];s.seenA=s.seenA||[];return s;})();
 function progSave(){try{localStorage.setItem(PROG_KEY,JSON.stringify(PROG));}catch(e){}}
-function mskDate(){return typeof window.zkTestDay==='string'?window.zkTestDay:new Date(Date.now()+3*3600e3).toISOString().slice(0,10);}   // сутки — по Москве (zkTestDay — подставить дату для проверки из консоли)
+function mskDate(){return typeof window.zkTestDay==='string'?window.zkTestDay:cityDate().toISOString().slice(0,10);}   // сутки — по Москве (zkTestDay — подставить дату для проверки из консоли)
 
 // ---------- учёт ----------
 function cityTrack(kind,info){info=info||{};const add=info.n||1;PROG.c[kind]=(PROG.c[kind]||0)+add;
@@ -66,12 +66,23 @@ function achCheck(){for(const a of window.cityAchievements||[]){if(PROG.ach[a.id
 window.cityAchievementsState=function(){const out={};for(const a of window.cityAchievements||[])out[a.id]={done:!!PROG.ach[a.id],n:Math.min(achValue(a),achNeed(a))};return out;};
 
 // ---------- дни подряд ----------
-function daysTick(){const d=mskDate();const D=PROG.days;if(D.last===d)return;const y=new Date(Date.parse(d)-86400e3).toISOString().slice(0,10);
+let visitBeforeTick=null,visitReward=null;
+function daysTick(corrected=false){
+  const d=mskDate(),D=PROG.days;if(D.last===d)return;
+  // Первый ping может перенести нас через полночь. Пересчитываем этот же визит
+  // от сохранённого значения, не выдавая второй день и вторую награду за вход.
+  const redate=corrected&&visitBeforeTick;
+  if(redate){
+    Object.assign(D,visitBeforeTick);
+    if(D.last===d){clearTimeout(visitReward);visitReward=null;visitBeforeTick=null;progSave();return;}
+  }
+  visitBeforeTick={...D};
+  const y=new Date(Date.parse(d)-86400e3).toISOString().slice(0,10);
   D.streak=D.last===y?(D.streak||0)+1:1;D.last=d;D.total=(D.total||0)+1;progSave();achCheck();
-  setTimeout(()=>seasonXP(SEASON_XP.day+SEASON_XP.streak*Math.min(7,D.streak-1),D.streak>1?`${D.streak}-й день подряд`:'день в городе'),5000);}
+  if(!redate)visitReward=setTimeout(()=>seasonXP(SEASON_XP.day+SEASON_XP.streak*Math.min(7,D.streak-1),D.streak>1?`${D.streak}-й день подряд`:'день в городе'),5000);}
 
 // ---------- вечерние события (cityDaily): напоминание за час, сбор в месте по подсказкам, награда за приход ----------
-function gameDow(){return new Date(Date.UTC(2026,5,20)+((clock.day||1)-1)*86400e3).getUTCDay();}   // тот же календарь, что в телефоне
+function gameDow(){return cityDate().getUTCDay();}
 function placeByHints(hints){if(!world)return null;const hs=(hints||[]).map(h=>String(h).toLowerCase());if(!hs.length)return null;
   if(hs.some(h=>'кремль'.includes(h)||h.includes('кремл'))&&world.kremlin)return {x:world.kremlin.x,y:world.kremlin.y+60,n:'Казанский Кремль'};
   for(const s of world.squares||[])if(hs.some(h=>s.n.toLowerCase().includes(h)))return {x:s.x,y:s.y,n:s.n,sq:s};

@@ -4,6 +4,7 @@
 const CHUNKS={wait:new Map(),loadR:3600,dropR:6500,busy:0,max:6,t:0,state:new Map(),fail:new Map()};
 function chunkSize(){return (world.meta.chunk||20000)/10;}
 function chunkKeysNear(x,y,R){const C=chunkSize(),idx=world.meta.chunks||{};const out=[];
+  if(![x,y,R,C].every(Number.isFinite)||Math.max(Math.abs(x),Math.abs(y),R)>1e6||C<100)return out;
   for(let cx=Math.floor((x-R)/C);cx<=Math.floor((x+R)/C);cx++)for(let cy=Math.floor((y-R)/C);cy<=Math.floor((y+R)/C);cy++){const k=cx+'_'+cy;if(!idx[k])continue;
     const d=Math.hypot(Math.max(0,Math.abs(x-(cx+0.5)*C)-C/2),Math.max(0,Math.abs(y-(cy+0.5)*C)-C/2));if(d<=R)out.push([d,k]);}
   out.sort((a,b)=>a[0]-b[0]);return out.map(o=>o[1]);}

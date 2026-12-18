@@ -1,6 +1,6 @@
 // ===== Ритм города: толпа и машины по часам, часы работы заведений, посетители внутри =====
 // Часть жителей и машин «уходит домой» (вынимается из walkers/cars в запас) и возвращается по суточной кривой.
-// День 1 = 20 июня 2026 (суббота) — та же дата, что в events.js и phone.js.
+// Дни недели, расписание и «Сегодня» используют общий календарь Казани.
 const RHYTHM={dormW:[],dormC:[],t:0,ready:false,ped:1,car:1};
 // доля жителей на улице по часам (0…23): будни и выходные
 const PED_WD=[.16,.11,.08,.07,.08,.16,.34,.62,.95,.82,.64,.66,.86,.84,.68,.66,.74,.92,1,.9,.76,.6,.44,.28];
@@ -8,7 +8,7 @@ const PED_WE=[.3,.22,.14,.1,.08,.1,.16,.26,.4,.55,.7,.82,.92,.95,.95,.94,.92,.92
 const CAR_WD=[.22,.15,.11,.1,.12,.22,.46,.82,1,.86,.68,.66,.72,.72,.68,.72,.86,1,.98,.8,.62,.5,.4,.3];
 const CAR_WE=[.3,.22,.15,.11,.1,.12,.2,.3,.42,.55,.66,.74,.78,.78,.76,.74,.74,.76,.76,.7,.6,.5,.42,.36];
 function cityHour(){return ((clock.minutes/60)%24+24)%24;}
-function cityWeekday(day){const dt=new Date(Date.UTC(2026,5,20)+((day||clock.day)-1)*86400000);return dt.getUTCDay();}
+function cityWeekday(day){return cityDate(day).getUTCDay();}
 function isWeekend(day){const w=cityWeekday(day);return w===0||w===6;}
 function curveAt(arr,h){const a=Math.floor(h)%24,b=(a+1)%24,f=h-Math.floor(h);return arr[a]*(1-f)+arr[b]*f;}
 function pedFactor(h){h=h??cityHour();let f=curveAt(isWeekend()?PED_WE:PED_WD,h);if(weather.kind==='rain')f*=0.72;else if(weather.kind==='snow')f*=0.85;

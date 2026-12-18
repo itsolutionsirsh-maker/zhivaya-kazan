@@ -83,6 +83,27 @@ function uiFeedRemaining(at,now){return Math.max(0,5500-(now-at));}
   }
   phone.addEventListener('change',layout);
 
+  // Проверка подписей карты не читает геометрию DOM в каждом кадре.
+  function watchMapLabels(){
+    if(typeof ResizeObserver==='undefined')return;
+    const elements=['#hud .top','#nextGoal','#feed','#zkToday','#zkTodayPanel'].map(s=>document.querySelector(s)).filter(Boolean);
+    const today=document.getElementById('zkToday'),root=document.documentElement;
+    const measure=()=>{
+      window.cityHudRects=elements.map(el=>el.getBoundingClientRect()).filter(r=>r.width&&r.height);
+      if(today)root.style.setProperty('--today-y',Math.ceil(today.getBoundingClientRect().bottom+7)+'px');
+    };
+    const notice=document.getElementById('alertBar');
+    if(notice)new ResizeObserver(()=>{
+      // Баннер МЧС остаётся поверх игры, а свёрнутая строка не отнимает доступ к шапке.
+      document.documentElement.style.setProperty('--notice-height',Math.ceil(notice.getBoundingClientRect().height+6)+'px');
+      requestAnimationFrame(measure);
+    }).observe(notice);
+    const observer=new ResizeObserver(measure);
+    for(const el of elements)observer.observe(el);
+    window.addEventListener('resize',measure,{passive:true});
+    measure();
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',watchMapLabels,{once:true});else watchMapLabels();
   function enhanceToday(){
     const panel=document.getElementById('zkTodayPanel'),button=document.getElementById('zkToday');if(!panel||!button)return;
     const addClose=()=>{
@@ -96,6 +117,7 @@ function uiFeedRemaining(at,now){return Math.max(0,5500-(now-at));}
 
   // Не закрываем обязательную анкету и конфликт двух устройств без их штатного действия.
   const closes={cafeStoryModal:'cafeStoryClose',eveningMatchModal:'eveningMatchClose',socialModal:'socialClose',nearbyPlacesModal:'nearbyPlacesClose',errandsModal:'errandsClose',courtModal:'courtClose',courtyardModal:'courtyardClose',yardModal:'yardClose',territoryModal:'territoryClose',territoryMeeting:'territoryMeetingClose',howtoModal:'howtoClose',rallyModal:'rallyCancel',speechModal:'speechClose',questModal:'qClose',seasonModal:'seasonClose',routeModal:'rtClose',hotelModal:'hotelClose',orderModal:'orderClose',jobsModal:'jobsClose',bankModal:'bankClose',logModal:'logClose',chatModal:'chatClose',menuModal:'menuClose',shopModal:'shopClose',loginModal:'loginClose',inviteModal:'inviteClose',postcardModal:'postcardClose',tgIntro:'tgIntroSkip',adminModal:'adminClose'};
+  closes.sceneLook='sceneLookClose';
   const modals=[...document.querySelectorAll('.modal')];
   for(const modal of modals){
     const box=modal.querySelector('.box');if(!box)continue;
@@ -133,8 +155,20 @@ function uiFeedRemaining(at,now){return Math.max(0,5500-(now-at));}
     for(const [panel,label] of [[today,'Казань сегодня'],[chat,'Чат города']])if(panel){panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');panel.setAttribute('aria-label',label);}
     if(todayButton)todayButton.setAttribute('aria-controls','zkTodayPanel');
     const focusable=panel=>[...panel.querySelectorAll('button,input,textarea,select,a[href],summary,[tabindex="0"]')].filter(el=>!el.disabled&&el.getClientRects().length);
+    function topPanel(list){
+      // При одинаковом z-index выше тот, что идёт позже в DOM.
+      let top=null,level=-Infinity;
+      for(const panel of list){
+        if(panel.closest('[hidden]'))continue;
+        const style=getComputedStyle(panel);
+        if(style.display==='none'||style.visibility==='hidden')continue;
+        const z=parseInt(style.zIndex)||0;
+        if(z>=level){top=panel;level=z;}
+      }
+      return top;
+    }
     function syncDialogs(){
-      const next=panels.filter(p=>!p.hidden).reverse().sort((a,b)=>(parseInt(getComputedStyle(b).zIndex)||0)-(parseInt(getComputedStyle(a).zIndex)||0))[0]||null;
+      const next=topPanel(panels);
       const hud=document.getElementById('hud');hud.inert=!!next;document.body.classList.toggle('ui-dialog-open',!!next);
       if(todayButton){todayButton.inert=!!next;todayButton.setAttribute('aria-expanded',String(!!today&&!today.hidden));}
       if(active===next)return;
@@ -146,16 +180,28 @@ function uiFeedRemaining(at,now){return Math.max(0,5500-(now-at));}
         if(!next.contains(document.activeElement)){const title=next.querySelector('.ui-sheet-head h2,.ui-sheet-head .persona');if(title)title.tabIndex=-1;(title||focusable(next)[0]||next).focus({preventScroll:true});}
       }else if(previous&&previous.isConnected){previous.focus({preventScroll:true});previous=null;}
     }
+    // Арены, рынки и другие списки создаются при первом открытии. На Esc и
+    // «Назад» берём живой стек, включая нативный просмотр фото поверх беседы.
+    const extraCloses={chatPanel:'cpClose',peerPhotoDialog:'peerPhotoClose',guardPanel:'guardClose',
+      statuePanel:'statueClose',benchNote:'benchNo',cosModal:'cosX',svcLook:'svcClose'};
     window.uiCloseDialog=function(){
-      if(!active)return false;
-      const close=document.getElementById(closes[active.id])||(active===chat?document.getElementById('cpClose'):active===today?today.querySelector('.ui-today-close'):null);
-      if(close&&!close.disabled)close.click();return true;
+      const panel=document.querySelector('dialog[open]')||topPanel(document.querySelectorAll('.modal,#zkTodayPanel,#chatPanel,#guardPanel,#guardAsk,#statuePanel'));
+      if(!panel)return false;
+      if(['profileModal','otherDevModal','storyDialog','guardAsk'].includes(panel.id))return true;
+      const id=closes[panel.id]||extraCloses[panel.id]||panel.id.replace(/Modal$/,'')+'Close';
+      const close=panel.querySelector('#'+id)||panel.querySelector('.ui-sheet-close,.ui-today-close');
+      // Только штатное закрытие освобождает игрока, останавливает видео и таймеры.
+      if(close&&!close.disabled)close.click();
+      return true;
     };
     const observer=new MutationObserver(syncDialogs);for(const panel of panels)observer.observe(panel,{attributes:true,attributeFilter:['hidden']});syncDialogs();
     window.addEventListener('keydown',e=>{
-      if(!active)return;
-      if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();window.uiCloseDialog();return;}
-      if(e.key!=='Tab')return;
+      if(e.key==='Escape'){
+        if(e.isComposing||e.keyCode===229){e.stopImmediatePropagation();return;}
+        if(e.repeat||window.uiCloseDialog()){e.preventDefault();e.stopImmediatePropagation();}
+        return;
+      }
+      if(e.key!=='Tab'||!active||document.querySelector('dialog[open]'))return;
       const controls=focusable(active),first=controls[0],last=controls[controls.length-1];
       if(!first){e.preventDefault();return;}
       if(!controls.includes(document.activeElement)){e.preventDefault();(e.shiftKey?last:first).focus();}

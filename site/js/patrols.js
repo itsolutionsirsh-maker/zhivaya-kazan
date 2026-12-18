@@ -18,7 +18,7 @@
     let px=ns.px+nx*off,py=ns.py+ny*off;
     if(typeof inBuilding==='function'&&inBuilding(px,py)){px=ns.px-nx*off;py=ns.py-ny*off;nx=-nx;ny=-ny;}
     if(typeof inBuilding==='function'&&inBuilding(px,py))return null;
-    return {x:px,y:py,hx:ux,hy:uy,nx,ny,road:(s.r&&s.r.n)||'улица',lim:(s.r&&s.r.lim)||60,ax:s.ax,ay:s.ay,bx:s.bx,by:s.by};
+    return {x:px,y:py,hx:ux,hy:uy,nx,ny,road:s.r?.n||'',lim:(s.r&&s.r.lim)||60,ax:s.ax,ay:s.ay,bx:s.bx,by:s.by};
   }
   function spot(minR,maxR,spin){
     if(!world||!world.carAdj)return null;
@@ -72,8 +72,8 @@
   }
   function park(u,c){
     u.x=c.x;u.y=c.y;u.hx=c.hx;u.hy=c.hy;u.nx=c.nx;u.ny=c.ny;
-    u.road=c.road;u.lim=c.lim;u.ax=c.ax;u.ay=c.ay;u.bx=c.bx;u.by=c.by;
-    u.state='post';u.route=null;u.s=0;u.wx=null;u.wy=null;
+    u.road=trafficRoadName(c.road,c.x,c.y);u.lim=c.lim;u.ax=c.ax;u.ay=c.ay;u.bx=c.bx;u.by=c.by;
+    u.state='post';u.route=null;u.hinted=0;u.s=0;u.wx=null;u.wy=null;
     u.hold=u.kind==='cam'?rnd(100,160):u.kind==='rg'?rnd(80,130):rnd(70,120);
   }
   function boot(){
@@ -97,14 +97,15 @@
     addKind('cam','Камера',2);
     addKind('rg','Росгвардия',2);
     booted=units.length?1:0;
-    if(booted)addEvent('По городу дежурят 10 постов ДПС и 10 патрулей ППС. Камеры и Росгвардия тоже на улицах. Посты переезжают.');
   }
+  // Передислокации — только в журнал. Предупреждения водителю и штрафы идут отдельно.
   let toldAt=0;
-  function note(text,x,y){
-    if(dist(x,y,player.x,player.y)>340)return;
+  function note(u){
+    if(!u.road||dist(u.x,u.y,player.x,player.y)>180)return;
     const now=performance.now();
-    if(now-toldAt<9000)return;
-    toldAt=now;addEvent(text);
+    if(now-toldAt<90000)return;
+    const what={gai:'Пост ДПС переехал',cam:'Камера переехала',pps:'Патруль ППС вышел на дежурство',rg:'Росгвардия на дежурстве'}[u.kind];
+    toldAt=now;addEvent(what+' · '+u.road+(u.kind==='cam'?' · '+u.lim+' км/ч':''),'traffic');
   }
   function beginMove(u){
     if(dist(u.x,u.y,player.x,player.y)>1500){
@@ -114,7 +115,7 @@
     const route=hopPath(u.x,u.y,u.ph+hour());
     if(!route){
       const c=spot(120,520,u.ph+3);
-      if(c){park(u,c);note(u.title+' теперь на '+(c.road||'другой улице')+'.',c.x,c.y);}
+      if(c){park(u,c);note(u);}
       else u.hold=20;
       return;
     }
@@ -123,14 +124,7 @@
   function finishMove(u){
     const c=curbAt(u.x,u.y)||spot(80,240,u.ph);
     if(!c){u.hold=15;u.state='post';u.route=null;return;}
-    park(u,c);
-    if(dist(u.x,u.y,player.x,player.y)<320){
-      const where=u.road||'улице';
-      if(u.kind==='gai')note('Пост ДПС переехал: теперь на '+where+'.',u.x,u.y);
-      else if(u.kind==='cam')note('Камера переехала на '+where+'. Лимит '+u.lim+'.',u.x,u.y);
-      else if(u.kind==='pps')note('Патруль ППС вышел на '+where+'.',u.x,u.y);
-      else note('Росгвардия дежурит на '+where+'.',u.x,u.y);
-    }
+    park(u,c);note(u);
   }
   function kmh(){return player.vehicle?Math.abs(player.vehicle.speed||0)*3.6:0;}
   function fineCam(u){
@@ -139,15 +133,16 @@
     if(v.kind==='taxi')return;
     const d=dist(player.x,player.y,u.x,u.y);
     const now=typeof sitNow==='function'?sitNow():performance.now()/1000;
+    if(d>40)u.hinted=0;
+    if(d<22&&!u.hinted){u.hinted=1;setHint((u.kind==='cam'?'Камера':'Пост ДПС')+' · лимит '+u.lim+' км/ч');}
     if(d>16||now-u.fined<28)return;
     const speed=kmh();
-    if(d<22&&!u.hinted){u.hinted=1;setHint((u.kind==='cam'?'Камера':'Пост ДПС')+' · лимит '+u.lim+' км/ч');}
     if(speed<=u.lim+12)return;
     u.fined=now;u.flash=1;u.wave=3;u.stop=u.kind==='gai'?2.4:0.4;
     if(typeof camFlash!=='undefined')camFlash=1;
     const over=speed-u.lim,fine=over>40?1500:500;
     v.cortegeBrake=u.kind==='gai'?2:1;
-    const road=u.road||'улица';
+    const road=u.road;
     if(u.kind==='gai'&&typeof startSit==='function'&&SIT.defs.gaipost){
       startSit('gaipost',{kmh:Math.round(speed),lim:u.lim,road,fine,car:v.kind});
     }else if(typeof startSit==='function'){
@@ -250,14 +245,14 @@
   function talk(u){
     if(u.kind==='gai'){
       if(typeof sitCard==='function'){
-        sitCard({icon:'🚔',title:'Пост ДПС',text:'Инспектор на '+(u.road||'улице')+'. Лимит '+u.lim+' км/ч. Едете спокойно — вас не останавливают.',ttl:0,choices:[
+        sitCard({icon:'🚔',title:'Пост ДПС',text:'Инспектор ДПС'+(u.road?' · '+u.road:'')+'. Лимит '+u.lim+' км/ч. Едете спокойно — вас не останавливают.',ttl:0,choices:[
           {t:'Постучать и убежать',primary:true,run:()=>chaseEscape(u)},
           {t:'Проехать спокойно',run:()=>{setHint('Едете спокойно. Инспектор смотрит в другую сторону.');}}
         ]});
       }else{setHint('Пост ДПС. Лимит '+u.lim+' км/ч.');}
       return;
     }
-    if(u.kind==='cam'){setHint('Камера фиксирует скорость. Лимит '+u.lim+' км/ч. Штраф приходит, если быстрее.');addEvent('Камера на '+(u.road||'улице')+': лимит '+u.lim+' км/ч.');return;}
+    if(u.kind==='cam'){setHint('Камера фиксирует скорость. Лимит '+u.lim+' км/ч. Штраф приходит, если быстрее.');addEvent('Камера'+(u.road?' · '+u.road:'')+': лимит '+u.lim+' км/ч.');return;}
     if(u.kind==='pps'){setHint('Патруль ППС дежурит по улице.');addEvent('ППС: «Дежурим по району. Если что случилось — скажите, мы на месте.»');return;}
     setHint('Росгвардия дежурит. Проходите.');addEvent('Росгвардия: «Дежурство. Площадь и улица под присмотром. Проходите спокойно.»');
   }
@@ -290,7 +285,7 @@
     defSit('gaipost',{title:'Пост ДПС',quiet:true,multi:true,
       start(s){s.d=1.2;return true;},
       update(s,dt){if(s.d!=null){s.d-=dt;if(s.d>0)return;s.d=null;const half=Math.round(s.fine/2);
-        sitCard({s,icon:'🚔',tone:'alert',title:'Пост ДПС',text:'Инспектор на '+(s.road||'улице')+': '+s.kmh+' км/ч при знаке '+s.lim+'. Штраф '+fmtMoney(s.fine)+'. Если оплатить сразу — скидка, как с камеры. Это городская игра, не настоящий протокол.',ttl:0,
+        sitCard({s,icon:'🚔',tone:'alert',title:'Пост ДПС',text:'Инспектор ДПС'+(s.road?' · '+s.road:'')+': '+s.kmh+' км/ч при знаке '+s.lim+'. Штраф '+fmtMoney(s.fine)+'. Если оплатить сразу — скидка, как с камеры. Это городская игра, не настоящий протокол.',ttl:0,
           choices:[
             {t:'Оплатить со скидкой · '+fmtMoney(half),primary:true,run:()=>{sitMoney(-half,'Штраф поста ДПС (со скидкой)');if(typeof phoneNote==='function')phoneNote('Госуслуги','Пост ДПС: штраф со скидкой '+fmtMoney(half),'fine');endSit(s);}},
             {t:'Потом',run:()=>{s.late=rnd(40,70);}}

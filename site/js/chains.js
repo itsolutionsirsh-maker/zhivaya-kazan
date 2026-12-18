@@ -132,7 +132,7 @@ function chainRemember(){if(typeof barRemember==='function'){barRemember();retur
 function chainAsk(src,go){
   if(typeof sitCard!=='function'){go();return;}
   const name=src&&src.name?src.name:'Магазин';
-  sitCard({icon:'🛒',title:'На входе спрашивают',text:`«${name}». Сюда только с 18 лет. Вам точно есть?`,ttl:0,choices:[
+  sitCard({entryGate:true,icon:'🛒',title:`Вход в «${name}» · 18+`,text:'Сюда только с 18 лет. Вам точно есть 18?',ttl:0,choices:[
     {t:'Да, есть 18',primary:true,run:()=>{chainRemember();go();}},
     {t:'Нет, нет 18',run:()=>{setHint('Без 18 лет в этот магазин не пускают.');addEvent(`«${name}»: не пустили — нет 18.`,'say');}}
   ]});}
