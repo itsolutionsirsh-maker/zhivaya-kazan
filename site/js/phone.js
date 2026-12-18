@@ -3,16 +3,15 @@
 (function(){
   if(window.__cityPhone) return;
   window.__cityPhone=true;
-  const epoch=Date.UTC(2026,5,20);
   const WD=['вс','пн','вт','ср','чт','пт','сб'];
   const MONTH=['','января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
   const WARD={bauman:'На Баумана',yard:'Во дворах',stadium:'У арены',kremlin:'У Кремля',freedom:'На площади Свободы'};
 
   function when(){
-    if(typeof clock==='undefined') return {day:1,h:12,m:0,date:new Date(epoch)};
-    const day=clock.day||1, mins=clock.minutes||0;
-    const date=new Date(epoch+(day-1)*86400000);
-    return {day,h:Math.floor((mins/60)%24),m:Math.floor(mins%60),date};
+    const date=cityDate();
+    if(typeof clock==='undefined') return {day:null,h:date.getUTCHours(),m:date.getUTCMinutes(),date};
+    const mins=((clock.minutes%1440)+1440)%1440;
+    return {day:clock.day,h:Math.floor(mins/60),m:Math.floor(mins%60),date};
   }
   function pad(n){return (n<10?'0':'')+n;}
   function life(){try{return JSON.parse(localStorage.getItem('zk.citylife')||'{}')||{};}catch(e){return {};}}
@@ -141,7 +140,7 @@
   function refreshPeople(){
     if(!panel.hidden&&tab==='people')draw();else updateBadge();
   }
-  window.cityPhone={push:pushInbox,open:showTab,close(){panel.hidden=true;},refreshPeople};
+  window.cityPhone={push:pushInbox,open:showTab,close(){panel.hidden=true;},refreshPeople,refreshTime};
 
   function agenda(t){
     const m=t.date.getUTCMonth()+1, d=t.date.getUTCDate(), wd=t.date.getUTCDay();
@@ -189,17 +188,28 @@
   const fit=document.createElement('style');
   fit.textContent='@media (max-width:640px){#zkToday{top:148px!important}#zkTodayPanel{top:204px!important}}';
   let tab='feed';
-  function mount(){if(!document.body||btn.parentNode) return; document.head.append(fit); document.body.append(btn,panel);}
+  function mount(){if(!document.body||btn.parentNode) return; document.head.append(fit); (document.querySelector('#hud .mid')||document.body).append(btn);document.body.append(panel);}
   function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
   function tabBtn(id,label){
     const on=tab===id;
     return '<button type="button" aria-pressed="'+on+'" data-tab="'+id+'" style="min-height:44px;min-width:44px;padding:10px 14px;border-radius:999px;border:1px solid rgba(0,0,0,.12);font:600 14px/1.2 inherit;cursor:pointer;background:'+(on?'#132019':'transparent')+';color:'+(on?'#f6f1e6':'#1c241f')+'">'+label+'</button>';
   }
 
+  function dateLabel(t){return t.date.getUTCDate()+' '+MONTH[t.date.getUTCMonth()+1]+', '+WD[t.date.getUTCDay()]+' · '+pad(t.h)+':'+pad(t.m);}
+  let shownDay,shownMinute,shownWeather;
+  function refreshTime(sky){
+    if(panel.hidden||tab==='people')return;
+    if(clock.day!==shownDay){draw();return;}
+    // Не перестраиваем список каждую минуту, чтобы сохранить прокрутку и фокус.
+    const minute=Math.floor(clock.minutes);
+    if(minute!==shownMinute){panel.querySelector('[data-city-date]').textContent=dateLabel(when());shownMinute=minute;}
+    if(sky!==shownWeather){panel.querySelector('[data-city-weather]').textContent=sky;shownWeather=sky;}
+  }
   function draw(){
     const t=when(), L=life();
-    const sky=typeof weatherText==='function'?weatherText():'ясно';
-    const head=t.date.getUTCDate()+' '+MONTH[t.date.getUTCMonth()+1]+', '+WD[t.date.getUTCDay()]+' · '+pad(t.h)+':'+pad(t.m);
+    const sky=typeof weatherLabel==='function'?weatherLabel():'ясно';
+    const head=dateLabel(t);
+    shownDay=t.day;shownMinute=typeof clock==='undefined'?null:Math.floor(clock.minutes);shownWeather=sky;
     const richInbox=window.storyUI&&typeof storyUI.inbox==='function';
     const inbox=(richInbox?[]:(L.inbox||[]).slice(-6).reverse()).map(function(m){return (m.from?m.from+': ':'')+m.text;});
     let folk=[];
@@ -216,8 +226,8 @@
       (people?tabBtn('people',tab!=='people'&&people.unread().length?'Люди •':'Люди'):'')+tabBtn('shots','Снимки')+tabBtn('badges','Значки')+'</div>';
     panel.dataset.tab=tab;
     panel.innerHTML=tabs+(tab==='people'?'<div id="residentList"></div>':''
-      +'<div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;align-items:baseline"><strong>Казань сегодня</strong><span style="opacity:.6;font-size:14px">'+esc(head)+'</span></div>'
-      +'<div style="margin:6px 0 10px;color:#3d5c4a;font-size:15px">'+esc(sky)+'</div>'
+      +'<div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;align-items:baseline"><strong>Казань сегодня</strong><span data-city-date style="opacity:.6;font-size:14px">'+esc(head)+'</span></div>'
+      +'<div data-city-weather style="margin:6px 0 10px;color:#3d5c4a;font-size:15px">'+esc(sky)+'</div>'
       +(tab==='feed'?'<div style="font-size:15px;margin-bottom:8px">'+esc(memory(L))+'</div>':'')
       +(tab==='feed'&&richInbox?'<div id="storyPhoneInbox"></div>':'')+body);
     if(tab==='people')drawPeople();

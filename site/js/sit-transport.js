@@ -114,9 +114,19 @@ defWatch(()=>{const o=typeof ownCar!=='undefined'&&ownCar;if(!o||!o.parked||o.to
   if(parkingIllegal(o.x,o.y)||!parkingTariff(o.x,o.y)){o.paidTill=0;o.rate=0;return;}o.paidTill=0;parkingMeter(o);});
 
 // ---------- камеры скорости ----------
+// Название сегмента показываем как подпись. Ближайшая именованная дорога — лишь ориентир.
+function trafficRoadName(name,x,y){
+  const clean=value=>{
+    const n=String(value||'').trim();
+    return /^(улица|ул\.?|дорога|проезд|переулок|проспект|без названия)$/i.test(n)?'':n;
+  };
+  const exact=clean(name);if(exact)return exact;
+  const nearby=typeof nearestRoadName==='function'&&clean(nearestRoadName(x,y));
+  return nearby?'ориентир — '+nearby:'';
+}
 let speedCams=[];
 function initSpeedCams(){speedCams=[];const cand=world.roads.filter(r=>r.c<=5&&r.p.length>=2);for(let k=0;k<400&&speedCams.length<16;k++){const r=pick(cand);const i=Math.floor(Math.random()*(r.p.length-1));const a=world.nodes[r.p[i]],b=world.nodes[r.p[i+1]];const L=dist(a[0],a[1],b[0],b[1]);if(L<40)continue;
-  const x=(a[0]+b[0])/2,y=(a[1]+b[1])/2;if(speedCams.some(c=>dist(c.x,c.y,x,y)<300))continue;const dx=(b[0]-a[0])/L,dy=(b[1]-a[1])/L;speedCams.push({x,y,px:x-dy*(r.hw+1.2),py:y+dx*(r.hw+1.2),lim:r.lim||60,road:r.n||'улица',last:-1e9});}}
+  const x=(a[0]+b[0])/2,y=(a[1]+b[1])/2;if(speedCams.some(c=>dist(c.x,c.y,x,y)<300))continue;const dx=(b[0]-a[0])/L,dy=(b[1]-a[1])/L;speedCams.push({x,y,px:x-dy*(r.hw+1.2),py:y+dx*(r.hw+1.2),lim:r.lim||60,road:trafficRoadName(r.n,x,y),last:-1e9});}}
 let camsInit=false;
 defWatch(()=>{if(!camsInit&&world){camsInit=true;initSpeedCams();}const v=player.vehicle;if(!v||v.kind==='taxi'||isLightVehicle(v.kind)||!speedCams.length)return;const kmh=Math.abs(v.speed)*3.6;const now=sitNow();
   for(const c of speedCams){if(Math.abs(c.x-v.x)>20||Math.abs(c.y-v.y)>20||dist(c.x,c.y,v.x,v.y)>16||now-c.last<20)continue;c.last=now;camFlash=1;
@@ -125,7 +135,7 @@ let camFlash=0;
 defSit('camfine',{title:'Штраф с камеры',quiet:true,multi:true,
   start(s){s.d=rnd(50,100);return true;},
   update(s,dt){if(s.d!=null){s.d-=dt;if(s.d<=0){s.d=null;const half=Math.round(s.fine/2);
-      sitCard({s,icon:'📩',tone:'alert',title:'Госуслуги: новый штраф',text:`Камера на ${s.road}: ${s.kmh} км/ч при ограничении ${s.lim}. Штраф ${fmtMoney(s.fine)}${s.car==='car'?' (каршеринг перевыставит с комиссией 300 ₽)':''}. Если оплатить сразу — скидка 50%.`,ttl:0,
+      sitCard({s,icon:'📩',tone:'alert',title:'Госуслуги: новый штраф',text:`Камера${s.road?' · '+s.road:''}: ${s.kmh} км/ч при ограничении ${s.lim}. Штраф ${fmtMoney(s.fine)}${s.car==='car'?' (каршеринг перевыставит с комиссией 300 ₽)':''}. Если оплатить сразу — скидка 50%.`,ttl:0,
         choices:[{t:`Оплатить со скидкой · ${fmtMoney(half+(s.car==='car'?300:0))}`,primary:true,run:()=>{sitMoney(-(half+(s.car==='car'?300:0)),'Штраф за превышение скорости (со скидкой)');endSit(s);}},{t:'Потом',run:()=>{s.late=rnd(200,320);}}]});}}
     if(s.late!=null){s.late-=dt;if(s.late<=0){sitMoney(-(s.fine+(s.car==='car'?300:0)),'Штраф с камеры списали без скидки');endSit(s);}}}});
 function drawSpeedCams(toS,z){if(z<1.6)return;for(const c of speedCams){const [sx,sy]=toS(c.px,c.py);if(sx<-20||sx>W+20||sy<-20||sy>H+20)continue;ctx.fillStyle='#3A3F47';ctx.fillRect(sx-1,sy-Math.max(6,z*2.2),2,Math.max(6,z*2.2));

@@ -15,6 +15,13 @@ function fmtMoney(v){return Math.round(v).toLocaleString('ru-RU')+' ₽';}
 function fmtGame(v){return Math.round(v).toLocaleString('ru-RU')+' игровых ₽';}
 function fmtReal(v){return Math.round(v).toLocaleString('ru-RU')+' настоящих ₽';}
 
+// Сутки города общие для всех. Дата сдвинута на МСК, читаем её только через UTC-геттеры.
+// Номер личного дня хранится отдельно в PROG.days.total.
+function cityDate(day=typeof clock==='undefined'?null:clock.day){
+  return new Date((day==null?Date.now():GAME_T0+(day-1)*864e5)+3*3600e3);
+}
+function cityMonthReal(){return cityDate().getUTCMonth()+1;}
+
 // постоянный ключ места (кафе, работа, отдел полиции): по координатам — номер p.i зависит от порядка загрузки кварталов и после перезагрузки другой
 // название в кавычках: «Кафе» — но не «Кафе «Пеликан»» (у некоторых названий кавычки уже внутри)
 function qName(n){n=String(n||'');return /[«"]/.test(n)?n:`«${n}»`;}

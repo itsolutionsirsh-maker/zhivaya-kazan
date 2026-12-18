@@ -291,7 +291,7 @@
   }
   function fairKind(did){
     const h=hour();if(h<18||h>=21||!did||did==='город')return null;
-    const month=new Date(Date.now()+3*3600e3).getUTCMonth()+1,winter=month===12||month<=2;
+    const month=cityMonthReal(),winter=month===12||month<=2;
     let n=day()*13;for(const c of String(did))n=(Math.imul(n,33)+c.charCodeAt(0))>>>0;
     const k=n%4;if(winter&&k===0)return 'ice';
     return ['fair','music','kids','fair'][k];

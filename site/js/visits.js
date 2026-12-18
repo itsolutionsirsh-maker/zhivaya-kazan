@@ -2,10 +2,10 @@
 (function(){
   const KEY='zk.visitOpen';
   const TICKET='zk.adminTicket';
-  function api(){
-    const m=location.pathname.match(/^(\/hds-[a-z0-9]+-\d+-[a-z0-9]+)/i);
-    return (m?m[1]:'')+'/api/city-visits';
-  }
+  // На основном сервере заход уже учтён при регистрации игрока (WS или HTTP).
+  // Отдельный счётчик есть только на старой площадке предпросмотра.
+  const preview=location.pathname.match(/^(\/hds-[a-z0-9]+-\d+-[a-z0-9]+)(?:\/|$)/i);
+  function api(){return preview[1]+'/api/city-visits';}
   function token(){
     try{
       let id=localStorage.getItem('zk.cid');
@@ -125,6 +125,7 @@
     }
   }
   function openAdmin(){
+    if(!preview){window.open('mod.html','_blank','noopener');return;}
     const m=$('#adminModal');if(!m)return;
     m.hidden=false;
     if(typeof player!=='undefined'&&player)player.busy=true;
@@ -156,11 +157,13 @@
     }catch(e){if(msg)msg.textContent='Не вышло проверить код.';}
   }
   function boot(){
-    let open=false;
-    try{if(!sessionStorage.getItem(KEY)){sessionStorage.setItem(KEY,'1');open=true;}}catch(e){open=true;}
-    ping(open).catch(()=>{});
-    setInterval(()=>{if(document.visibilityState!=='hidden')ping(false).catch(()=>{});},45000);
-    document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')ping(false).catch(()=>{});});
+    if(preview){
+      let open=false;
+      try{if(!sessionStorage.getItem(KEY)){sessionStorage.setItem(KEY,'1');open=true;}}catch(e){open=true;}
+      ping(open).catch(()=>{});
+      setInterval(()=>{if(document.visibilityState!=='hidden')ping(false).catch(()=>{});},45000);
+      document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')ping(false).catch(()=>{});});
+    }
     const close=$('#adminClose');if(close)close.addEventListener('click',closeAdmin);
     const ref=$('#adminRefresh');if(ref)ref.addEventListener('click',draw);
     const go=$('#adminEnter');if(go)go.addEventListener('click',enter);

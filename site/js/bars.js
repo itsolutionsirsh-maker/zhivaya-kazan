@@ -87,7 +87,7 @@ function barPaint(it,style){const im=barImg[style]||barImg.pub;if(!it||!im)retur
   if(im.complete&&im.width)draw();else im.addEventListener('load',draw,{once:true});}
 function barAsk(src,go){
   const name=src&&src.name?src.name:'Бар';
-  sitCard({icon:'🍸',title:'На входе спрашивают',text:`«${name}». Вам точно есть 18 лет? Если нет — внутрь нельзя.`,ttl:0,choices:[
+  sitCard({entryGate:true,icon:'🍸',title:`Вход в «${name}» · 18+`,text:'Вам точно есть 18 лет? Если нет — внутрь нельзя.',ttl:0,choices:[
     {t:'Да, есть 18',primary:true,run:()=>{barRemember();go();}},
     {t:'Нет, нет 18',run:()=>{setHint('Без 18 лет в бар не пускают.');addEvent(`«${name}»: охрана не пустила — нет 18.`,'say');}}
   ]});}

@@ -11,7 +11,7 @@
     const life=cityBag();
     function note(text){life.notes.push({day:clock.day,text:String(text)});if(life.notes.length>24)life.notes.shift();life.save();}
     function hour(){return Math.floor((clock.minutes/60)%24);}
-    function dateOf(day){const dt=new Date(Date.UTC(2026,5,20)+(day-1)*86400000);return {m:dt.getUTCMonth()+1,d:dt.getUTCDate(),wd:dt.getUTCDay()};}
+    function dateOf(day){const dt=cityDate(day);return {m:dt.getUTCMonth()+1,d:dt.getUTCDate(),wd:dt.getUTCDay()};}
     function today(){return dateOf(clock.day);}
 
     function squareFor(hints){

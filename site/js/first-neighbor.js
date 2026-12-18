@@ -64,8 +64,9 @@
   }
   function route(){const p=target();if(!p)return;openRouteModal({...p,n:state().stage==='photos'?'Улетевшие снимки':state().stage==='board'?'Стенд для фотографий':'Амина · первое знакомство',kind:'Соседи'});}
   function open(){
-    if(!ready()||player.busy||SIT.card||scene!=='city')return;
+    if(!ready()||player.busy||scene!=='city')return;
     const s=state();if(!s||s.stage==='skipped'||s.stage==='old')return;
+    cancelEntryPrompt();if(SIT.card)return;
     suspended=false;if(!near(target())){route();return;}updateWorld();
     const choices=[],c=(t,choice,primary=false)=>({t,primary,run:()=>change(choice)});
     let title='Амина · фотографии двора',text='';
@@ -79,13 +80,13 @@
       title='Стенд качается на ветру';text='Шнур развязался, прищепки лежат рядом. Закрепите его, пока Амина собирает улетевшие фотографии.';
       choices.push(c('Натянуть шнур и закрепить','help',true));
     }else if(s.stage==='return'){
-      title='Теперь здесь есть знакомый человек';text=s.choice==='photos'?'«Вот они! На этом снимке мой дедушка. Хорошо, что фотография не пропала. Стенд я уже закрепила. Завтра приходи посмотреть, что выберут соседи».':'«Держится! Я как раз собрала фотографии. Теперь ветер им не страшен. Завтра приходи — вместе решим, что ещё повесить».';
+      title='Амина · теперь вы знакомы';text=s.choice==='photos'?'«Вот они! На этом снимке мой дедушка. Хорошо, что фотография не пропала. Стенд я уже закрепила. Завтра приходи посмотреть, что выберут соседи».':'«Держится! Я как раз собрала фотографии. Теперь ветер им не страшен. Завтра приходи — вместе решим, что ещё повесить».';
       choices.push(c('До встречи, Амина','thanks',true));
     }else if(due()){
       title='Амина вас помнит';text=(s.choice==='photos'?'«Те снимки, что удалось спасти, весь вечер разглядывали! ':'«Твой шнур выдержал ветер, фотографии остались на месте! ')+'Соседи принесли ещё. Что повесим дальше — портреты людей или любимые места района?»';
       choices.push(c('Лица нашего двора','people',true),c('Любимые места рядом','places'));
     }else{
-      title='Наш стенд';text=s.reunion?'Амина: «'+(s.reunion==='people'?'На портретах теперь узнают друг друга. Соседи знакомятся!':'Тут и двор, и любимый сквер. Соседи спорят, где гулять вечером!')+' Спасибо, что помогли выбрать».':'Амина: «Стенд готов. Завтра, в следующий день по Москве, загляни сюда — покажу фотографии соседей». Маршрут к этому месту останется в меню.';
+      title='Амина · наш стенд';text=s.reunion?'Амина: «'+(s.reunion==='people'?'На портретах теперь узнают друг друга. Соседи знакомятся!':'Тут и двор, и любимый сквер. Соседи спорят, где гулять вечером!')+' Спасибо, что помогли выбрать».':'Амина: «Стенд готов. Завтра, в следующий день по Москве, загляни сюда — покажу фотографии соседей». Маршрут к этому месту останется в меню.';
     }
     choices.push({t:ongoing(s)?'Продолжить позже':'Вернуться в город',run:()=>{suspended=true;cityObjectives.refresh();}});
     sitCard({s:cast,icon:'📷',title,text,choices,tone:'good first-neighbor-card'});
@@ -103,7 +104,12 @@
     const w=new Walker('resident',s.home.node);w.temp=true;w.x=s.home.x;w.y=s.home.y;
     Object.assign(w.p,{name:'Амина',job:'соседка · фотографии двора',female:true,clothes:'#d79850',item:'bag'});
     walkers.push(w);takeActor(s,w);faceTo(w,player.x,player.y);return true;
-  },action(){const s=state();return ready()&&s&&near(target())&&!player.busy&&!SIT.card?{label:s.stage==='photos'?'Собрать снимки':s.stage==='board'?'Закрепить стенд':'Поговорить с Аминой',at:target(),tk:['photos','board'].includes(s.stage)?'spot':'person',run:open}:null;},
+  },action(){
+    const s=state(),p=target();
+    if(!ready()||!near(p)||player.busy||(SIT.card&&!SIT.card.entryGate))return null;
+    const label=s.stage==='photos'?'Собрать снимки':s.stage==='board'?'Закрепить стенд':'Поговорить с Аминой';
+    return {label,at:p,tk:['photos','board'].includes(s.stage)?'spot':'person',stillNear:()=>target()===p&&near(p),run:open};
+  },
   draw(s,toS,z){
     const p=state();if(!p||z<1.5)return;
     if(p.stage==='photos'){const [a,b]=toS(p.photos.x,p.photos.y);ctx.save();ctx.translate(a,b);ctx.rotate(.2);ctx.fillStyle='#fff0d5';ctx.fillRect(-z,-z,2*z,1.5*z);ctx.fillRect(z,z,2*z,1.5*z);ctx.restore();}

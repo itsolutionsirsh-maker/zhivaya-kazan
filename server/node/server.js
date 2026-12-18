@@ -908,6 +908,11 @@ const server=http.createServer((req,res)=>{handleReq(req,res).catch(e=>{log('о�
   try{if(!res.headersSent){res.writeHead(500,{'Content-Type':'application/json; charset=utf-8'});res.end('{"err":"server"}');}else res.destroy();}catch(_){}});});
 async function handleReq(req,res){
   const u=new URL(req.url,'http://x');const ip=ipOf(req);
+  // В уже открытых вкладках ещё работает старый ping. Повторно визит не считаем:
+  // он уже записан в visit() при установке соединения или HTTP-синхронизации.
+  if(u.pathname==='/api/city-visits'&&req.method==='POST'){
+    req.resume();res.writeHead(204,{'Cache-Control':'no-store'});return res.end();
+  }
   if(u.pathname==='/api.php'||u.pathname==='/api'){
     let body={};if(req.method==='POST'){try{body=await readBody(req,600000);}catch(e){return send(res,413,{err:'too_big'});}}
     const a=u.searchParams.get('a')||body.a||'';
@@ -952,6 +957,7 @@ if(a==='platega'){const statueId=statues.forCallback(body);if(statueId){const co
 if(u.pathname==='/setup'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Robots-Tag':'noindex'});return res.end(TG_TOKEN?SETUP_HTML.replace('<script>','<script>window.__configured=true;'):SETUP_HTML);}
   if(u.pathname==='/health'){const dt=Math.max(1,now()-stats.since);return send(res,200,{ok:1,online:players.size,accounts:store.count(),store:store.kind,outKBs:Math.round(stats.bytesOut/dt/1024),msgsPerS:Math.round(stats.msgsOut/dt),tickMs:+stats.tickMs.toFixed(2),peakOnline:stats.peak||0,llmToday:npcUsage.today().n,uptime:Math.round(process.uptime()),payVerified,sys:sysStats(),city:(()=>{const st=realworld.status();return {weather:st.weatherAt,alertSource:st.alertSourceOk,alertErrors:st.alertErrors,alerts:realworld.snapshot().alerts.length,incidents:sev.count()};})(),roles:{baristas:roles.onDuty(),orders:roles.count(),rides:taxi.count()}});}
   let rel;try{rel=decodeURIComponent(u.pathname);}catch(e){return send(res,400,{err:'bad_path'});}if(rel.endsWith('/'))rel+='index.html';if(rel==='/privacy'||rel==='/rules')rel='/privacy.html';if(rel==='/terms')rel='/terms.html';if(rel==='/prices')rel='/prices.html';if(rel==='/pay')rel='/pay.html';
+  if(rel==='/favicon.ico')rel='/img/favicon.ico';
   // карта всей Казани кусками собирается на сервере (tools/citymap.sh) в MAP_DIR и отдаётся по /map/…
   let root=ROOT;if(rel.startsWith('/map/')&&mapDir()){root=MAP_DIR;rel=rel.slice(4);}
   const file=path.join(root,path.normalize(rel).replace(/^([/\\])+/,''));
