@@ -39,6 +39,8 @@ test('пополнение считает реальные цены мотоса
   assert.match(by.statue.label,/настоящих ₽/);
   const rich=spend.afford(55000,500,{motos:moto,cars:carBox.DEAL_CARS});
   assert.equal(rich.find(row=>row.id==='statue').mark,'хватит на 1 сутки');
+  assert.equal(rich.find(row=>row.id==='guard').mark,'хватит на 1 сутки');
+  assert.equal(require('../../server/node/guards.js').PRICE,spend.GUARD.price);
   assert.equal(rich.find(row=>row.id==='car').fit,true);
   assert.equal(spend.pack({aura:1,namegold:1,nope:1}),'namegold,aura');
   assert.deepEqual(spend.unpack('carneon,hack,aura'),{carneon:1,aura:1});

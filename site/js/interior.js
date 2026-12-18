@@ -300,6 +300,7 @@ function renderInterior(){const it=interior;LOD=2;ctx.setTransform(DPR,0,0,DPR,0
   drawSharedPeople();
   if(player.cosmetics&&player.cosmetics.aura&&typeof drawCosmeticAura==='function')drawCosmeticAura(player.ix,player.iy,1.15);
   drawPerson(player.ix,player.iy,player.ihx,player.ihy,myLook(),player.phase,{scale:0.55,ring:true,moving:!!player.stepping,time:t,seated:window.socialEvenings?.seated(myPid(),it)||it.kind==='home'&&!player.stepping&&!player.iwp&&Math.hypot(player.ix-3.2,player.iy-(it.h-1.9))<1.7,lying:it.key==='story:ward'&&it.spawn&&dist(player.ix,player.iy,it.spawn.x,it.spawn.y)<.55});
+  if(window.cityGuards)cityGuards.drawInterior();
   if(player.iwp){ctx.strokeStyle='rgba(43,176,98,.9)';ctx.lineWidth=0.06;ctx.beginPath();ctx.arc(player.iwp[0],player.iwp[1],0.35+Math.sin(t*6)*0.06,0,TAU);ctx.stroke();}
   // подпись
   ctx.setTransform(DPR,0,0,DPR,0,0);
