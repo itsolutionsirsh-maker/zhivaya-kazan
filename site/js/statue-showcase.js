@@ -5,8 +5,17 @@
   if(typeof module==='object'&&module.exports)module.exports=api;
   root.statueShowcase=api;
 })(typeof globalThis!=='undefined'?globalThis:this,function(){
-  const PRICE=typeof citySpend==='object'&&citySpend&&citySpend.STATUE?citySpend.STATUE.price:require('./spend-catalog.js').STATUE.price;
-  const OFFER='Можно поставить себе такую же статую за '+PRICE.toLocaleString('ru-RU')+' настоящих ₽ в сутки со своим изображением — её будут видеть все игроки.';
+  const catalog=typeof citySpend==='object'&&citySpend&&citySpend.STATUE?citySpend:(typeof require==='function'?require('./spend-catalog.js'):null);
+  const STATUE=catalog?catalog.STATUE:{price:500,firstPrice:100,per:'сутки'};
+  const PRICE=STATUE.price;
+  // Пока сервер не сказал иначе, показываем пробную цену первых суток: она доступна всем, кто ещё не покупал.
+  let intro=true;
+  function offerText(trial){
+    const cost=catalog&&catalog.dayOffer?catalog.dayOffer(STATUE,trial):(trial?'100 настоящих ₽ за первые сутки, продление 500 настоящих ₽':'500 настоящих ₽ / сутки');
+    return 'Можно поставить себе такую же статую: '+cost+', со своим изображением — её будут видеть все игроки.';
+  }
+  function setIntro(v){intro=v!==false;}
+  const OFFER=offerText(true);
   const PLACES=[
     {id:'demo-timur',demo:true,name:'Тимур Сафин',where:'улица Баумана',img:'img/statues/timur-safin.jpg',x:-162.5,y:64.5},
     {id:'demo-alina',demo:true,name:'Алина Каримова',where:'у Казанского Кремля',img:'img/statues/alina-karimova.jpg',x:-464,y:-400},
@@ -48,7 +57,7 @@
     if(demo)return {action:'showcase',item:demo};
     return {action:'pass'};
   }
-  function tip(place){return place?place.name+'\n'+OFFER:'';}
+  function tip(place){return place?place.name+'\n'+offerText(intro):'';}
   function portraitKind(statue,viewer,preview){
     if(statue&&statue.demo)return 'demo';
     if(!(viewer&&viewer.photo))return null;
@@ -56,5 +65,5 @@
     if(statue&&statue.name===viewer.name&&statue.color&&statue.color===viewer.color)return 'own';
     return null;
   }
-  return {PLACES,PRICE,OFFER,metrics,glow,placeAt,paidHit,decide,tip,portraitKind};
+  return {PLACES,PRICE,OFFER,offerText,setIntro,get intro(){return intro;},metrics,glow,placeAt,paidHit,decide,tip,portraitKind};
 });

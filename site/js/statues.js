@@ -7,14 +7,35 @@
     '<p id="statueNote" role="status"></p><div id="statueSetup"><label>Поза <select id="statuePose"><option value="classic">Классический бюст</option><option value="wave">Привет городу</option></select></label>'+
     '<label id="statueMailRow" hidden>Почта для оплаты <input id="statueEmail" type="email" autocomplete="email" maxlength="80" placeholder="name@mail.ru"></label></div>'+
 '<div id="statueShowcase" hidden><img id="statueFace" alt="" width="112" height="112"><p id="statuePlace"></p><p id="statuePitch"></p>'+
-    '<button type="button" id="statueOwn" class="btn primary">Поставить свою статую · 500 настоящих ₽</button></div>'+
-    '<button type="button" id="statuePay" class="btn primary" hidden>Оплатить 500 настоящих ₽ за 24 часа</button>';
+    '<button type="button" id="statueOwn" class="btn primary">Поставить свою статую</button></div>'+
+    '<p id="statuePrice" class="statuePrice"></p>'+
+    '<button type="button" id="statuePay" class="btn primary" hidden>Оплатить за 24 часа</button>';
   document.body.append(panel);
   const el=id=>panel.querySelector('#'+id),note=el('statueNote'),buy=el('statuePay'),mail=el('statueEmail'),pose=el('statuePose');
   const demo=window.statueShowcase,faces=new Map();
   let items=[],stamp=0,offset=0,selecting=false,point=null,ready=false,busy=false,version=0,request=null;
   const web=()=>window.cityPlatform?.id==='web'&&!window.zkTg?.on&&!window.Telegram?.WebApp?.initData;
-  const dayPrice=()=>window.citySpend?citySpend.STATUE.price:500;
+  const catalog=()=>window.citySpend&&citySpend.STATUE?citySpend.STATUE:{price:500,firstPrice:100,per:'сутки'};
+  // intro — доступны ли аккаунту пробные сутки. Решает сервер; до ответа считаем, что доступны.
+  let intro=true,offerSeq=0;
+  const dayPrice=()=>intro&&catalog().firstPrice>0?catalog().firstPrice:catalog().price;
+  const offerText=()=>window.citySpend&&citySpend.dayOffer?citySpend.dayOffer(catalog(),intro):(intro?'100 настоящих ₽ за первые сутки, продление 500 настоящих ₽':'500 настоящих ₽ / сутки');
+  function setIntro(v){
+    intro=v!==false;if(demo&&demo.setIntro)demo.setIntro(intro);
+    const line=el('statuePrice');if(line){line.textContent='Цена: '+offerText()+'.';line.hidden=!selecting&&el('statueShowcase').hidden;}
+    if(selecting)buy.textContent=payLabel();
+    if(!el('statueShowcase').hidden)el('statueOwn').textContent=ownLabel();
+  }
+  const payLabel=()=>'Оплатить '+real(dayPrice())+' за 24 часа'+(intro?' (первые сутки)':'');
+  const ownLabel=()=>'Поставить свою статую · '+real(dayPrice())+(intro?' за первые сутки':' в сутки');
+  async function loadOffer(){
+    if(!/^https?:$/.test(location.protocol))return;
+    const seq=++offerSeq;
+    try{
+      const j=await acctCall('statues',{action:'offer',token:typeof acct!=='undefined'&&acct?acct.token:undefined});
+      if(seq===offerSeq&&j&&typeof j.intro==='boolean')setIntro(j.intro);
+    }catch{}
+  }
   const real=n=>typeof fmtReal==='function'?fmtReal(n):n+' настоящих ₽';
   const time=()=>Date.now()+offset;
   const fmt=t=>new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Moscow',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}).format(t);
@@ -37,16 +58,16 @@
     if(scene!=='city'||player.bus||player.state==='hurt'){show('Моя статуя','Выберите место, когда выйдете на улицу.');return;}
     if(!web()){show('Городские статуи','Нажмите на статую на карте, чтобы увидеть имя персонажа и узнать, когда она исчезнет.');return;}
     selecting=true;cam.free=true;pose.value='classic';
-    buy.textContent='Оплатить '+real(dayPrice())+' за 24 часа';
-    show('Где поставить статую?','Нажмите на карту, чтобы примерить статую. Цена за 24 часа — '+real(dayPrice())+'.');
-    mail.value='';update();
+    buy.textContent=payLabel();
+    show('Где поставить статую?','Нажмите на карту, чтобы примерить статую. Статуя стоит 24 часа.');
+    mail.value='';update();setIntro(intro);loadOffer();
   }
   function openShowcase(s){
     version++;selecting=false;point=null;ready=false;el('statueSetup').hidden=true;buy.hidden=true;
     const img=el('statueFace');img.src=s.img;img.alt=s.name;
     el('statuePlace').textContent='Пример · '+s.where;
-    el('statuePitch').textContent=demo.OFFER;
-    el('statueOwn').textContent='Поставить свою статую · '+real(dayPrice())+' в сутки';
+    el('statuePitch').textContent=demo.offerText?demo.offerText(intro):demo.OFFER;
+    el('statueOwn').textContent=ownLabel();loadOffer();
     el('statueTitle').textContent=s.name;
     note.hidden=true;el('statueShowcase').hidden=false;panel.hidden=false;
     if(typeof hideLook==='function')hideLook();
@@ -58,6 +79,7 @@
       const j=await acctCall('statues',{action:'preview',token:acct?.token,...point});
       if(seq!==version)return;
       point.checking=false;point.blocked=!!j.err;
+      if(typeof j.intro==='boolean')setIntro(j.intro);
       if(j.err){note.textContent=msg[j.err]||'Место проверить не удалось. Выберите его ещё раз.';return;}
       if(!acct){note.textContent='Место подходит. Чтобы поставить статую, войдите в аккаунт через меню.';return;}
       if(!Net.pay){note.textContent='Место подходит. Приём платежей сейчас выключен.';return;}
@@ -72,6 +94,7 @@
     try{
       const j=await acctCall('statues',{action:'buy',token:acct.token,...point,pose:pose.value,email:mail.value.trim(),request});
       if(j.id)remember(j.id);
+      if(j.err&&typeof j.intro==='boolean')setIntro(j.intro);
       if(j.status==='paid'){busy=false;close();setHint('Статуя уже стоит в городе');await refresh();return;}
       if(j.url&&j.status==='pending'){location.assign(j.url);return;}
       note.textContent=msg[j.err]||'Не удалось открыть оплату. Попробуйте ещё раз.';
@@ -84,6 +107,8 @@
     if(!id||!acct)return;
     try{
       const j=await acctCall('statues',{action:'status',token:acct.token,id});await refresh();
+      if(typeof j.intro==='boolean')setIntro(j.intro);
+      if(j.status==='underpaid'){setHint('Эти пробные сутки уже использованы. Оформите статую заново по обычной цене.');return;}
       if(j.status==='paid')setHint('Ваша статуя установлена до '+fmt(j.until)+' МСК');
       else if(j.status==='pending')setHint('Ждём подтверждения оплаты. Статуя появится автоматически.');
       else if(j.status==='canceled')setHint('Оплата отменена.');
@@ -196,7 +221,7 @@
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.hidden)close();});
   window.cityStatues={draw,tap,sync,look};
   if(/^https?:$/.test(location.protocol)){
-    refresh();setInterval(()=>{if(!document.hidden&&Net.mode!=='ws')refresh();},20000);
+    loadOffer();refresh();setInterval(()=>{if(!document.hidden&&Net.mode!=='ws')refresh();},20000);
     document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});setTimeout(receipt,3000);
   }
 })();

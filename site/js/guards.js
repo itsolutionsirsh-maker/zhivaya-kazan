@@ -32,7 +32,12 @@
   const self=[{ready:false},{ready:false}],peers=new Map();
   let anchor=null,sceneKey='',hintAt=0,busy=false,request=null,showing='';
   const web=()=>window.cityPlatform?.id==='web'&&!window.zkTg?.on&&!window.Telegram?.WebApp?.initData;
-  const price=()=>window.citySpend&&citySpend.GUARD?citySpend.GUARD.price:500;
+  const catalog=()=>window.citySpend&&citySpend.GUARD?citySpend.GUARD:{price:500,firstPrice:100,per:'сутки'};
+  // intro — доступны ли аккаунту пробные сутки охраны. Решает сервер; до ответа считаем, что доступны.
+  let intro=true;
+  const introNow=()=>intro&&!mine.on;
+  const price=()=>introNow()&&catalog().firstPrice>0?catalog().firstPrice:catalog().price;
+  const offerText=()=>window.citySpend&&citySpend.dayOffer?citySpend.dayOffer(catalog(),introNow()):(introNow()?'100 настоящих ₽ за первые сутки, продление 500 настоящих ₽':'500 настоящих ₽ / сутки');
   const real=n=>typeof fmtReal==='function'?fmtReal(n):n+' настоящих ₽';
   const time=()=>Date.now()+mine.offset;
   const msg={auth:'Для оплаты войдите в аккаунт через меню.',email:'Укажите почту для оплаты.',off:'Оплата сейчас недоступна.',rate:'Подождите немного и повторите.',request:'Откройте окно ещё раз.'};
@@ -42,7 +47,7 @@
     return h?`ещё ${h} ч ${m} мин`:`ещё ${min} мин`;
   }
   function paintButtons(){
-    const label=mine.on?'Личная охрана · '+leftText(mine.until-time()):'Личная охрана · '+real(price())+'/сутки';
+    const label=mine.on?'Личная охрана · '+leftText(mine.until-time()):'Личная охрана · '+(introNow()?real(price())+' за первые сутки':real(price())+'/сутки');
     for(const id of ['guardBtn','shopGuard']){const b=el(id);if(b)b.textContent=label;}
   }
   function paintMode(){
@@ -54,14 +59,14 @@
   function paint(){
     paintButtons();paintMode();
     const pay=el('guardPay');
-    pay.textContent=mine.on?'Продлить ещё на 24 часа · '+real(price()):'Оплатить '+real(price())+' за 24 часа';
+    pay.textContent=mine.on?'Продлить ещё на 24 часа · '+real(price()):'Оплатить '+real(price())+(introNow()?' за первые сутки':' за 24 часа');
     const left=el('guardLeft');
     if(mine.on){left.hidden=false;left.textContent='Охрана с вами '+leftText(mine.until-time())+'. Двое идут рядом, пока вы пешком.';}
     else{left.hidden=true;}
     if(!panel.hidden&&!busy){
       el('guardNote').textContent=mine.on
         ?'Пока охрана на смене, чужие не подходят вплотную. Обратиться к вам можно, если вы впустите. Сами вы говорите и подходите как обычно.'
-        :'Двое в тёмных костюмах сутки ходят рядом. Чужие не подходят ближе трёх метров. Диалог — только если вы впустите. '+real(price())+' за 24 часа.';
+        :'Двое в тёмных костюмах сутки ходят рядом. Чужие не подходят ближе трёх метров. Диалог — только если вы впустите. Цена: '+offerText()+'.';
     }
   }
   function applyMine(d){
@@ -69,6 +74,7 @@
     if(d.now<mine.stamp)return;
     mine.stamp=d.now;mine.offset=d.now-Date.now();
     mine.on=!!d.on;mine.until=+d.until||0;mine.mode=d.mode==='shut'?'shut':'ask';
+    if(typeof d.intro==='boolean')intro=d.intro;
     if(!mine.on){self[0].ready=self[1].ready=false;}
     paint();
   }
@@ -125,6 +131,7 @@
     try{
       const j=await acctCall('guards',{action:'buy',token:acct.token,email:mail.value.trim(),request});
       if(j.id){try{sessionStorage.setItem('zk.guard.order',j.id);}catch{}}
+      if(typeof j.intro==='boolean')intro=j.intro;
       if(j.on||j.status==='paid'){applyMine({on:true,until:j.until,mode:j.mode||mine.mode,now:Date.now()});el('guardNote').textContent='Охрана уже с вами.';busy=false;el('guardPay').disabled=false;paint();return;}
       if(j.url&&j.status==='pending'){location.assign(j.url);return;}
       el('guardNote').textContent=msg[j.err]||'Не удалось открыть оплату. Попробуйте ещё раз.';
@@ -145,7 +152,8 @@
     try{
       const j=await acctCall('guards',{action:'status',token:acct.token,id});
       if(j&&j.now==null&&j.status)j.now=Date.now();
-      if(j&&j.status==='paid'){applyMine({on:true,until:j.until,mode:j.mode||'ask',now:j.now||Date.now()});if(typeof setHint==='function')setHint('Личная охрана с вами '+leftText((j.until||0)-(j.now||Date.now()))+'.');}
+      if(j&&j.status==='underpaid'&&typeof setHint==='function')setHint('Эти пробные сутки уже использованы. Оформите охрану заново по обычной цене.');
+      else if(j&&j.status==='paid'){applyMine({on:true,until:j.until,mode:j.mode||'ask',now:j.now||Date.now()});if(typeof setHint==='function')setHint('Личная охрана с вами '+leftText((j.until||0)-(j.now||Date.now()))+'.');}
       else if(j&&j.status==='pending'&&typeof setHint==='function')setHint('Ждём подтверждения оплаты. Охрана выйдет, как только платёж подтвердится.');
       else if(j&&j.status==='canceled'&&typeof setHint==='function')setHint('Оплата отменена.');
     }catch{}

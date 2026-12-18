@@ -18,7 +18,7 @@ function shop(t,amount){
   const buyer={k:'account-a',name:'Амир'};
   const buy=(request='dce9a5d8-2786-49f9-a2e4-e0cabb843972')=>api.checkout(buyer,{request,email:'qa@example.com'},{ok:'https://example.test/back',fail:'https://example.test/fail'},'127.0.0.1');
   return {get api(){return api;},buy,jump:n=>{clock+=n;},reload(){api=Guards(options);},
-    live(id,status='CONFIRMED',sum=amount||PRICE){live={payload:id,status,paymentDetails:{amount:sum,currency:'RUB'}};},
+    live(id,status='CONFIRMED',sum=amount||price&&price.amount||PRICE){live={payload:id,status,paymentDetails:{amount:sum,currency:'RUB'}};},
     fire:(id,headers={'x-merchantid':'test','x-secret':'test-secret'})=>api.callback(headers,{id:'ignored',payload:id},id),
     get issued(){return issued;},get price(){return price;},get clock(){return clock;}};
 }
@@ -40,11 +40,11 @@ test('каталог ставит охрану рядом со статуей: 5
 test('оплата на 500 ₽ включает 24 часа, повтор того же платежа не продлевает, новый счёт добавляет ещё сутки',async t=>{
   const f=shop(t),a=await f.buy();
   assert.equal(f.issued,1);
-  assert.deepEqual(f.price,{amount:500,currency:'RUB'});
+  assert.deepEqual(f.price,{amount:100,currency:'RUB'});
   assert.equal(a.status,'pending');
   assert.equal(await f.fire(a.id,{}),401);
   f.live(a.id,'CONFIRMED',499);await f.fire(a.id);assert.equal(f.api.view('account-a').on,false);
-  f.live(a.id,'CONFIRMED',500);await f.fire(a.id);
+  f.live(a.id,'CONFIRMED',100);await f.fire(a.id);
   const first=f.api.view('account-a');
   assert.equal(first.on,true);
   assert.equal(first.until,f.clock+DAY);
@@ -137,7 +137,7 @@ test('страница и сервер показывают охрану из к
   const html=fs.readFileSync(path.join(root,'site/zhivaya-kazan.html'),'utf8');
   const server=fs.readFileSync(path.join(root,'server/node/server.js'),'utf8');
   const net=fs.readFileSync(path.join(root,'site/js/net.js'),'utf8');
-  assert.match(html,/Личная охрана · 500 настоящих ₽\/сутки/);
+  assert.match(html,/Личная охрана · 100 настоящих ₽ за первые сутки/);
   assert.match(html,/id="guardBtn"/);
   assert.match(html,/id="shopGuard"/);
   assert.match(html,/js\/guard-rules\.js\?v=/);

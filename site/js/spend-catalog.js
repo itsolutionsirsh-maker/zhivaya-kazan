@@ -9,8 +9,9 @@
   ]);
   const IDS=Object.freeze(COSMETICS.map(item=>item.id));
   const PORTRAIT=Object.freeze({id:'portrait',name:'Фото вместо фигурки',price:1000});
-  const STATUE=Object.freeze({id:'statue',name:'Именная статуя',price:500,per:'сутки'});
-  const GUARD=Object.freeze({id:'guard',name:'Личная охрана',price:500,per:'сутки'});
+  // Первые сутки — пробная цена firstPrice, продление и все следующие сутки — price.
+  const STATUE=Object.freeze({id:'statue',name:'Именная статуя',price:500,firstPrice:100,per:'сутки'});
+  const GUARD=Object.freeze({id:'guard',name:'Личная охрана',price:500,firstPrice:100,per:'сутки'});
   // Витрина «Стиль». Бесплатные награды сезона сюда не входят: их получают игрой.
   // Платную ветку сезона купить нельзя, поэтому её вещи продаются здесь.
   // От простой сумки (250) до модели машины (4 500): ниже мотика (от 4 800), со старта в 20 000 хватает на несколько.
@@ -140,6 +141,14 @@
     return {ok:1,price:priced.price,worn,slot:slot||null,money:money-priced.price,inv:inv.concat(item.id),wear:nextWear};
   }
   // game — игровые рубли с выбранного пополнения, real — настоящие рубли этого счёта.
+  // Цена суток для аккаунта: пробная, пока первые сутки не куплены.
+  function dayPrice(item,intro){return intro&&item&&item.firstPrice>0?item.firstPrice:item.price;}
+  // Подпись цены: «100 настоящих ₽ за первые сутки, продление 500 настоящих ₽» или «500 настоящих ₽ / сутки».
+  function dayOffer(item,intro){
+    if(intro&&item.firstPrice>0&&item.firstPrice<item.price)return formatReal(item.firstPrice)+' за первые сутки, продление '+formatReal(item.price);
+    return formatReal(item.price)+' / '+item.per;
+  }
+  // intro — {statue:true|false, guard:true|false}: доступны ли аккаунту пробные сутки. Без него считаем по обычной цене.
   function afford(game,real,sources){
     const got=Number.isFinite(+game)?+game:0;
     const rub=Number.isFinite(+real)?+real:0;
@@ -155,15 +164,17 @@
     if(moto)rows.push(gameRow('moto','Мотик «'+moto.name+'»',moto.price,'самый доступный в мотосалоне',got));
     const car=cheapest(sources.cars);
     if(car)rows.push(gameRow('car','Машина «'+car.name+'»',car.price,'минимальная цена у дилеров',got));
+    const intro=sources.intro&&typeof sources.intro==='object'?sources.intro:{};
     for(const item of [STATUE,GUARD]){
-      const days=item.price>0?Math.floor(rub/item.price):0;
-      rows.push({id:item.id,unit:'real',name:item.name,price:item.price,fit:days>=1,count:days,
-        label:item.name+' · '+formatReal(item.price)+'/'+item.per,
-        mark:days>=1?(days>1?'хватит на '+days+' сут.':'хватит на 1 сутки'):'ещё '+formatReal(item.price-rub)});
+      const trial=intro[item.id]===true,price=dayPrice(item,trial);
+      const days=price>0?Math.floor(rub/price):0;
+      rows.push({id:item.id,unit:'real',name:item.name,price,fit:days>=1,count:days,
+        label:item.name+' · '+(trial?dayOffer(item,true):formatReal(item.price)+'/'+item.per),
+        mark:days>=1?(days>1?'хватит на '+days+' сут.':'хватит на 1 сутки'):'ещё '+formatReal(price-rub)});
     }
     return rows;
   }
-  const api=Object.freeze({COSMETICS,IDS,PORTRAIT,STATUE,GUARD,STYLE,STYLE_SLOT,pack,unpack,cheapest,formatGame,formatReal,live,rewardIds,styleRange,stylePrice,stylePurchase,afford});
+  const api=Object.freeze({COSMETICS,IDS,PORTRAIT,STATUE,GUARD,STYLE,STYLE_SLOT,pack,unpack,cheapest,formatGame,formatReal,live,rewardIds,styleRange,stylePrice,stylePurchase,afford,dayPrice,dayOffer});
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
   root.citySpend=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
