@@ -53,11 +53,14 @@ function readRoomMsgs(list){for(const p of list){const m=p.presence.m;if(!Array.
 async function httpLoop(){for(;;){
   try{const body={a:'sync',id:myCid,p:buildPresence(),out:httpOut.splice(0),since:httpSince,src:netSrc()};if(acct)body.token=acct.token;if(httpContacts.length)body.contacts=httpContacts.splice(0);
     if(Net.peerPhotos&&body.p.av!==httpPhotoRev)body.p.photo=publishedPhoto;
+    if(window.cityGuards){const queued=cityGuards.take();if(queued.length)body.guard=queued;}
     const r=await fetch('api.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store'});const j=await r.json();
     if(Array.isArray(j.players)){Net.peers=j.players.filter(pl=>pl&&pl.p&&typeof pl.p.x==='number').map(pl=>({peer:pl.id,presence:pl.p}));syncPeers(Net.peers);}
     httpPhotoRev=j.av||null;
     if(j.pid)Net.pid=j.pid;if(Array.isArray(j.msgs)){for(const m of j.msgs){if(m.from===myPid()){if(httpFirst||(m.to&&Net.contacts))chatDeliver('me',player.name,m.to?'dm':'city',m.t,true,m.to);continue;}if(m.to&&m.to!==myPid())continue;chatDeliver(m.from,m.n||'Игрок',m.to?'dm':'city',m.t,httpFirst);}}
     for(const event of j.contacts||[])window.contactControls?.receive(event);
+    if(j.guard)window.cityGuards?.applyMine(j.guard);
+    for(const event of j.guards||[])window.cityGuards?.receive(event);
     if(typeof j.seq==='number')httpSince=j.seq;httpFirst=false;setNetStatus(true);
     if(Array.isArray(j.rooms)){Net.rooms=new Map();for(const row of j.rooms)if(row&&typeof row[0]==='string')Net.rooms.set(row[0],row[1]|0);}
     if(j.full)venueFull(j.full);
@@ -108,6 +111,7 @@ function wsConnect(){const url=(location.protocol==='https:'?'wss://':'ws://')+l
     else if(d.t==='bar'){if(typeof barApply==='function')barApply(d);}
     else if(d.t==='taxi'){if(typeof tpApply==='function')tpApply(d);}
     else if(d.t==='contact'){window.contactControls?.receive(d);}
+    else if(d.t==='guard'){window.cityGuards?.receive(d);}
     else if(d.t==='social'){window.socialEvenings?.receive(d);}
     else if(d.t==='msg'){const m=d.m;if(m.from===myPid()){if(m.to&&Net.contacts)chatDeliver('me',player.name,'dm',m.t,true,m.to);return;}if(m.to&&m.to!==myPid())return;chatDeliver(m.from,m.n||'Игрок',m.to?'dm':'city',m.t,false);}
     else if(d.t==='hist'){if(d.pid)Net.pid=d.pid;for(const m of d.msgs||[]){if(m.from===myPid())chatDeliver('me',player.name,m.to?'dm':'city',m.t,true,m.to);else chatDeliver(m.from,m.n||'Игрок',m.to?'dm':'city',m.t,true);}}

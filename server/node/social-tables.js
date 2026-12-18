@@ -159,6 +159,7 @@ function create({now=Date.now,code=()=>randomBytes(8).toString('hex'),send,clean
     current.messages.push(message);if(current.messages.length>12)current.messages.shift();
     sync(current);
   }
-  return {request,leave,moved,purge,refresh(id){const t=byUser.get(id);if(t)sync(t);},seated:id=>byUser.has(id)};
+  function idsIn(room){const t=byRoom.get(room);return t?[...t.people.keys()]:[];}
+  return {request,leave,moved,purge,refresh(id){const t=byUser.get(id);if(t)sync(t);},seated:id=>byUser.has(id),idsIn};
 }
 module.exports={create,location};

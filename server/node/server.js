@@ -199,6 +199,9 @@ const statues=Statues({file:path.join(DATA,'statues.json'),checkPoint:checkStatu
   changed(){const packet={t:'statues',...statues.snapshot()};for(const p of players.values())wsSend(p,packet);}
 });
 setInterval(()=>statues.recover().catch(e=>log('статуи: сверка оплаты',e.message)),30000).unref();
+const {Guards}=require('./guards');
+const guards=Guards({file:path.join(DATA,'guards.json'),gateway:platega,changed:k=>refreshGuardPlayers(k)});
+setInterval(()=>guards.recover().catch(e=>log('охрана: сверка оплаты',e.message)),30000).unref();
 async function statueFor(req,body,ip){
   if(req.method!=='POST')return {ok:1,...statues.snapshot()};
   if(body.action==='preview'){
@@ -391,7 +394,7 @@ function tgLink(token,name,pin,ip){const cur=accByToken(token);if(!cur||!cur.tg)
 function resetFor(token){const a=accByToken(token);if(!a)return {err:'auth'};try{wallet.reset(a.k,()=>{territories.reset(a.k);store.save(a.k,null,a.profile,null);});}catch(e){log('сброс не записался:',e.message);return {err:'busy'};}barSend(roles.reset(a.k));taxiSend(taxi.reset(a.k));/* заказы у баристы и поездки этого аккаунта — отмена */const b=store.get(a.k);return {ok:1,updated:b?b.updated:now()};}
 // удалить аккаунт по просьбе игрока (privacy.html, бот /delete): вход, прогресс, кошелёк, районы; заказы у баристы — отмена
 function deleteAccount(k){const a=store.get(k);if(!a)return {err:'no_account'};barSend(roles.reset(k));taxiSend(taxi.reset(k));
-  try{platega.forgetEmail(k);wallet.erase(k);territories.reset(k);courtyard.forget(k);store.remove(k);}catch(e){log('удаление аккаунта не прошло:',e.message);return {err:'busy'};}
+  try{platega.forgetEmail(k);wallet.erase(k);territories.reset(k);courtyard.forget(k);guards.drop(k);store.remove(k);}catch(e){log('удаление аккаунта не прошло:',e.message);return {err:'busy'};}
   for(const p of players.values())if(p.acc&&p.acc.k===k)p.acc=null;return {ok:1,deleted:k};}
 
 // ---------- игроки онлайн ----------
@@ -412,10 +415,91 @@ function contactRequest(p,d){
   if(!d||typeof d!=='object')return;
   const rateKey='contact:'+p.id+':'+(d.k==='ask'?'ask':'manage');
   if(!allow(rateKey,d.k==='ask'?8:36,30)){contactsNotice(p,'rate');return;}
+  if(d.k==='ask'){
+    const target=players.get(String(d.to||''));
+    if(target&&guards.screen(guardWho(target),guardWho(p))!=='open'){
+      return guardGate(p,target,d.kind==='meet'?'meet':'hello',()=>{try{contacts.request(p,d);}catch(e){log('контакты:',e.message);contactsNotice(p,'busy');}});
+    }
+  }
   try{contacts.request(p,d);if(d.k==='block'||d.k==='unblock'||(d.k==='answer'&&d.choice==='block'))socialTables.refresh(p.id);}
   catch(e){log('контакты:',e.message);contactsNotice(p,'busy');}
 }
 function contactsNotice(p,code){const msg={t:'contact',k:'status',code};if(p.ws)wsSend(p,msg);else (p.contactEvents??=[]).push(msg);}
+function guardWho(p){return {id:p.id,account:p.acc?.k||null,name:(p.meta&&p.meta.n)||'Игрок'};}
+function guardRiding(p){return !!(p.meta&&p.meta.v)||(!!p.b&&!p.room);}
+function guardTell(p,extra){
+  if(!p)return;
+  const msg=Object.assign({t:'guard'},extra);
+  if(p.ws&&p.ws.readyState===1)wsSend(p,msg);
+  else{p.guardEvents??=[];p.guardEvents.push(msg);if(p.guardEvents.length>24)p.guardEvents.shift();}
+}
+function refreshGuardPlayers(k){
+  for(const p of players.values())if(p.acc&&p.acc.k===k){p.guardShown=guards.active(k);p.metaV++;guardTell(p,Object.assign({k:'mine'},guards.view(k)));}
+}
+const guardJobs=new Map();
+function guardSweep(){const t=Date.now();for(const [id,job] of guardJobs)if(job.exp<=t)guardJobs.delete(id);guards.purge();}
+function guardGate(from,target,kind,run){
+  const decision=guards.consider(guardWho(target),guardWho(from),kind);
+  if(decision.ok)return run();
+  if(decision.note){guardTell(from,{k:'note',text:decision.note});return;}
+  guardJobs.set(decision.ask.id,{run,exp:Date.now()+90000});
+  guardTell(target,{k:'ask',id:decision.ask.id,name:decision.ask.name,kind,peer:from.id});
+  guardTell(from,{k:'note',text:'Охрана уточняет, можно ли обратиться.'});
+}
+function guardAnswer(p,d){
+  const decision=guards.answer(p.acc?.k||null,p.id,d&&d.id,d&&d.choice==='in'?'in':'no');
+  const job=d&&guardJobs.get(d.id);if(d&&d.id)guardJobs.delete(d.id);
+  if(!decision||decision.err)return;
+  const from=decision.from&&players.get(decision.from.id);
+  if(decision.admit){if(from)guardTell(from,{k:'pass',peer:p.id,until:decision.until});if(job)try{job.run();}catch(e){log('охрана: действие',e.message);}}
+  else if(from)guardTell(from,{k:'note',text:decision.note||'Охрана не пропустила'});
+}
+function guardMode(p,mode){
+  if(!p.acc)return;
+  const r=guards.setMode(p.acc.k,mode==='shut'?'shut':'ask');
+  if(r&&r.ok){p.guardShown=guards.active(p.acc.k);guardTell(p,Object.assign({k:'mine'},guards.view(p.acc.k)));}
+}
+function guardIncoming(p,d){if(!d||typeof d!=='object')return;if(d.k==='mode')return guardMode(p,d.mode);if(d.k==='answer')return guardAnswer(p,d);}
+function guardSocial(me,d){
+  let ids=[];
+  if(d.k==='contact'&&d.to)ids=[String(d.to)];
+  else if(d.k==='join')ids=socialTables.idsIn(me.room).filter(id=>id!==me.id);
+  else return false;
+  for(const id of ids){
+    const target=players.get(id);
+    if(!target||guards.screen(guardWho(target),guardWho(me))==='open')continue;
+    const payload=Object.assign({},d);
+    guardGate(me,target,d.k==='join'?'table':'wave',()=>socialTables.request({id:me.id,account:me.acc?.k,room:me.room,name:me.meta.n,x:me.x,y:me.y},payload));
+    return true;
+  }
+  return false;
+}
+function guardClamp(p,prev){
+  if(typeof guards==='undefined'||guardRiding(p)||guards.active(p.acc?.k))return;
+  const bubbles=[];
+  const add=o=>{
+    if(!o||o===p||guardRiding(o)||!guards.active(o.acc?.k)||guards.admitted(guardWho(o),guardWho(p)))return;
+    bubbles.push(p.room?{x:o.ix||0,y:o.iy||0}:{x:o.x,y:o.y});
+  };
+  if(p.room){const members=venueMembers.get(p.room);if(members)for(const o of members)add(o);}
+  else around(p.x,p.y,8,add);
+  if(!bubbles.length)return;
+  const from=p.room?{x:prev.ix,y:prev.iy}:{x:prev.x,y:prev.y};
+  const to=p.room?{x:p.ix,y:p.iy}:{x:p.x,y:p.y};
+  const held=guards.holdAll(from,to,bubbles,{exit:!!(p.room&&to.y>=6.5)});
+  if(!held.held)return;
+  if(p.room){p.ix=held.x;p.iy=held.y;}else{p.x=held.x;p.y=held.y;}
+}
+async function guardFor(body,ip){
+  const a=accByToken(body.token);if(!a)return {err:'auth'};
+  if(body.action==='mine')return Object.assign({ok:1},guards.view(a.k));
+  if(body.action==='status')return guards.status(a.k,body.id);
+  if(body.action==='mode'){const r=guards.setMode(a.k,body.mode);if(r&&r.ok)refreshGuardPlayers(a.k);return r&&r.ok?Object.assign({ok:1},guards.view(a.k)):r;}
+  if(body.action!=='buy')return {err:'action'};
+  if(!allow('guard:'+a.k,30,60))return {err:'rate'};
+  const origin=payOrigin();
+  return guards.checkout({k:a.k},{request:body.request,email:body.email},{ok:origin+'/?guard=back',fail:origin+'/?guard=fail'},ip);
+}
 const socialTables=SocialTables.create({
   hidden:hiddenPeers,
   denied:(a,b)=>contacts.denied(contactIdentity(a),contactIdentity(b)),
@@ -435,7 +519,7 @@ function venueMove(p,d){const v=VenueRoom.read(d),id=v?v.room:null,was=p.room;
 function venueNear(p){const near=[];if(!p||p.room)return near;
   for(const [id,members] of venueMembers){const m=/^v1:[a-z]+:(-?\d+):(-?\d+):/.exec(id);if(!m)continue;const x=+m[1]/10,y=+m[2]/10,d=Math.hypot(x-p.x,y-p.y);if(d>90)continue;near.push([d,id,members.size]);}
   near.sort((a,b)=>a[0]-b[0]);return near.slice(0,8).map(x=>[x[1],x[2]]);}
-function visibleMeta(p){return Object.assign({},p.meta,{av:p.photo?.rev||null,mp:p.meta.mp===true&&(p.ws?!!p.acc?.portrait:!!p.httpPortrait),sy:p.meta.sy&&now()-(p.sayAt||0)<6?p.meta.sy:null,rl:roles.onShift(rolePl(p))?'barista':null});}
+function visibleMeta(p){const meta=Object.assign({},p.meta,{av:p.photo?.rev||null,mp:p.meta.mp===true&&(p.ws?!!p.acc?.portrait:!!p.httpPortrait),sy:p.meta.sy&&now()-(p.sayAt||0)<6?p.meta.sy:null,rl:roles.onShift(rolePl(p))?'barista':null});return typeof guards==='undefined'?meta:guards.stamp(meta,p.acc&&p.acc.k);}
 function venueStamp(p){return p.room?[p.room,p.ix,p.iy,p.ihx,p.ihy,socialTables.seated(p.id)].join('|'):'';}
 function positionPacket(p){const packet=[p.sid,Math.round(p.x*10),Math.round(p.y*10),Math.round(p.hx*100),Math.round(p.hy*100),p.b,p.room||null,Math.round((p.ix||0)*100),Math.round((p.iy||0)*100),Math.round((p.ihx||0)*100),Math.round((p.ihy||0)*100)];if(socialTables.seated(p.id))packet.push(1);return packet;}
 // две сетки: крупная (50 м) — быстро понять, сколько людей вокруг; мелкая (10 м) — найти ближайших в толпе и посчитать её по клеткам
@@ -468,7 +552,7 @@ function portraitData(value,max){
   return typeof value==='string'&&value.length<=max&&/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value)?value:null;
 }
 function setPresence(p,d){if(!d||typeof d!=='object')return;
-  if(typeof d.x==='number'&&typeof d.y==='number'&&isFinite(d.x)&&isFinite(d.y)){p.x=Math.max(-45000,Math.min(45000,d.x));p.y=Math.max(-45000,Math.min(45000,d.y));p.positionAt=now();p.hx=+d.hx||0;p.hy=+d.hy||0;p.b=d.b?1:0;venueMove(p,d);if(p.room)gridDel(p);else gridMove(p);}
+  if(typeof d.x==='number'&&typeof d.y==='number'&&isFinite(d.x)&&isFinite(d.y)){const prev={x:p.x,y:p.y,ix:p.ix||0,iy:p.iy||0};p.x=Math.max(-45000,Math.min(45000,d.x));p.y=Math.max(-45000,Math.min(45000,d.y));p.positionAt=now();p.hx=+d.hx||0;p.hy=+d.hy||0;p.b=d.b?1:0;venueMove(p,d);guardClamp(p,prev);if(p.room)gridDel(p);else gridMove(p);}
   const oldThumb=p.meta.a;
   const m={};let has=false;for(const k of META_KEYS)if(k in d){m[k]=d[k];has=true;}
   if(has){if(typeof m.n==='string')m.n=Mod.name(clean(m.n,24),'Игрок');
@@ -597,13 +681,20 @@ function apiSync(body,ip){const priv=idstr(body.id);if(priv.length<8)return {err
     const enabled=body.p?.mp===true&&!!owner&&wallet.ownsMapPortrait(owner.k);if(!!p.httpPortrait!==enabled)p.metaV++;p.httpPortrait=enabled;}
   setPresence(p,body.p);visit(priv,body.src,ip);notePeak();
   if(!p.ws)for(const d of (Array.isArray(body.contacts)?body.contacts:[]).slice(0,8))contactRequest(p,d);
+  if(!p.ws)for(const d of (Array.isArray(body.guard)?body.guard:[]).slice(0,4))guardIncoming(p,d);
   for(const m of (Array.isArray(body.out)?body.out:[]).slice(0,6)){
-    if(postMsg(p,m&&m.to,m&&m.t)==='contact')contactsNotice(p,'unavailable');
+    const to=m&&m.to?idstr(m.to):'';
+    const target=to&&players.get(to);
+    const deliver=()=>{if(postMsg(p,m&&m.to,m&&m.t)==='contact')contactsNotice(p,'unavailable');};
+    if(target&&guards.screen(guardWho(target),guardWho(p))!=='open')guardGate(p,target,'dm',deliver);
+    else deliver();
   }
   const since=parseInt(body.since,10)||0;let mine=msgs.filter(m=>m.i>since&&readable(m,p)&&(m.to===null||m.to===id||m.from===id)).map(m=>({i:m.i,from:m.from,n:m.n,to:m.to,t:m.t,ts:m.ts}));if(since===0)mine=mine.slice(-30);
   const nearby=[];nearest(p,VIEW_R,VIEW_K,nearby);const list=nearby.map(([,o])=>({id:o.id,p:Object.assign(visibleMeta(o),{x:o.x,y:o.y,hx:o.hx,hy:o.hy,b:o.b,room:o.room,ix:o.ix,iy:o.iy,ihx:o.ihx,ihy:o.ihy})}));
   const out={players:list,msgs:mine,seq,online:players.size,pid:id,av:p.photo?.rev||null};
   if(!p.ws&&p.contactEvents?.length)out.contacts=p.contactEvents.splice(0);
+  if(p.acc)out.guard=Object.assign({k:'mine'},guards.view(p.acc.k));
+  if(!p.ws&&p.guardEvents?.length)out.guards=p.guardEvents.splice(0);
   if(!p.room)out.rooms=venueNear(p);
   if(p.fullRoom&&now()-(p.fullAt||0)<3)out.full={room:p.fullRoom,cap:VenueRoom.capacity(p.fullRoom)};
   return out;}
@@ -839,9 +930,10 @@ async function handleReq(req,res){
     if(a==='story')return send(res,200,storyReport(body,ip));
     if(a==='tgwebpoll')return send(res,200,tgWebPoll(body.poll,ip,body.ref));
     if(a==='statues')return send(res,200,await statueFor(req,body,ip));
+    if(a==='guards')return send(res,200,await guardFor(body,ip));
     if(a==='pay')return send(res,200,await payFor(req,body));
 if(a==='setgpt'){const openai=String(body.openai||'').trim();if(!/^sk-(?!ant-)[A-Za-z0-9_-]{20,300}$/.test(openai))return send(res,400,{err:'format'});try{const probe=await OpenAiNpc.client({preferred:ENV.OPENAI_NPC_MODEL}).run({key:openai,system:'Reply OK',messages:[{role:'user',content:'test'}],maxTokens:8});if(!probe||!probe.text)return send(res,400,{err:'bad_key'});const sec=JSON.parse(fs.readFileSync(SECRETS,'utf8')||'{}');sec.OPENAI_API_KEY=openai;fs.writeFileSync(SECRETS,JSON.stringify(sec,null,2));setTimeout(()=>process.exit(0),500);return send(res,200,{ok:1});}catch(e){return send(res,400,{err:'check_failed'});}}
-if(a==='platega'){const statueId=statues.forCallback(body);if(statueId){const code=await statues.callback(req.headers,body,statueId);return send(res,code,{ok:code===200});}const r=await platega.callback(req.headers,body);if(r.k){takeTops(r.k,r.moves);grantPaid(r.k);}return send(res,r.code||200,r.err&&r.code!==200?{err:r.err}:{ok:1});}
+if(a==='platega'){const statueId=statues.forCallback(body);if(statueId){const code=await statues.callback(req.headers,body,statueId);return send(res,code,{ok:code===200});}const guardId=guards.forCallback(body);if(guardId){const code=await guards.callback(req.headers,body,guardId);return send(res,code,{ok:code===200});}const r=await platega.callback(req.headers,body);if(r.k){takeTops(r.k,r.moves);grantPaid(r.k);}return send(res,r.code||200,r.err&&r.code!==200?{err:r.err}:{ok:1});}
     return send(res,404,{err:'unknown_action'});}
   if(u.pathname==='/gpt'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});return res.end(`<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ключ GPT</title>
 <style>body{margin:0;background:#10161A;color:#E8EEF0;font:16px/1.45 system-ui}main{max-width:480px;margin:40px auto;padding:20px}input,button{width:100%;box-sizing:border-box;padding:12px;border-radius:10px;font:inherit}input{background:#18222A;color:#E8EEF0;border:1px solid #2A3842}button{margin-top:12px;background:#2F9E6B;color:#fff;border:0;font-weight:600;cursor:pointer}#st{margin-top:12px}</style></head><body><main>
@@ -898,23 +990,33 @@ wss.on('connection',(ws,req)=>{const ip=ipOf(req);let me=null;ws.isAlive=true;ws
       if(me&&me.id!==id)return ws.close(1008,'one_player');   // одно соединение — один игрок (иначе плодились «призраки», которых никто не убирал)
       me=addPlayer(id,ws);me.priv=priv;me.ip=ip;me.view.clear();bindAcc(me,d.tok);contactSignIn(me);setPresence(me,d.p);visit(priv,d.src,ip);notePeak();
       wsSend(me,{t:'statues',...statues.snapshot()});
+      me.guardShown=!!(me.acc&&guards.active(me.acc.k));
+      guardTell(me,Object.assign({k:'mine'},guards.view(me.acc&&me.acc.k)));
       {const sl=sev.snapshot();if(sl.length)wsSend(me,{t:'sev',list:sl});}
       wsSend(me,{t:'hist',msgs:msgs.filter(m=>readable(m,me)&&(m.to===id||m.from===id||(m.to===null&&(players.size<=1000||Math.hypot(me.x-m.x,me.y-m.y)<1500)))).slice(-30).map(m=>({i:m.i,from:m.from,n:m.n,to:m.to,t:m.t})),seq,you:me.sid,pid:id});return;}
     if(!me||me.ws!==ws)return;
     if(d.t==='contact'){contactRequest(me,d);return;}
+    if(d.t==='guard'){guardIncoming(me,d);return;}
     if(d.t==='p'){setPresence(me,d);return;}           // координаты: {t:'p',x,y,hx,hy,b} — часто
     if(d.t==='m'){setPresence(me,d.m);return;}         // имя, одежда, фраза, аватар — только когда изменились
     if(d.t==='social'){
-      if(!modBlocked(me)&&allow('social:'+me.id,d.k==='list'?30:12,10)){
+      if(!modBlocked(me)&&allow('social:'+me.id,d.k==='list'?30:12,10)&&!guardSocial(me,d)){
         socialTables.request({id:me.id,account:me.acc?.k,room:me.room,name:me.meta.n,x:me.x,y:me.y},d);
       }
       return;
     }
-    if(d.t==='msg'){const e=postMsg(me,d.to,d.text);if(e)wsSend(me,{t:'err',e});return;}
+    if(d.t==='msg'){
+      const to=d.to?idstr(d.to):'';
+      const target=to&&players.get(to);
+      const deliver=()=>{const e=postMsg(me,d.to,d.text);if(e)wsSend(me,{t:'err',e});};
+      if(target&&guards.screen(guardWho(target),guardWho(me))!=='open')guardGate(me,target,'dm',deliver);
+      else deliver();
+      return;
+    }
     // такси между игроками (server/node/taxi.js): предложить, куда, цена, сесть, высадить, выйти
     if(d.t==='taxi'){if(modBlocked(me)||!allow('taxi:'+me.id,30,10))return;const pl=taxiPl(me),id=typeof d.id==='string'?d.id.slice(0,64):'';
       const other=side=>{const r=taxi.peek(id);return r?taxiPl(players.get(r[side])):null;};
-      if(d.k==='offer'){if(contacts.denied(Contacts.identity(me),contactIdentity(d.to)))return contactsNotice(me,'unavailable');const to=taxiPl(players.get(String(d.to||'')));taxiSend(taxi.offer(pl,to&&to.hid?null:to));}
+      if(d.k==='offer'){if(contacts.denied(Contacts.identity(me),contactIdentity(d.to)))return contactsNotice(me,'unavailable');const raw=players.get(String(d.to||''));const go=()=>{const to=taxiPl(raw);taxiSend(taxi.offer(pl,to&&to.hid?null:to));};if(raw&&guards.screen(guardWho(raw),guardWho(me))!=='open')return guardGate(me,raw,'taxi',go);return go();}
       else if(d.k==='dest'){const q=d.to&&typeof d.to==='object'?d.to:null;let nm=q?clean(String(q.name||''),60):'';if(Mod.bad(nm))nm='';taxiSend(taxi.dest(pl,id,q?{x:+q.x,y:+q.y,name:nm}:null));}
       else if(d.k==='price')taxiSend(taxi.price(pl,id,Number.isInteger(d.price)?d.price:-1));
       else if(d.k==='board')taxiSend(taxi.board(pl,other('d'),id,!!d.yes));
@@ -924,12 +1026,12 @@ wss.on('connection',(ws,req)=>{const ip=ipOf(req);let me=null;ws.isAlive=true;ws
     // своё ДТП: сервер проверяет, что игрок у места, и раздаёт всем (с одного адреса — не больше SEV_PER_IP, по умолчанию 6, за 10 минут)
     // вошёл в аккаунт или вышел — теперь сервер знает, чьи это деньги
     if(d.t==='auth'){if(!allow('auth:'+ip,20,60))return;const was=me.acc&&me.acc.k;const ok=typeof d.tok==='string'&&bindAcc(me,d.tok);if(!ok)me.acc=null;
-      if((was||null)!==(me.acc?.k||null)){contacts.disconnect(me);contactSignIn(me);wsSend(me,{t:'contact',k:'reset'});}
+      if((was||null)!==(me.acc?.k||null)){contacts.disconnect(me);contactSignIn(me);wsSend(me,{t:'contact',k:'reset'});me.guardShown=!!(me.acc&&guards.active(me.acc.k));me.metaV++;guardTell(me,Object.assign({k:'mine'},guards.view(me.acc&&me.acc.k)));}
       if(was&&was!==(me.acc&&me.acc.k)){barSend(roles.gone(me.id));taxiSend(taxi.gone(me.id));socialTables.leave(me.id);me.metaV++;}wsSend(me,{t:'auth',ok});return;}
     // бариста: встать за стойку, заказ гостя, цена, оплата (server/node/roles.js)
     if(d.t==='bar'){if(modBlocked(me)||!allow('bar:'+me.id,30,10))return;const pl=rolePl(me),int=v=>Number.isInteger(v)?v:-1,id=typeof d.id==='string'?d.id.slice(0,64):'';
       if(d.k==='duty'){const was=roles.onShift(pl);barSend(roles.duty(pl,!!d.on));if(was!==roles.onShift(pl))me.metaV++;}
-      else if(d.k==='order'){if(contacts.denied(Contacts.identity(me),contactIdentity(d.to)))return contactsNotice(me,'unavailable');barSend(roles.order(pl,rolePl(players.get(String(d.to||''))),int(d.item)));}
+      else if(d.k==='order'){if(contacts.denied(Contacts.identity(me),contactIdentity(d.to)))return contactsNotice(me,'unavailable');const raw=players.get(String(d.to||''));const go=()=>barSend(roles.order(pl,rolePl(raw),int(d.item)));if(raw&&guards.screen(guardWho(raw),guardWho(me))!=='open')return guardGate(me,raw,'bar',go);return go();}
       else if(d.k==='price')barSend(roles.price(pl,id,int(d.price)));
       else if(d.k==='pay'){const o=roles.peek(id);barSend(roles.pay(pl,o?rolePl(players.get(o.b)):null,id,!!d.yes));}
       return;}
@@ -953,6 +1055,7 @@ setInterval(()=>{const t0=process.hrtime.bigint();tick++;
     if(any)wsSend(p,msg);}
   stats.tickMs=stats.tickMs*0.9+Number(process.hrtime.bigint()-t0)/1e6*0.1;if(players.size>(stats.peak||0))stats.peak=players.size;},200).unref();
 setInterval(socialTables.purge,15000).unref();
+setInterval(()=>{guardSweep();for(const p of players.values()){const on=!!(p.acc&&guards.active(p.acc.k));if(!!p.guardShown!==on){p.guardShown=on;p.metaV++;guardTell(p,Object.assign({k:'mine'},guards.view(p.acc&&p.acc.k)));}}},5000).unref();
 setInterval(contacts.purge,15000).unref();
 setInterval(()=>{for(const ws of wss.clients){if(!ws.isAlive){ws.terminate();continue;}ws.isAlive=false;try{ws.ping();}catch(e){}}},30000).unref();
 setInterval(()=>{stats.bytesOut=0;stats.msgsOut=0;stats.since=now();},60000).unref();

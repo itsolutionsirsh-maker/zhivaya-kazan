@@ -88,6 +88,7 @@
     if(form&&lookingUpMail())notice.textContent='Проверяем, сохранена ли почта…';
     notice.hidden=!notice.textContent;
     for(const id of ['shopSumRow','shopTops','shopGet','shopCurrency','shopAfford','shopMailNote','shopGo'])el(id).hidden=!form;
+    const guardBtn=el('shopGuard');if(guardBtn)guardBtn.hidden=!form;
     el('shopMailRow').hidden=!form||lookingUpMail()||savedMail&&!editingMail;
     const change=el('shopChangeMail');
     change.hidden=!form||!savedMail;

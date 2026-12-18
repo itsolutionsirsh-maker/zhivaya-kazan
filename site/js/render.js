@@ -137,6 +137,7 @@ function render(){
   // ---- игрок и другие игроки
   for(const pr of peerRender.values()){if(pr.b)continue;const moved=Math.hypot(pr.x-(pr._lx??pr.x),pr.y-(pr._ly??pr.y))>0.02;pr._lx=pr.x;pr._ly=pr.y;if(moved)pr.phase=(pr.phase||0)+0.42;const persona=Object.assign({clothes:pr.c||'#4A90E2',skin:'#F1D3B5',hair:'#2B1B12',role:'player'},pr.look);persona.cs=pr.cs||{};persona.moving=moved;persona.phase=pr.phase||0;if(pr.veh)pr.veh.speed=moved?8:0;drawPlayerWorld(pr.x,pr.y,pr.hx,pr.hy,pr.veh,persona,t,false,pr.mapPortrait&&pr.img);}
   if(!player.bus&&!player.inside){if(!player.vehicle&&typeof ferzOn==='function'&&ferzOn()&&typeof ferzAura==='function')ferzAura(player.x,player.y,2.15);drawPlayerWorld(player.x,player.y,player.hx,player.hy,player.vehicle?{kind:player.vehicle.kind,color:(typeof styleCarPreview==='function'&&styleCarPreview())||player.vehicle.color,crashed:player.vehicle.crashedLook,onRoad:player.vehicle.onRoad,speed:player.vehicle.speed||0,ferz:!!player.vehicle.ferz,spec:player.vehicle.spec,plate:player.vehicle.plate}:null,myLook(),t,true,myMapPortrait());}
+  if(window.cityGuards)cityGuards.drawCity();
   if(z>=3)drawJourneyHints(t*1000,vx0,vy0,vx1,vy1);
   // линия навигатора: оставшийся путь пешком или на машине
   {const wl=player.vehicle?(player.vehicle.auto&&player.vehicle.auto.wps):(!player.bus&&player.waypoints);if(wl&&wl.length){ctx.save();ctx.strokeStyle='rgba(43,176,98,.75)';ctx.lineWidth=Math.max(0.8,2.2/z);ctx.lineCap='round';ctx.lineJoin='round';ctx.setLineDash([Math.max(1.2,4/z),Math.max(1,3/z)]);ctx.beginPath();ctx.moveTo(player.x,player.y);for(let i=(player.vehicle?player.vehicle.auto.i||0:0);i<wl.length;i++)ctx.lineTo(wl[i][0],wl[i][1]);ctx.stroke();ctx.restore();}}
@@ -642,7 +643,8 @@ function drawPerson(x,y,hx,hy,p,phase,o){
   if(cam.z>9&&hs!==4&&!o.lying){ctx.fillStyle='#2C241F';ctx.beginPath();ctx.arc(0.18,-0.1,0.04,0,TAU);ctx.arc(0.18,0.1,0.04,0,TAU);ctx.fill();ctx.strokeStyle='rgba(140,70,64,.7)';ctx.lineWidth=0.028;ctx.beginPath();ctx.arc(0.24,0,0.055,0.35,1.15);ctx.stroke();}
   if(p.role==='guard'){ctx.fillStyle='#111';ctx.beginPath();ctx.arc(0,0,0.32,0,TAU);ctx.fill();}
   if(p.hat)drawHat(p.hat,hi);
-  if(p.glasses&&hi){ctx.strokeStyle=p.glasses;ctx.lineWidth=0.05;ctx.beginPath();ctx.arc(0.3,-0.12,0.07,0,TAU);ctx.moveTo(0.37,0.12);ctx.arc(0.3,0.12,0.07,0,TAU);ctx.moveTo(0.3,-0.05);ctx.lineTo(0.3,0.05);ctx.stroke();}
+  if(p.glasses&&(hi||o.shade)){ctx.strokeStyle=p.glasses;ctx.lineWidth=o.shade?0.08:0.05;ctx.beginPath();ctx.arc(0.3,-0.12,0.07,0,TAU);ctx.moveTo(0.37,0.12);ctx.arc(0.3,0.12,0.07,0,TAU);ctx.moveTo(0.3,-0.05);ctx.lineTo(0.3,0.05);ctx.stroke();
+    if(o.shade){ctx.fillStyle='rgba(6,8,10,.88)';ctx.beginPath();ctx.arc(0.3,-0.12,0.065,0,TAU);ctx.arc(0.3,0.12,0.065,0,TAU);ctx.fill();}}
   // Предмет в свободной руке: сезонная сумка p.bag остаётся на другой стороне.
   // LOD 0 и лежащий человек — прежнее рисование, без предметов и вспышки.
   if(LOD>0&&p.item&&!o.lying)drawPersonItem(p.item,hi,handX,handY,filming,o.time);

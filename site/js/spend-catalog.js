@@ -1,4 +1,4 @@
-// Один список платных обещаний: витрина пополнения, косметика, портрет и статуя.
+// Один список платных обещаний: витрина пополнения, косметика, портрет, статуя и личная охрана.
 // Мотосалон и автосалоны остаются источником своих цен — сюда они попадают как есть.
 (function(root){
   'use strict';
@@ -10,6 +10,7 @@
   const IDS=Object.freeze(COSMETICS.map(item=>item.id));
   const PORTRAIT=Object.freeze({id:'portrait',name:'Фото вместо фигурки',price:1000});
   const STATUE=Object.freeze({id:'statue',name:'Именная статуя',price:500,per:'сутки'});
+  const GUARD=Object.freeze({id:'guard',name:'Личная охрана',price:500,per:'сутки'});
   // Витрина «Стиль». Бесплатные награды сезона сюда не входят: их получают игрой.
   // Платную ветку сезона купить нельзя, поэтому её вещи продаются здесь.
   // От простой сумки (250) до модели машины (4 500): ниже мотика (от 4 800), со старта в 20 000 хватает на несколько.
@@ -154,13 +155,15 @@
     if(moto)rows.push(gameRow('moto','Мотик «'+moto.name+'»',moto.price,'самый доступный в мотосалоне',got));
     const car=cheapest(sources.cars);
     if(car)rows.push(gameRow('car','Машина «'+car.name+'»',car.price,'минимальная цена у дилеров',got));
-    const days=STATUE.price>0?Math.floor(rub/STATUE.price):0;
-    rows.push({id:STATUE.id,unit:'real',name:STATUE.name,price:STATUE.price,fit:days>=1,count:days,
-      label:STATUE.name+' · '+formatReal(STATUE.price)+'/'+STATUE.per,
-      mark:days>=1?(days>1?'хватит на '+days+' сут.':'хватит на 1 сутки'):'ещё '+formatReal(STATUE.price-rub)});
+    for(const item of [STATUE,GUARD]){
+      const days=item.price>0?Math.floor(rub/item.price):0;
+      rows.push({id:item.id,unit:'real',name:item.name,price:item.price,fit:days>=1,count:days,
+        label:item.name+' · '+formatReal(item.price)+'/'+item.per,
+        mark:days>=1?(days>1?'хватит на '+days+' сут.':'хватит на 1 сутки'):'ещё '+formatReal(item.price-rub)});
+    }
     return rows;
   }
-  const api=Object.freeze({COSMETICS,IDS,PORTRAIT,STATUE,STYLE,STYLE_SLOT,pack,unpack,cheapest,formatGame,formatReal,live,rewardIds,styleRange,stylePrice,stylePurchase,afford});
+  const api=Object.freeze({COSMETICS,IDS,PORTRAIT,STATUE,GUARD,STYLE,STYLE_SLOT,pack,unpack,cheapest,formatGame,formatReal,live,rewardIds,styleRange,stylePrice,stylePurchase,afford});
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
   root.citySpend=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

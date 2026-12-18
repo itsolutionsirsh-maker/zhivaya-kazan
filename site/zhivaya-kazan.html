@@ -27,6 +27,25 @@ window.zkBase=fetchMapJson('map/base.json',{cache:'no-cache'}).catch(()=>null);
 #statuePlace{margin:2px 0 0;color:#f0d7a4;font-size:12px}
 #statuePitch{margin:0 0 4px;text-align:center}
 @media(max-width:600px){#statuePanel{bottom:max(8px,env(safe-area-inset-bottom));right:8px;width:calc(100vw - 16px);max-height:62dvh}}
+#guardPanel,#guardAsk{position:fixed;z-index:120;box-sizing:border-box;background:#1c2428;color:#f4f0e6;border:1px solid #8ea4b0;border-radius:14px;box-shadow:0 6px 24px #0006}
+#guardPanel{right:max(12px,env(safe-area-inset-right));bottom:max(78px,env(safe-area-inset-bottom));width:min(340px,calc(100vw - 24px));max-height:62dvh;overflow:auto;padding:12px 14px}
+#guardPanel header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#guardPanel header strong{font-size:16px}
+#guardPanel p,#guardAsk p{margin:4px 0 9px;font-size:13px;line-height:1.4}
+#guardPanel label{display:flex;flex-direction:column;gap:3px;margin:6px 0;font-size:12px;color:#d5e4ea}
+#guardPanel input{font:inherit;font-size:16px;padding:8px;width:100%;box-sizing:border-box}
+#guardClose{min-width:40px;min-height:40px;font-size:20px}
+#guardPay,#guardAsk .btn{min-height:44px}
+#guardPay{width:100%;margin-top:6px}
+#guardMode{display:grid;gap:6px;margin:8px 0}
+#guardMode .row{display:flex;gap:8px;flex-wrap:wrap}
+#guardMode .btn{flex:1 1 120px}
+#guardAsk{left:50%;bottom:max(84px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(420px,calc(100vw - 24px));padding:12px 14px}
+#guardAsk .row{display:flex;gap:8px}
+#guardAsk .btn{flex:1}
+#guardBtn,#shopGuard{white-space:normal;text-align:center;line-height:1.3}
+#menuModal #guardBtn{flex:1 1 100%}
+@media(max-width:640px){#guardPanel{right:8px;bottom:max(8px,env(safe-area-inset-bottom));width:calc(100vw - 16px);max-height:70dvh}#guardAsk{width:calc(100vw - 16px);bottom:max(8px,env(safe-area-inset-bottom))}}
 /* шрифты лежат у нас (site/fonts, лицензия OFL): раньше брались с Google — это внешний сервер, и пока он не ответит, страница и скрипты стояли */
 @font-face{font-family:'Unbounded';font-style:normal;font-weight:500;font-display:swap;src:url(fonts/unbounded-cyrillic-500-normal.woff2?v=5.1.0) format('woff2');unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
 @font-face{font-family:'Unbounded';font-style:normal;font-weight:500;font-display:swap;src:url(fonts/unbounded-latin-500-normal.woff2?v=5.1.0) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+2074,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
@@ -936,6 +955,7 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
     <div id="shopTops" role="group" aria-label="Сумма в настоящих рублях и бонус" hidden></div>
     <p id="shopGet" aria-live="polite" aria-atomic="true" hidden><span id="shopTotal"></span> <span id="shopBreakdown"></span></p>
     <p class="hint" id="shopCurrency" hidden>Платите настоящими рублями. На карту приходят игровые, их нельзя вывести.</p>
+    <button type="button" class="btn" id="shopGuard" hidden>Личная охрана · 500 настоящих ₽/сутки</button>
     <section id="shopAfford" hidden aria-label="На что хватит выбранной суммы"><h3>На что хватит</h3><ul id="shopAffordList"></ul></section>
     <button id="shopChangeMail" class="btn quietAction" type="button" hidden>Используем сохранённую почту · Изменить</button>
     <div class="field" id="shopMailRow" hidden><label for="shopMail">Почта для Platega</label><input id="shopMail" type="email" inputmode="email" maxlength="80" autocomplete="email" placeholder="name@mail.ru" required aria-describedby="shopMailNote"></div>
@@ -1057,7 +1077,7 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
     <div class="routes" id="routesLbl"></div>
     <p id="statsLbl"></p>
     <div class="row" id="staffRow" hidden><button class="btn" id="adminBtn" type="button" hidden>Аналитика</button><button class="btn" id="ferzBtn" type="button" hidden>Статус Ферзя</button></div>
-    <div class="row menu-options"><button class="btn" id="changeChar">Сменить персонажа</button><button class="btn" id="wearBtn">Мои вещи</button><button class="btn" id="styleBtn" type="button">Стиль</button><button type="button" class="btn" id="statueBtn">Моя статуя</button><button class="btn" id="courtyardBtn">🏡 Свой двор</button><button class="btn primary" id="inviteBtn">Позвать друга</button><button class="btn danger" id="resetBtn">Начать заново</button></div>
+    <div class="row menu-options"><button class="btn" id="changeChar">Сменить персонажа</button><button class="btn" id="wearBtn">Мои вещи</button><button class="btn" id="styleBtn" type="button">Стиль</button><button type="button" class="btn" id="statueBtn">Моя статуя</button><button type="button" class="btn" id="guardBtn">Личная охрана · 500 настоящих ₽/сутки</button><button class="btn" id="courtyardBtn">🏡 Свой двор</button><button class="btn primary" id="inviteBtn">Позвать друга</button><button class="btn danger" id="resetBtn">Начать заново</button></div>
     <div class="row"><button class="btn" id="menuClose">Закрыть</button><button class="btn" id="howtoBtn">Как играть</button></div>
     <p class="legal"><span id="menuPayment"><a href="pay.html" id="menuPayLink">Оплата</a> · </span><a href="terms.html" target="_blank" rel="noopener">соглашение</a> · <a href="privacy.html" target="_blank" rel="noopener">конфиденциальность</a> · <a href="prices.html" target="_blank" rel="noopener">цены</a> · <a href="mailto:support@lifegorod.com">support@lifegorod.com</a></p>
   </div>
@@ -1150,7 +1170,7 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
 <script src="js/restaurants-data.js"></script><script src="js/restaurants-look.js"></script>
 <script src="js/interior-look.js?v=6"></script>
 <script src="js/venue-room.js?v=4"></script><script src="js/shared-venues.js?v=4"></script>
-<script src="js/interior.js?v=19"></script>
+<script src="js/interior.js?v=20"></script>
 <script src="js/rally.js?v=4"></script>
 <script src="js/modcore.js"></script>
 <script src="js/moderation.js"></script>
@@ -1160,7 +1180,7 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
 </dialog>
 <script src="js/player-photos.js"></script>
 <script src="js/referrals.js?v=1"></script>
-<script src="js/net.js?v=9"></script>
+<script src="js/net.js?v=10"></script>
 <script src="js/tg.js"></script>
 <script src="js/wallet.js"></script>
 <script src="js/chat.js"></script>
@@ -1186,14 +1206,14 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
 <script src="js/events.js"></script>
 <script src="js/people.js?v=2"></script>
 <script src="js/story-ui.js"></script><script src="js/postcard.js?v=1"></script><script src="js/phone.js?v=1"></script>
-<script src="js/fixtures.js"></script><script src="js/landmarks.js"></script><script src="js/roles.js"></script><script src="js/season.js"></script><script src="js/tutorial.js"></script><script src="js/folk2.js"></script><script src="js/folk-color.js?v=1"></script><script src="js/home-spots.js"></script><script src="js/engine.js"></script><script src="js/season-run.js?v=3"></script><script src="js/topup-pricing.js"></script><script src="js/spend-catalog.js?v=3"></script><script src="js/pay.js?v=12"></script><script src="js/render.js?v=12"></script><script src="js/ferz-life.js?v=1"></script><script src="js/ferz.js?v=7"></script><script src="js/venue-vibes.js?v=5"></script><script src="js/shop-plus.js?v=3"></script><script src="js/style-shop.js?v=1"></script>
+<script src="js/fixtures.js"></script><script src="js/landmarks.js"></script><script src="js/roles.js"></script><script src="js/season.js"></script><script src="js/tutorial.js"></script><script src="js/folk2.js"></script><script src="js/folk-color.js?v=1"></script><script src="js/home-spots.js"></script><script src="js/engine.js"></script><script src="js/season-run.js?v=3"></script><script src="js/topup-pricing.js"></script><script src="js/spend-catalog.js?v=4"></script><script src="js/guard-rules.js?v=1"></script><script src="js/pay.js?v=13"></script><script src="js/render.js?v=13"></script><script src="js/ferz-life.js?v=1"></script><script src="js/ferz.js?v=7"></script><script src="js/venue-vibes.js?v=5"></script><script src="js/shop-plus.js?v=3"></script><script src="js/style-shop.js?v=1"></script>
 <script src="js/city-people.js"></script><script src="js/city-texts.js"></script><script src="js/prosecutor.js"></script><script src="js/folk-acts.js?v=4"></script><script src="js/neighbour-story.js"></script><script src="js/flats.js"></script><script src="js/housing.js"></script><script src="js/paper.js"></script><script src="js/gossip.js"></script><script src="js/weather-lines.js"></script><script src="js/gangs.js"></script><script src="js/realworld-lines.js"></script><script src="js/citymemory.js"></script><script src="js/fans.js"></script><script src="js/matchday.js"></script>
 <script src="js/stories.js"></script>
 <script src="js/story.js"></script>
 <script src="js/police-ride.js"></script>
 <script src="js/ambulance-ride.js"></script>
 <template id="zkLater"><script src="js/folk3.js"></script></template>
-<script src="js/faces.js?v=9"></script><script src="js/sky-slot.js"></script><script src="js/main.js?v=28"></script><script src="js/statue-showcase.js?v=3"></script><script src="js/statues.js?v=3"></script><script src="js/errands.js"></script><script src="js/errand-run.js"></script><script src="js/guests.js"></script><script src="js/territories.js"></script><script src="js/yard-story.js"></script><script src="js/objectives.js?v=1"></script><script src="js/first-neighbor.js"></script><script src="js/courtyard-data.js"></script><script src="js/courtyard.js"></script><script src="js/realworld.js?v=2"></script><script src="js/shared-events.js"></script><script src="js/shared-layer.js"></script><script src="js/barista.js"></script><script src="js/taxi-players.js"></script><script src="js/fame.js?v=1"></script><script src="js/court-life.js"></script><script src="js/ui.js?v=5"></script><script src="js/park-life.js"></script><script src="js/city-bits.js?v=1"></script><script src="js/guests-play.js?v=4"></script><script src="js/taxi-talk.js?v=4"></script><script src="js/ride-frame.js"></script><script src="js/scene-look.js?v=2"></script><script src="js/street-look.js?v=3"></script><script src="js/hotels.js?v=7"></script><script src="js/counter.js?v=7"></script><script src="js/baths.js?v=3"></script><script src="js/bars.js?v=2"></script><script src="js/eats.js?v=2"></script><script src="js/bites.js?v=1"></script><script src="js/cafes.js?v=1"></script><script src="js/chains.js?v=1"></script><script src="js/dealers.js?v=2"></script>
+<script src="js/faces.js?v=9"></script><script src="js/sky-slot.js"></script><script src="js/main.js?v=29"></script><script src="js/statue-showcase.js?v=3"></script><script src="js/statues.js?v=3"></script><script src="js/guards.js?v=1"></script><script src="js/errands.js"></script><script src="js/errand-run.js"></script><script src="js/guests.js"></script><script src="js/territories.js"></script><script src="js/yard-story.js"></script><script src="js/objectives.js?v=1"></script><script src="js/first-neighbor.js"></script><script src="js/courtyard-data.js"></script><script src="js/courtyard.js"></script><script src="js/realworld.js?v=2"></script><script src="js/shared-events.js"></script><script src="js/shared-layer.js"></script><script src="js/barista.js"></script><script src="js/taxi-players.js"></script><script src="js/fame.js?v=1"></script><script src="js/court-life.js"></script><script src="js/ui.js?v=5"></script><script src="js/park-life.js"></script><script src="js/city-bits.js?v=1"></script><script src="js/guests-play.js?v=4"></script><script src="js/taxi-talk.js?v=4"></script><script src="js/ride-frame.js"></script><script src="js/scene-look.js?v=2"></script><script src="js/street-look.js?v=3"></script><script src="js/hotels.js?v=7"></script><script src="js/counter.js?v=7"></script><script src="js/baths.js?v=3"></script><script src="js/bars.js?v=2"></script><script src="js/eats.js?v=2"></script><script src="js/bites.js?v=1"></script><script src="js/cafes.js?v=1"></script><script src="js/chains.js?v=1"></script><script src="js/dealers.js?v=2"></script>
 <script src="js/resident-notes.js"></script>
 <script src="js/resident-meet.js"></script>
 <script src="js/resident-life.js"></script>
