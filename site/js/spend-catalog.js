@@ -13,8 +13,7 @@
   const STATUE=Object.freeze({id:'statue',name:'Именная статуя',price:500,firstPrice:100,per:'сутки'});
   const GUARD=Object.freeze({id:'guard',name:'Личная охрана',price:500,firstPrice:100,per:'сутки'});
   // Витрина «Стиль». Бесплатные награды сезона сюда не входят: их получают игрой.
-  // Платную ветку сезона купить нельзя, поэтому её вещи продаются здесь.
-  // От простой сумки (250) до модели машины (4 500): ниже мотика (от 4 800), со старта в 20 000 хватает на несколько.
+  // Модели кузова пока нельзя применить. Оставляем их в коллекции, но не продаём.
   const STYLE=Object.freeze([
     Object.freeze({id:'bag-cloth',name:'Тканевая сумка',price:250}),
     Object.freeze({id:'bag-net',name:'Авоська',price:400}),
@@ -44,12 +43,7 @@
     Object.freeze({id:'car-river',name:'Машина цвета Казанки',price:1300}),
     Object.freeze({id:'car-night',name:'Машина ночная',price:1500}),
     Object.freeze({id:'car-frost',name:'Машина «Иней»',price:1600}),
-    Object.freeze({id:'car-dawn',name:'Машина цвета зимнего утра',price:1800}),
-    Object.freeze({id:'car-compact',name:'Маленькая городская',price:2800}),
-    Object.freeze({id:'car-hatch',name:'Хэтчбек',price:3200}),
-    Object.freeze({id:'car-sedan',name:'Седан',price:3600}),
-    Object.freeze({id:'car-wagon',name:'Универсал',price:4000}),
-    Object.freeze({id:'car-pickup',name:'Пикап',price:4500})
+    Object.freeze({id:'car-dawn',name:'Машина цвета зимнего утра',price:1800})
   ]);
   const STYLE_SLOT=Object.freeze({hat:'hat',scarf:'scarf',glasses:'glasses',bag:'bag',frame:'frame',top:'top','car-color':'car'});
   const idSet=new Set(IDS);
@@ -167,7 +161,7 @@
     const intro=sources.intro&&typeof sources.intro==='object'?sources.intro:{};
     for(const item of [STATUE,GUARD]){
       const trial=intro[item.id]===true,price=dayPrice(item,trial);
-      const days=price>0?Math.floor(rub/price):0;
+      const days=price>0&&rub>=price?1+Math.floor((rub-price)/item.price):0;
       rows.push({id:item.id,unit:'real',name:item.name,price,fit:days>=1,count:days,
         label:item.name+' · '+(trial?dayOffer(item,true):formatReal(item.price)+'/'+item.per),
         mark:days>=1?(days>1?'хватит на '+days+' сут.':'хватит на 1 сутки'):'ещё '+formatReal(price-rub)});

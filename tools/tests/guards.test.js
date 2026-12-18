@@ -132,6 +132,60 @@ test('диалог: спрашивают, отказ вежливый, впус�
   assert.equal(f.api.consider(guest,owner,'taxi').ok,true);
 });
 
+test('после закрытия доступа или окончания смены старый запрос уже нельзя принять',async t=>{
+  const f=shop(t),order=await f.buy();
+  f.live(order.id);await f.fire(order.id);
+  const owner={id:'own',account:'account-a'},visitor={id:'other',account:'account-b'};
+  const first=f.api.consider(owner,visitor,'hello').ask;
+  f.jump(5000);
+  assert.equal(f.api.consider(owner,visitor,'hello').ask.exp,first.exp);
+  assert.equal(f.api.answer('account-c',owner.id,first.id,'in').err,'expired');
+  f.api.setMode(owner.account,'shut');
+  assert.equal(f.api.answer(owner.account,owner.id,first.id,'in').err,'expired');
+  assert.equal(f.api.screen(owner,visitor),'shut');
+  assert.equal(f.api.admitted(owner,visitor),false);
+  f.api.setMode(owner.account,'ask');
+  assert.equal(f.api.answer(owner.account,owner.id,first.id,'in').err,'expired');
+  f.jump(DAY-6000);
+  const last=f.api.consider(owner,visitor,'hello').ask;
+  assert.equal(last.exp,f.clock+1000);
+  f.jump(1000);
+  assert.equal(f.api.answer(owner.account,owner.id,last.id,'in').err,'expired');
+});
+
+test('панель охраны убирает просроченные запросы, сохраняет предупреждение и не переносит нажатие на другого игрока',()=>{
+  const nodes={},clock={now:()=>now},timers=[];
+  let now=10000;
+  function node(){return {hidden:true,textContent:'',setAttribute(){},addEventListener(k,f){this[k]=f;}};}
+  const document={createElement:node,body:{append(...els){for(const e of els)nodes[e.id]=e;}},
+    getElementById:id=>nodes[id]??=node(),addEventListener(){}};
+  const ctx={window:{},document,location:{protocol:'file:'},Net:{mode:'http'},Date:clock,
+    crypto:require('node:crypto'),setInterval:f=>timers.push(f)};
+  require('node:vm').runInNewContext(fs.readFileSync(path.join(__dirname,'../../site/js/guards.js'),'utf8'),ctx);
+  const guards=ctx.window.cityGuards,mine=()=>guards.applyMine({now,on:true,until:100000,mode:'ask'});
+  const ask=(id,exp)=>guards.receive({k:'ask',kind:'hello',id,name:id,exp});
+  mine();guards.open();
+  nodes.guardNote.textContent='Ошибка оплаты';
+  ask('Лена',now+2000);ask('Саша',now+4000);
+  assert.match(nodes.guardAskText.textContent,/Лена/);
+  now+=2000;nodes.guardIn.click();
+  assert.equal(guards.take().length,0);
+  assert.match(nodes.guardAskText.textContent,/Саша/);
+  now+=2000;timers.forEach(f=>f());mine();
+  assert.equal(nodes.guardAsk.hidden,true);
+  assert.equal(nodes.guardNote.textContent,'Ошибка оплаты');
+  ask('Камиль',now+1000);
+  assert.equal(nodes.guardAsk.hidden,false);
+  nodes.guardShutMode.click();
+  assert.equal(nodes.guardAsk.hidden,true);
+  ask('Запоздалый',now+1000);
+  assert.equal(nodes.guardAsk.hidden,true);
+  nodes.guardAskMode.click();
+  assert.equal(nodes.guardAsk.hidden,true);
+  ask('Новый',now+1000);nodes.guardIn.click();
+  assert.equal(guards.take().filter(x=>x.k==='answer'&&x.id==='Новый').length,1);
+});
+
 test('страница и сервер показывают охрану из каталога и не берут флаг с клиента',()=>{
   const root=path.join(__dirname,'../..');
   const html=fs.readFileSync(path.join(root,'site/zhivaya-kazan.html'),'utf8');

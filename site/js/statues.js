@@ -39,7 +39,7 @@
   const real=n=>typeof fmtReal==='function'?fmtReal(n):n+' настоящих ₽';
   const time=()=>Date.now()+offset;
   const fmt=t=>new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Moscow',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}).format(t);
-  const msg={road:'Здесь проезжая часть. Нажмите чуть дальше от края дороги.',bounds:'Выберите место внутри карты Казани.',
+  const msg={quote:'Цена изменилась. Проверьте новую сумму перед оплатой.',issuing:'Счёт уже создаётся. Дождитесь его открытия.',trial_pending:'Есть незавершённый счёт. Проверьте прежний платёж в Platega. Если деньги списались, не платите повторно. Помощь — support@lifegorod.com.',road:'Здесь проезжая часть. Нажмите чуть дальше от края дороги.',bounds:'Выберите место внутри карты Казани.',
     auth:'Для покупки войдите в аккаунт через меню.',email:'Укажите почту для оплаты.',off:'Оплата сейчас недоступна.',rate:'Подождите немного и повторите.'};
   function sync(s){
     if(!Array.isArray(s?.items)||!Number.isFinite(s.now)||s.now<stamp)return;
@@ -90,25 +90,28 @@
   function remember(id){try{sessionStorage.setItem('zk.statue.order',id);}catch{}}
   async function checkout(){
     if(!ready||busy||!acct||!web()||!mail.reportValidity())return;
+    const expectedRub=dayPrice(),buyer=acct.token;
     busy=true;update();note.textContent='Открываем оплату…';
     try{
-      const j=await acctCall('statues',{action:'buy',token:acct.token,...point,pose:pose.value,email:mail.value.trim(),request});
+      const j=await acctCall('statues',{action:'buy',token:buyer,...point,pose:pose.value,email:mail.value.trim(),request,expectedRub});
+      if(buyer!==acct?.token)throw Error('account');
       if(j.id)remember(j.id);
       if(j.err&&typeof j.intro==='boolean')setIntro(j.intro);
+      if(j.err==='quote'||j.status==='canceled')request=crypto.randomUUID();
       if(j.status==='paid'){busy=false;close();setHint('Статуя уже стоит в городе');await refresh();return;}
-      if(j.url&&j.status==='pending'){location.assign(j.url);return;}
-      note.textContent=msg[j.err]||'Не удалось открыть оплату. Попробуйте ещё раз.';
+      if(j.url&&j.status==='pending'&&j.paid===expectedRub&&/^https:\/\//i.test(j.url)){location.assign(j.url);return;}
+      note.textContent=j.status==='canceled'?'Оплата отменена. Можно открыть новый счёт.':j.status==='underpaid'?msg.trial_pending:msg[j.err]||'Не удалось открыть оплату. Попробуйте ещё раз.';
     }catch{note.textContent='Нет связи с оплатой. Попробуйте ещё раз.';}
     finally{busy=false;update();}
   }
   async function receipt(){
-    if(!new URLSearchParams(location.search).has('statue'))return;
-    let id;try{id=sessionStorage.getItem('zk.statue.order');}catch{}
+    const params=new URLSearchParams(location.search);if(!params.has('statue'))return;
+    let id=params.get('order');if(!/^statue-[a-f0-9]{32}$/.test(id))try{id=sessionStorage.getItem('zk.statue.order');}catch{return;}
     if(!id||!acct)return;
     try{
       const j=await acctCall('statues',{action:'status',token:acct.token,id});await refresh();
       if(typeof j.intro==='boolean')setIntro(j.intro);
-      if(j.status==='underpaid'){setHint('Эти пробные сутки уже использованы. Оформите статую заново по обычной цене.');return;}
+      if(j.status==='underpaid'){setHint(msg.trial_pending);return;}
       if(j.status==='paid')setHint('Ваша статуя установлена до '+fmt(j.until)+' МСК');
       else if(j.status==='pending')setHint('Ждём подтверждения оплаты. Статуя появится автоматически.');
       else if(j.status==='canceled')setHint('Оплата отменена.');

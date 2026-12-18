@@ -81,3 +81,62 @@ test('нет пути — null; старт и цель совпали — [ст�
     return {none:astar(world.pedAdj,id(0,0),k,pedCost),same:astar(world.pedAdj,3,3,pedCost),bad:astar(world.pedAdj,-1,3,pedCost)};})()`);
   assert.equal(r.none,null);assert.deepEqual([...r.same],[3]);assert.equal(r.bad,null);
 });
+
+// Проверяем ходьбу до самой цели, включая физику столкновений. Машины и опьянение выключены.
+function walkingMap(map){
+  const hint={},ctx=vm.createContext({
+    map,performance,document:{querySelector:()=>hint},matchMedia:()=>({matches:false}),
+    scene:'city',player:{x:0,y:0,phase:0},chatNpc:null,keys:{},WALK_SPEED:6,
+    initLandmarks(){},wallBlocks:()=>false,unsafeStep:()=>false,drunkSway:(x,y)=>[x,y,1],
+    walkInputX:()=>0,walkInputY:()=>0,setHint:s=>{hint.textContent=s;},navPause(){ctx.player.navPaused=true;}
+  });
+  const run=s=>vm.runInContext(s,ctx),read=f=>fs.readFileSync(path.join(root,'site/js',f+'.js'),'utf8');
+  run(read('util'));run(read('world'));run('buildWorld(map)');
+  const main=read('main');
+  for(const [a,b] of [['function walkTo(','const joy='],['function updatePlayer(dt)','function checkPlayerHit(']]){
+    const from=main.indexOf(a),to=main.indexOf(b,from);assert.ok(from>=0&&to>from);run(main.slice(from,to));
+  }
+  return run;
+}
+
+test('Право-Булачная: смещение тропы в сторону фасада не заводит пешехода в дом',()=>{
+  // Узлы, полоса и контур из site/kazan.json. Раньше вторая точка смещалась внутрь на [-255.04,267.55].
+  const run=walkingMap({meta:{bbox:[-5000,0,0,5000]},stops:[],routes:[],
+    nodes:[[-2535,2711],[-2571,2689],[-3001,2024],[-2569,2763],[-3038,2048]],
+    roads:[{c:10,p:[2,1,0]},{c:2,l:3,p:[3,4]}],
+    buildings:[{t:'commercial',h:3,p:[-2516,2298,-2309,2443,-2507,2689,-2550,2696,-2684,2488]}]});
+  assert.equal(run('!!inBuilding(-255.04,267.55)'),true);
+  assert.equal(run("pathToWaypoints([0,1,2],world.pedAdj,'ped').every(p=>!inBuilding(...p))"),true);
+});
+
+function blockedWalk(alternative){
+  const roads=[{c:10,p:[0,1]}];
+  if(alternative)roads.push({c:10,p:[0,2,3,1]});
+  return walkingMap({meta:{bbox:[-1000,-1000,2000,2000]},stops:[],routes:[],roads,
+    nodes:[[0,0],[800,0],[0,200],[800,200]],buildings:[{p:[120,-90,300,-90,300,90,120,90]}]});
+}
+test('Пеший обход строится по частям, не проходит через стену и не меняет путь других жителей',()=>{
+  const run=blockedWalk(true);
+  assert.equal(run('walkTo(80,0,true)'),true);
+  const r=run(`(()=>{let retries=0,steps=0,maxY=0;
+    while((player.route||player.waypoints)&&steps++<1500){
+      const x=player.x,y=player.y;updatePlayer(1/30);
+      if(inBuilding(player.x,player.y)||dist(x,y,player.x,player.y)>0.201)throw Error('Стена или скачок');
+      if(player.route)retries++;maxY=Math.max(maxY,player.y);
+    }
+    return {retries,steps,maxY,away:dist(player.x,player.y,80,0)};
+  })()`);
+  assert.ok(r.steps<1500&&r.retries===1&&r.away<0.6&&r.maxY>19);
+  assert.equal(run('astar(world.pedAdj,0,1,pedCost).join()'),'0,1');
+  assert.equal(run('walkTo(0,0,true)&&!player.route&&!player.waypoints.avoid'),true);
+});
+test('Отменённый обход не возобновляется, без альтернативы поиск заканчивается за три попытки',()=>{
+  const run=blockedWalk(false);
+  assert.equal(run('walkTo(80,0,true);for(let n=0;n<200&&!player.route;n++)updatePlayer(1/30);!!player.route'),true);
+  assert.equal(run('player.waypoints=null;routeTick();!player.route&&!player.waypoints'),true);
+  const r=run(`(()=>{walkTo(80,0,true);let retries=0;
+    for(let n=0;n<1500&&(player.waypoints||player.route);n++){updatePlayer(1/30);if(player.route)retries++;}
+    return {retries,stopped:!player.waypoints&&!player.route&&player.navPaused&&player.x<12};
+  })()`);
+  assert.equal(r.retries,3);assert.equal(r.stopped,true);
+});

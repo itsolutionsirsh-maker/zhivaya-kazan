@@ -582,30 +582,49 @@ function hideLook(){clearTimeout(lookTimer);const el=$('#look');if(el)el.hidden=
 function showLook(x,y,hold){clearTimeout(lookTimer);const el=$('#look');if(!el||!world)return;const statueBox=document.getElementById('statuePanel');if(statueBox&&!statueBox.hidden){el.hidden=true;return;}const wx=cam.x+(x-innerWidth/2)/cam.z,wy=cam.y+(y-innerHeight/2)/cam.z;const text=lookText(wx,wy);if(!text){el.hidden=true;el.classList.remove('rich');return;}const rich=text.includes('\n');el.classList.toggle('rich',rich);el.textContent=text;el.hidden=false;const w=rich?340:280,h=rich?112:48;let left=x+14,top=y+16;if(left+w>innerWidth-8)left=Math.max(8,x-w-8);if(top+h>innerHeight-8)top=Math.max(8,y-h-8);el.style.left=left+'px';el.style.top=top+'px';if(hold)lookTimer=setTimeout(()=>{el.hidden=true;},hold);}
 canvas.addEventListener('pointermove',e=>{if(e.pointerType==='mouse'&&(dragging||e.buttons))return;if(scene!=='city'||dragging){hideLook();return;}lookXY=[e.clientX,e.clientY];if(lookRaf)return;lookRaf=requestAnimationFrame(()=>{lookRaf=0;if(!lookXY||dragging)return;showLook(lookXY[0],lookXY[1],e.pointerType==='touch'?1600:0);});});
 canvas.addEventListener('pointerleave',e=>{if(e.pointerType!=='touch')hideLook();});
-function walkTo(wx,wy,keepTarget){if(!keepTarget){player.replans=0;if(player.navDest){player.navDest=null;player.navPaused=false;updateTripBox();}}if(!keepTarget&&inBuilding(wx,wy)){setHint('Туда не пройти: это здание');return false;}
+function walkTo(wx,wy,keepTarget,avoid){player.replans=avoid?.length||0;if(!keepTarget){if(player.navDest){player.navDest=null;player.navPaused=false;updateTripBox();}}if(!keepTarget&&inBuilding(wx,wy)){setHint('Туда не пройти: это здание');return false;}
   if(player.escort&&(!keepTarget||player.navDest)){
     player.escort=false;if(companion){companion.trail=null;companion.joinPlan=null;}updateCompBox();
   }
   // близко и по прямой ничего не мешает (через парк, двор, площадь) — напрямик, без крюка по дорожкам
   const smart=!(player.replans>0);   // застряли и ищем путь заново — только по дорожкам
   if(smart&&Math.hypot(wx-player.x,wy-player.y)<450&&clearLine(player.x,player.y,wx,wy)){player.waitingStop=null;player.waypoints=[[wx,wy]];return true;}
-  const s=nearestNode(player.x,player.y,world.pedAdj,120),g=nearestNode(wx,wy,world.pedAdj,120);if(s<0||g<0){player.waypoints=null;setHint('Пеший маршрут не найден');return false;}player.waitingStop=null;
+  const s=avoid?resumeWalkNode(player.x,player.y):nearestNode(player.x,player.y,world.pedAdj,120),g=nearestNode(wx,wy,world.pedAdj,120);if(s<0||g<0){player.waypoints=null;setHint('Пеший маршрут не найден');return false;}player.waitingStop=null;
   // предел шагов поиска — по расстоянию (раньше 30 000 на любой путь: дальше ~8 км маршрут не находился)
   const ps=world.nodes[s],pg=world.nodes[g],D=dist(ps[0],ps[1],pg[0],pg[1]),cap=Math.max(30000,Math.min(400000,Math.round(D*8)));player.route=null;
   // далеко — ищем по частям, несколько миллисекунд за кадр (routeTick). Пока ищем, waypoints — пустой список этого поиска:
   // всё, что останавливает игрока (waypoints=null или новый путь), заодно отменяет и поиск
-  if(D>ROUTE_NEAR){const job=new Search();job.begin(world.pedAdj,s,g,pedCost,cap);player.waypoints=[];player.route={job,wps:player.waypoints,wx,wy,smart};setHint('Прокладываем маршрут…');return true;}
+  if(avoid||D>ROUTE_NEAR){
+    // Ищем обход по частям. Удорожаем застрявшие участки только для этого пути, без изменений графа города.
+    const job=new Search(),cost=avoid?r=>avoid.includes(r.i)?1000:pedCost(r):pedCost;
+    job.begin(world.pedAdj,s,g,cost,cap);player.waypoints=[];player.route={job,wps:player.waypoints,wx,wy,smart,avoid};setHint('Прокладываем маршрут…');return true;}
   const path=astar(world.pedAdj,s,g,pedCost,cap);if(!path||!path.length||(path.length===1&&!clearLine(player.x,player.y,wx,wy))){player.waypoints=null;setHint('Пеший маршрут не найден');return false;}
   setWalkPath(path,wx,wy,smart);return true;}
 const ROUTE_NEAR=2500;
-function setWalkPath(path,wx,wy,smart){const wps=pathToWaypoints(path,world.pedAdj,'ped');wps.push([wx,wy]);player.waypoints=smart?cutCorners(wps,player.x,player.y):wps;}
+function setWalkPath(path,wx,wy,smart,avoid){
+  const wps=pathToWaypoints(path,world.pedAdj,'ped',true);wps.push([wx,wy]);
+  player.waypoints=smart?cutCorners(wps,player.x,player.y):wps;
+  if(avoid)player.waypoints.avoid=avoid;
+}
+// После упора в стену ближайший узел может быть за ней. Выбираем видимую точку входа в граф у игрока.
+function resumeWalkNode(x,y){
+  let s=nearestNode(x,y,world.pedAdj,120);
+  if(s<0||clearLine(x,y,...world.nodes[s]))return s;
+  let best=25;
+  world.ngrid.query(x-25,y-25,x+25,y+25,i=>{
+    if(!hasAdj(world.pedAdj,i))return;
+    const p=world.nodes[i],d=dist(x,y,...p);
+    if(d<best&&clearLine(x,y,...p)){s=i;best=d;}
+  });
+  return s;
+}
 // дальний маршрут: до 4 мс поиска за кадр; не нашли — как раньше, «не найден» (а идущий по навигатору встаёт на паузу)
 function routeTick(){const r=player.route;if(!r)return;
   if(player.waypoints!==r.wps||player.vehicle||player.bus||player.state==='hurt'||scene!=='city'){player.route=null;return;}
   const t0=performance.now();let res;do res=r.job.run(1000);while(res===undefined&&performance.now()-t0<4);
   if(res===undefined)return;player.route=null;
   if(!res){player.waypoints=null;setHint('Пеший маршрут не найден');navPause();return;}
-  setWalkPath(res,r.wx,r.wy,r.smart);if($('#hint').textContent==='Прокладываем маршрут…')$('#hint').hidden=true;}
+  setWalkPath(res,r.wx,r.wy,r.smart,r.avoid);if($('#hint').textContent==='Прокладываем маршрут…')$('#hint').hidden=true;}
 // по прямой можно пройти: нет домов, стен, воды и проезжей части больших улиц (маленькую улицу перейти можно — подождём машины)
 let _water=null;
 function inWater(x,y){if(!_water||_water.src!==world.areas){_water=world.areas.filter(a=>a.k==='water');_water.src=world.areas;}for(const a of _water){if(x<a.bb[0]||x>a.bb[2]||y<a.bb[1]||y>a.bb[3])continue;if(pointInPoly(a.p,x,y))return true;}return false;}
@@ -649,7 +668,11 @@ function updatePlayer(dt){routeTick();player.stepping=false;
   if(m>0.05){if(cam.free)followPlayer();if(player.waypoints)navPause();player.waypoints=null;player.waitingStop=null;player.talkTarget=null;mx/=m;my/=m;let dk=1;[mx,my,dk]=drunkSway(mx,my);const wetK=player.inside?1:(weather.kind==='rain'&&!player.umbrella?1.12:(weather.kind==='snow'||weather.ice)?0.84:1);const sp=(run?RUN_SPEED:WALK_SPEED)*Math.min(1,m)*(player.energy<10?0.6:1)*dk*SIT.speedMul*wetK;tryMove(mx*sp*dt,my*sp*dt);player.hx=mx;player.hy=my;player.stepping=true;player.phase+=dt*(run?15:12);if(run)player.energy=clamp(player.energy-dt*0.12,0,100);}
   else if(player.waypoints&&player.waypoints.length){const w=player.waypoints[0];const d=dist(w[0],w[1],player.x,player.y);if(d<0.6){player.waypoints.shift();if(!player.waypoints.length)player.waypoints=null;}else{let [sx,sy,dk]=drunkSway((w[0]-player.x)/d,(w[1]-player.y)/d);const sp=WALK_SPEED*dt*dk;let dx=(w[0]-player.x)/d,dy=(w[1]-player.y)/d;const step=Math.min(sp,d);if(!inBuilding(player.x+sx*step,player.y+sy*step)){dx=sx;dy=sy;}const nx=player.x+dx*step,ny=player.y+dy*step;player.hx=dx;player.hy=dy;
     if(unsafeStep(player.x,player.y,nx+dx*1.2,ny+dy*1.2)){if(!player.crossWait){player.crossWait=true;setHint('Ждём, пока проедут машины');}return;}player.crossWait=false;
-    if(blockedStep(player.x,player.y,nx,ny)){const px=player.x,py=player.y;tryMove(dx*step,dy*step);player.stepping=true;player.phase+=dt*12;if(dist(px,py,player.x,player.y)<step*0.3){player.stuckT=(player.stuckT||0)+dt;if(player.stuckT>1.2){player.stuckT=0;const last=player.waypoints[player.waypoints.length-1];player.waypoints=null;player.replans=(player.replans||0)+1;if(player.replans<=2)walkTo(last[0],last[1],true);else{player.replans=0;setHint('Сюда не пройти — мешает здание');}}}return;}
+    if(blockedStep(player.x,player.y,nx,ny)){const px=player.x,py=player.y;tryMove(dx*step,dy*step);player.stepping=true;player.phase+=dt*12;if(dist(px,py,player.x,player.y)<step*0.3){player.stuckT=(player.stuckT||0)+dt;if(player.stuckT>1.2){player.stuckT=0;
+      const path=player.waypoints,last=path[path.length-1],avoid=(path.avoid||[]).concat(w.road??-1);
+      player.waypoints=null;
+      if(avoid.length<=3){if(!walkTo(last[0],last[1],true,avoid))navPause();}
+      else{player.replans=0;setHint('Сюда не пройти — мешает здание');navPause();}}}return;}
     player.stuckT=0;player.x=nx;player.y=ny;player.stepping=true;player.phase+=dt*12;}}}
 // шаг упирается в стену дома или кремля (если уже внутри контура — например, вышли из помещения — выпускаем)
 function blockedStep(x0,y0,x1,y1){if(wallBlocks(x0,y0,x1,y1))return true;return !!inBuilding(x1,y1)&&!inBuilding(x0,y0);}
@@ -759,7 +782,7 @@ function frameBody(now){
     if(scene==='interior')renderInterior();else render();}
 }
 function updateHud(){$('#clock').textContent=fmtTime();$('#dayLbl').textContent='день '+clock.day;{const wl=$('#weatherLbl'),txt=weatherLabel();if(wl.textContent!==txt){wl.textContent=txt;wl.title=weather.real?'Настоящая погода в Казани · MET Norway (CC BY 4.0)':'';}}
-  setBar('#bEnergy',player.energy);setBar('#bFood',player.food);setBar('#bMood',player.mood);{const dr=player.drunk||0;const on=dr>1;$('#lDrunk').hidden=!on;$('#bDrunk').hidden=!on;if(on){setBar('#bDrunk',dr);$('#lDrunk').textContent='🍺 '+(drunkLabel()||'хмель');}}$('#moneyLbl').textContent=fmtGame(player.money);{const r=player.rep||0;const nl=$('#nameLbl');const t=player.name+(r?` · ⭐ ${r>0?'+':''}${r}`:'');if(nl.textContent!==t){nl.textContent=t;nl.title='Репутация в городе: '+r;}}
+  setBar('#bEnergy',player.energy);setBar('#bFood',player.food);setBar('#bMood',player.mood);{const dr=player.drunk||0;const on=dr>1;$('#lDrunk').hidden=!on;$('#bDrunk').hidden=!on;if(on){setBar('#bDrunk',dr);$('#lDrunk').textContent='🍺 '+(drunkLabel()||'хмель');}}if(typeof window.uiUpdateHud!=='function')$('#moneyLbl').textContent=fmtGame(player.money);{const r=player.rep||0;const nl=$('#nameLbl');const t=player.name+(r?` · ⭐ ${r>0?'+':''}${r}`:'');if(nl.textContent!==t){nl.textContent=t;nl.title='Репутация в городе: '+r;}}
   if(typeof window.uiUpdateHud==='function')window.uiUpdateHud();
   const v=player.vehicle;const vb=$('#vehBox');if(v){vb.hidden=false;const kmh=Math.round(Math.abs(v.speed)*3.6);const mins=Math.max(0,playMinutesNow()-v.startMin);$('#vehLbl').textContent=`${journeyIcon(v.kind)} ${v.spec.label} · ${kmh} км/ч${v.spec.perMin?' · '+Math.round(mins)+' мин · '+Math.round(v.spec.start+mins*v.spec.perMin)+' ₽':''}${v.onRoad===false&&!isLightVehicle(v.kind)?' · вне дороги':''}${v.auto?' · автопилот':''}`;}else vb.hidden=true;
   currentAction=player.busy?null:findAction();const ab=$('#actBtn');ab.hidden=!currentAction;if(currentAction&&ab.lastElementChild.textContent!==currentAction.label)ab.lastElementChild.textContent=currentAction.label;}

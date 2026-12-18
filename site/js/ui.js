@@ -23,7 +23,11 @@ function uiFeedRemaining(at,now){return Math.max(0,5500-(now-at));}
   window.uiUpdateHud=function(){
     const compact=phone.matches;
     const owed=(player.debt||0)+(typeof ECON!=='undefined'?(ECON.owed||0)+(ECON.loan?ECON.loan.left||0:0):0);
-    text(money,moneyText(player.money,compact));money.title=fmtGame(player.money);
+    const full=fmtGame(player.money);
+    // В узкой строке название валюты остаётся видно даже с семизначным балансом.
+    const short=Math.abs(player.money)>=10000000?compactMoney.format(player.money):Math.round(player.money).toLocaleString('ru-RU');
+    text(money,compact?short+'\nигровых ₽':full);
+    if(money.title!==full){money.title=full;money.setAttribute('aria-label',full);}
     debt.hidden=owed<=0;text(debt,(compact?'⚖ ':'Долг: ')+moneyText(owed,compact));debt.title='Долг за жильё, по суду и кредиту: '+fmtGame(owed);
     if(phone.matches)status.setAttribute('aria-label',`${fmtTime()} · Состояние персонажа`);
   };

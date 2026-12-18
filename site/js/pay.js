@@ -36,15 +36,15 @@
   }
   // Запрос статуса также возвращает признак сохранённой почты. Сумму можно выбирать сразу.
   const lookingUpMail=()=>!savedMail&&!editingMail&&(!checked||checking);
-  // Пробные сутки статуи и охраны. Пока сервер не ответил, считаем, что они доступны.
-  const introFor={statue:true,guard:true};
+  // Без ответа для текущего аккаунта не обещаем скидку.
+  const introFor={statue:null,guard:null};
   let introSeq=0;
   async function loadIntro(){
     if(typeof acctCall!=='function'||!/^https?:$/.test(location.protocol))return;
     const seq=++introSeq,token=typeof acct!=='undefined'&&acct?acct.token:undefined;
     try{const s=await acctCall('statues',{action:'offer',token});if(seq===introSeq&&s&&typeof s.intro==='boolean')introFor.statue=s.intro;}catch{}
     if(token)try{const g=await acctCall('guards',{action:'mine',token});if(seq===introSeq&&g&&typeof g.intro==='boolean')introFor.guard=g.intro&&!g.on;}catch{}
-    if(seq===introSeq)quote();
+    if(seq===introSeq&&token===acct?.token&&!shop().hidden)quote();
   }
   function paintAfford(game,rub){
     const box=el('shopAfford'),list=el('shopAffordList');
@@ -54,6 +54,11 @@
     const rows=window.citySpend&&typeof citySpend.afford==='function'?citySpend.afford(game,rub,sources):[];
     list.replaceChildren();
     for(const row of rows){
+      if(row.unit==='real'){
+        const button=el(row.id==='statue'?'shopStatue':'shopGuard');
+        if(button)button.textContent=typeof introFor[row.id]==='boolean'?row.label:row.name;
+        continue;
+      }
       const li=document.createElement('li');
       li.dataset.fit=row.fit?'yes':'no';
       const name=document.createElement('span');
@@ -64,7 +69,7 @@
       list.append(li);
     }
     const open=el('shopGet')&&!el('shopGet').hidden;
-    box.hidden=!open||!rows.length;
+    box.hidden=!open||!game||!list.children.length;
   }
   function quote(){
     const n=amount();
@@ -80,11 +85,14 @@
     const go=el('shopGo');go.textContent=issuing?'Готовим счёт…':n?'Оплатить '+money(n)+' настоящих ₽':'Перейти к оплате';
     go.disabled=issuing||lookingUpMail()||!!order||!n||!Net.pay||!Net.syncReady||!web();
     el('shopMail').disabled=el('shopSum').disabled=issuing;
+    el('shopGuard').disabled=el('shopStatue').disabled=issuing;
   }
   function show(){
     const site=web(),ready=site&&Net.pay&&acct&&Net.syncReady;
     if(token!==(acct?.token||null)){
       savedMail=editingMail=receipt=false;
+      introSeq++;introFor.statue=introFor.guard=null;
+      if(acct&&site&&Net.pay)loadIntro();
       cancel();token=acct?.token||null;el('shopMail').value='';el('shopMail').removeAttribute('aria-invalid');message();
     }
     balance();
@@ -99,7 +107,7 @@
     const form=!!(ready&&!order&&!receipt);
     if(form&&lookingUpMail())notice.textContent='Проверяем, сохранена ли почта…';
     notice.hidden=!notice.textContent;
-    for(const id of ['shopSumRow','shopTops','shopGet','shopCurrency','shopAfford','shopMailNote','shopGo'])el(id).hidden=!form;
+    for(const id of ['shopSumRow','shopTops','shopGet','shopCurrency','shopAfford','shopServices','shopMailNote','shopGo'])el(id).hidden=!form;
     const guardBtn=el('shopGuard');if(guardBtn)guardBtn.hidden=!form;
     el('shopMailRow').hidden=!form||lookingUpMail()||savedMail&&!editingMail;
     const change=el('shopChangeMail');
@@ -120,7 +128,7 @@
   }
   function close(keepPaused=false){
     cancel();resume=receipt=editingMail=false;remember(false);shop().hidden=true;
-    el('shopInfo').open=false;el('shopMail').value='';
+    el('shopInfo').open=el('shopAfford').open=el('shopServices').open=false;el('shopMail').value='';
     if(!keepPaused)restorePanel();
     player.busy=!!document.querySelector('.modal:not([hidden])');
   }
@@ -131,7 +139,7 @@
       pausedPanel=document.querySelector('#profileModal:not([hidden]),#howtoModal:not([hidden])')||pausedPanel;
       if(pausedPanel)pausedPanel.hidden=true;
       cancel();message();shop().hidden=false;player.busy=true;}
-    show();loadIntro();
+    const same=token===acct?.token;show();if(same&&acct&&web()&&Net.pay)loadIntro();
   }
   function sync(){
     if(!booted)return;
@@ -259,6 +267,7 @@
     }
     el('shopSum').oninput=quote;el('shopMail').oninput=e=>e.target.removeAttribute('aria-invalid');
     el('shopMail').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();pay();}};
+    el('shopStatue').onclick=()=>{if(!issuing&&!order){close();el('statueBtn')?.click();}};
     el('shopGo').onclick=pay;el('shopRetry').onclick=()=>check();
     el('shopOther').onclick=()=>{cancel();checked=true;order=null;message();show();};
     window.addEventListener('pageshow',e=>{if(e.persisted&&!shop().hidden){cancel();show();}});

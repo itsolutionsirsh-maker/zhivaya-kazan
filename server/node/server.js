@@ -451,13 +451,13 @@ function guardGate(from,target,kind,run){
   if(decision.ok)return run();
   if(decision.note){guardTell(from,{k:'note',text:decision.note});return;}
   guardJobs.set(decision.ask.id,{run,exp:Date.now()+90000});
-  guardTell(target,{k:'ask',id:decision.ask.id,name:decision.ask.name,kind,peer:from.id});
+  guardTell(target,{k:'ask',id:decision.ask.id,exp:decision.ask.exp,name:decision.ask.name,kind,peer:from.id});
   guardTell(from,{k:'note',text:'Охрана уточняет, можно ли обратиться.'});
 }
 function guardAnswer(p,d){
   const decision=guards.answer(p.acc?.k||null,p.id,d&&d.id,d&&d.choice==='in'?'in':'no');
-  const job=d&&guardJobs.get(d.id);if(d&&d.id)guardJobs.delete(d.id);
   if(!decision||decision.err)return;
+  const job=guardJobs.get(d.id);guardJobs.delete(d.id);
   const from=decision.from&&players.get(decision.from.id);
   if(decision.admit){if(from)guardTell(from,{k:'pass',peer:p.id,until:decision.until});if(job)try{job.run();}catch(e){log('охрана: действие',e.message);}}
   else if(from)guardTell(from,{k:'note',text:decision.note||'Охрана не пропустила'});
@@ -465,7 +465,7 @@ function guardAnswer(p,d){
 function guardMode(p,mode){
   if(!p.acc)return;
   const r=guards.setMode(p.acc.k,mode==='shut'?'shut':'ask');
-  if(r&&r.ok){p.guardShown=guards.active(p.acc.k);guardTell(p,Object.assign({k:'mine'},guards.view(p.acc.k)));}
+  if(r&&r.ok)refreshGuardPlayers(p.acc.k);
 }
 function guardIncoming(p,d){if(!d||typeof d!=='object')return;if(d.k==='mode')return guardMode(p,d.mode);if(d.k==='answer')return guardAnswer(p,d);}
 function guardSocial(me,d){
@@ -506,7 +506,7 @@ async function guardFor(body,ip){
   if(body.action!=='buy')return {err:'action'};
   if(!allow('guard:'+a.k,30,60))return {err:'rate'};
   const origin=payOrigin();
-  return guards.checkout({k:a.k},{request:body.request,email:body.email},{ok:origin+'/?guard=back',fail:origin+'/?guard=fail'},ip);
+  return guards.checkout({k:a.k},{request:body.request,email:body.email,expectedRub:body.expectedRub},{ok:origin+'/?guard=back',fail:origin+'/?guard=fail'},ip);
 }
 const socialTables=SocialTables.create({
   hidden:hiddenPeers,

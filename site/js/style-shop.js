@@ -13,7 +13,7 @@
     ['frame','Рамки'],
     ['car-color','Краска'],
     ['furniture','Мебель'],
-    ['car-model','Машины'],
+    ['car-model','Кузова'],
     ['reward','Награды']
   ];
   let cat='sale',due=0;
@@ -63,14 +63,15 @@
       const tx=document.createElement('div');tx.className='tx';
       const title=document.createElement('b');title.textContent=it.title;
       const sub=document.createElement('span');
-      const bits=[];
+      const bits=[],inBag=owned(it.id),body=it.kind==='car-model';
       if(trying(it))bits.push('примерка');
       if(isWorn(it))bits.push('надето');
-      else if(owned(it.id))bits.push('в гардеробе');
+      else if(inBag)bits.push(it.kind==='furniture'?'в квартире':body?'в коллекции':'в гардеробе');
+      if(body)bits.push(inBag?'Смена кузова пока недоступна':'Скоро · Машины продаются в автосалонах');
       if(it.text)bits.push(it.text);
       const price=priceOf(it.id),isReward=reward.has(it.id);
       if(isReward)bits.push('награда сезона');
-      else if(price)bits.push(money(price));
+      else if(price&&!inBag)bits.push(money(price));
       sub.textContent=bits.join(' · ');
       tx.append(title,sub);
       const acts=document.createElement('div');acts.className='style-acts';
@@ -81,16 +82,16 @@
         tryBtn.onclick=()=>{if(trying(it))styleTryStop();else styleTry(it.id);paint();};
         acts.append(tryBtn);
       }
-      if(owned(it.id)&&slot){
+      if(inBag&&slot){
         const wear=document.createElement('button');wear.type='button';wear.className='btn';
         const on=isWorn(it);wear.textContent=on?'Снять':'Надеть';
         wear.onclick=()=>{if(typeof styleTryStop==='function')styleTryStop();if(on)wearOff(slot);else wearPut(it.id);paint();};
         acts.append(wear);
-      }else if(!isReward&&price){
+      }else if(!inBag&&!isReward&&price){
         const buy=document.createElement('button');buy.type='button';buy.className='btn primary';
         buy.textContent='Купить';buy.onclick=()=>purchase(it);acts.append(buy);
       }
-      row.append(sw,tx,acts);list.append(row);
+      row.append(sw,tx);if(acts.childElementCount)row.append(acts);list.append(row);
     }
     const miss=gap();
     const preview=typeof styleTrying==='function'&&styleTrying()&&typeof shopItem==='function'?shopItem(styleTrying()):null;
@@ -112,7 +113,7 @@
     if(typeof progSave==='function')progSave();
     if(typeof saveState==='function')saveState();
     if(typeof pushPresence==='function')pushPresence();
-    if(typeof addEvent==='function')addEvent('Стиль: «'+it.title+'»'+(on?' — уже на вас':' — в гардеробе'),'say');
+    if(typeof addEvent==='function')addEvent('Стиль: «'+it.title+'»'+(it.kind==='furniture'?' — в квартире':on?' — уже на вас':' — в гардеробе'),'say');
     paint();
   }
 
@@ -122,7 +123,7 @@
     for(const [id,label] of CATS){
       const b=document.createElement('button');b.type='button';b.textContent=label;b.className=id===cat?'on':'';
       b.setAttribute('aria-pressed',String(id===cat));
-      b.onclick=()=>{cat=id;paintCats();paint();};
+      b.onclick=()=>{cat=id;due=0;paintCats();paint();};
       box.append(b);
     }
   }

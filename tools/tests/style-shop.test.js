@@ -64,25 +64,29 @@ const data=loadShop();
 const rewards=spend.rewardIds({season:data.citySeason,quests:data.cityQuests,achievements:data.cityAchievements});
 const shopItem=id=>data.cityShop.find(item=>item.id===id);
 
-test('в продаже всё, кроме бесплатной ветки сезона; платная ветка продаётся, «На что хватит» — одной строкой',()=>{
+test('продаются доступные вещи, награды и будущие кузова исключены из цен и «На что хватит»',()=>{
   const priced=new Set(spend.STYLE.map(item=>item.id));
   const free=new Set(),paid=new Set();
   for(const level of data.citySeason.levels){free.add(level.free.item);paid.add(level.paid.item);}
   assert.equal(data.cityShop.length,64);
   assert.equal(free.size,30);
   assert.equal(paid.size,30);
-  assert.equal(priced.size,34);
+  assert.equal(priced.size,29);
   for(const id of free){assert.equal(rewards.has(id),true,id);assert.equal(spend.stylePrice(id),0,id);}
-  for(const id of paid){assert.equal(rewards.has(id),false,id);assert.ok(spend.stylePrice(id)>=250,id);}
+  for(const id of paid){
+    assert.equal(rewards.has(id),false,id);
+    if(shopItem(id).kind==='car-model')assert.equal(spend.stylePrice(id),0,id);
+    else assert.ok(spend.stylePrice(id)>=250,id);
+  }
   for(const id of ['cap-wool','cap-flat','glasses-clear','bag-cloth'])assert.equal(priced.has(id),true);
   const prices=spend.STYLE.map(item=>item.price);
   assert.equal(Math.min(...prices),250);
-  assert.equal(Math.max(...prices),4500);
+  assert.equal(Math.max(...prices),2500);
   assert.ok(Math.max(...prices)<4800);
   assert.equal(spend.stylePrice('bag-cloth'),250);
   assert.equal(spend.stylePrice('coat-ink'),2500);
   assert.equal(spend.stylePrice('frame-gold'),2200);
-  assert.equal(spend.stylePrice('car-pickup'),4500);
+  assert.equal(spend.stylePrice('car-pickup'),0);
   const rows=spend.afford(10000,100,{});
   const styleRows=rows.filter(row=>row.id==='style'||priced.has(row.id));
   assert.equal(styleRows.length,1);
@@ -92,11 +96,46 @@ test('в продаже всё, кроме бесплатной ветки се�
   assert.equal(line.fit,true);
   assert.match(line.label,/Вещь из витрины «Стиль»/);
   assert.ok(line.label.includes('от '+group(250)));
-  assert.ok(line.label.includes(group(4500)));
+  assert.ok(line.label.includes(group(2500)));
   assert.match(line.label,/игровых ₽/);
   assert.equal(spend.afford(100,0,{}).find(row=>row.id==='style').fit,false);
   assert.equal(rows.some(row=>row.id==='hat-ushanka'),false);
   assert.equal(rows.some(row=>row.id==='car-cream'),false);
+});
+
+test('кузова не списывают деньги, прежняя коллекция сохраняется, мебель можно купить один раз',()=>{
+  const g=client(),nodes={};
+  function node(){
+    return {children:[],dataset:{},style:{},setAttribute(){},addEventListener(){},
+      get childElementCount(){return this.children.length;},
+      append(...args){this.children.push(...args);},replaceChildren(){this.children=[];}};
+  }
+  for(const id of ['styleModal','styleList','styleCats','styleNote'])nodes[id]=node();
+  g.document.getElementById=id=>nodes[id];g.document.createElement=node;
+  g.citySpend=spend;g.PROG.inv=['car-pickup'];
+  vm.runInNewContext(read('site/js/style-shop.js'),g,{filename:'style-shop.js'});
+  const tab=label=>nodes.styleCats.children.find(b=>b.textContent===label).onclick();
+  const title=row=>row.children[1].children[0].textContent;
+  const detail=row=>row.children[1].children[1].textContent;
+  const models=data.cityShop.filter(it=>it.kind==='car-model');
+  g.openStyleShop();
+  assert.equal(nodes.styleList.children.some(row=>models.some(it=>it.title===title(row))),false);
+  tab('Кузова');assert.equal(nodes.styleList.children.length,5);
+  for(const it of models){
+    const row=nodes.styleList.children.find(item=>title(item)===it.title);
+    assert.equal(row.children.length,2);
+    assert.match(detail(row),it.id==='car-pickup'?/в коллекции/:/Скоро/);
+    const result=spend.stylePurchase({money:20000,inv:g.PROG.inv},it,false);
+    assert.equal(result.err,'no_item');assert.equal(result.money,20000);
+    assert.deepEqual(result.inv,['car-pickup']);
+  }
+  tab('Мебель');
+  const rug=()=>nodes.styleList.children.find(row=>title(row)===shopItem('furn-rug').title);
+  rug().children[2].children.find(b=>b.textContent==='Купить').onclick();
+  assert.equal(g.player.money,20000-spend.stylePrice('furn-rug'));
+  assert.equal(rug().children.length,2);
+  assert.match(detail(rug()),/в квартире/);
+  assert.deepEqual(g.PROG.inv,['car-pickup','furn-rug']);
 });
 
 test('покупка списывает игровые рубли и кладёт вещь в гардероб',()=>{
