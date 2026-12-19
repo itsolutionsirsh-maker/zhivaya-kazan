@@ -61,6 +61,7 @@ function neighbourStoryMark(){
   else unmark(NEIGHBOUR_STORY.mark);
 }
 function neighbourStoryOpen(){
+  if(window.cityOnboard&&!cityOnboard.neighbourOpen()){if(typeof setHint==='function')setHint('История соседки откроется после первых шагов.');return;}
   const S=neighbourStoryState(),where=neighbourStoryWhere();let text;
   if(S.stage==='carrying')text=`Вы обещали Фидании передать коробку Рузиле у «${S.dest.n}». На метке подойдите к Рузиле и выберите «Передать коробку». Можно добраться любым способом. Срока нет. Чтобы отказаться от обещания, верните коробку Фидании лично.`;
   else if(S.stage==='returning')text='Книги уже у Рузили. Теперь лично расскажите Фидании, что всё получилось. Благодарность ждёт после встречи.';
@@ -128,6 +129,7 @@ function neighbourStoryContext(id){
   return ' Вы познакомились. Ты предложила передать знакомой коробку сказок, но собеседник ещё ничего не обещал.';
 }
 function neighbourStoryAction(){
+  if(window.cityOnboard&&!cityOnboard.neighbourOpen())return null;
   if(player.busy||SIT.card)return null;const S=neighbourStoryState();
   if(neighbourStoryAtBooks())return {label:'Передать книги Рузиле у библиотеки',run:neighbourStoryDeliver};
   const w=neighbourStoryNear();if(!w||S.stage==='done')return null;

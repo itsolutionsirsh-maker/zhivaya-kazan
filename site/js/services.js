@@ -122,7 +122,7 @@ function svcEnsure() {
   }
   if (!svcHinted && svcTrucks.some((t) => t.on)) {
     svcHinted = true;
-    if (typeof setHint === "function") setHint("Службы города на улицах. Нажмите на машину — фото и гифка.");
+    if (typeof setHint === "function") setHint("Скорая, полиция, коммунальщики ездят по городу. Нажми на машину, чтобы рассмотреть её поближе.");
   }
 }
 

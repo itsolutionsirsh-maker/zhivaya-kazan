@@ -1,4 +1,4 @@
-// Задания дня и значки. Только данные: проверку делает движок.
+// Задания дня и значки. Данные: проверку делает движок.
 window.cityQuests=[
   {id:'metro-koza', lvl:1, title:'До Козьей слободы', text:'Проедь на метро до «Козьей слободы».', check:'metro', target:{to:'koza'}, n:1, reward:{money:80}},
   {id:'metro-kreml', lvl:1, title:'К Кремлю под землёй', text:'Доедь на метро до «Кремлёвской».', check:'metro', target:{to:'kreml'}, n:1, reward:{money:60}},
@@ -87,5 +87,8 @@ window.cityAchievements=[
   {id:'days-30', icon:'🗓', title:'Месяц в городе', text:'Заходил 30 дней подряд.', check:'days', n:30},
   {id:'event-week', icon:'🌙', title:'Неделя вечеров', text:'Побывал на семи вечерних событиях.', check:'event', n:7},
   {id:'district-three', icon:'🏙', title:'Три района', text:'Побывал в трёх районах города.', check:'districts', n:3},
-  {id:'district-all', icon:'🏙', title:'Весь город', text:'Обошёл все семь районов.', check:'districts', all:true}
+  {id:'district-all', icon:'🏙', title:'Весь город', text:'Обошёл все семь районов.', check:'districts', all:true},
+  {id:'goal-roof', icon:'🏠', title:'Новосёл', text:'Снял жильё и переночевал дома.', check:'goal', n:1},
+  {id:'goal-faces', icon:'🤝', title:'Свой', text:'Вас уже знают в лицо.', check:'goal', n:1},
+  {id:'owl', icon:'🦉', title:'Сова', text:'Посидел на крыше над Суконкой.', check:'goal', n:1}
 ];

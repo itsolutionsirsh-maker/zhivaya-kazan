@@ -1,5 +1,5 @@
 // ===== Сезон (season.js → citySeason) и свои вещи (shop.js → cityShop): опыт, уровни, награды, «Мои вещи» =====
-// Данные пишет второй программист; здесь — учёт. Опыт идёт только в сезон (по датам from–to, по Москве), вещи остаются навсегда.
+// Данные сезона; здесь — учёт. Опыт идёт только в сезон (по датам from–to, по Москве), вещи остаются навсегда.
 // Платная ветка выдаётся, только если сезон куплен (PROG.season.paid). Покупки сезона нет — строку «платно» не показываем.
 // Баланс (решение Иршата): активный игрок за день — около 380 опыта (3 задания, все три, вечер, день подряд) → 30 уровней к концу месяца.
 const SEASON_XP={quest:40,allDay:100,evening:60,badge:50,district:20,day:30,streak:10};
@@ -11,7 +11,7 @@ const WEAR_DEF={'glasses-round':'#3A3A3A','glasses-sun':'#111111','glasses-half'
 function shopItem(id){if(!id)return null;for(const s of window.cityShop||[])if(s.id===id)return s;return null;}
 function itemColor(s){return s?(s.color||WEAR_DEF[s.id]||'#555'):null;}
 function seasonData(){const S=window.citySeason;return S&&Array.isArray(S.levels)&&S.levels.length?S:null;}
-function seasonOn(id){const S=seasonData();if(!S||(id&&id!==S.id))return false;const d=mskDate();return d>=S.from&&d<=S.to;}
+function seasonOn(id){const S=seasonData();if(!S||(id&&id!==S.id))return false;const d=mskDate();if(!(d>=S.from&&d<=S.to))return false;if(window.cityOnboard&&typeof cityOnboard.seasonOpen==='function'&&!cityOnboard.seasonOpen())return false;return true;}
 function seasonSoon(){const S=seasonData();if(!S)return false;const d=mskDate();return d<S.from&&Date.parse(S.from)-Date.parse(d)<=10*86400e3;}
 function seasonState(){const S=seasonData();const id=S?S.id:'';if(!PROG.season||PROG.season.id!==id)PROG.season={id,lvl:0,xp:0,paid:false};return PROG.season;}
 function invList(){if(!Array.isArray(PROG.inv))PROG.inv=[];return PROG.inv;}

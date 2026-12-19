@@ -135,7 +135,7 @@ function openMotoSalon() {
     box.className = "modal";
     box.id = "motoModal";
     box.innerHTML =
-      '<div class="box"><h2>Мотосалон</h2><p>Это не название города, а лавка. Пока не купили — мотика нет. В снег и гололёд он стоит.</p><div id="motoList" class="stack"></div><div class="row"><button class="btn" id="motoClose" type="button">Закрыть</button></div></div>';
+      '<div class="box"><h2>Мотосалон</h2><p>Салон у дороги: блестят баки, пахнет бензином. Купишь — и мотик твой. В снег и гололёд он отдыхает в гараже.</p><div id="motoList" class="stack"></div><div class="row"><button class="btn" id="motoClose" type="button">Закрыть</button></div></div>';
     document.body.append(box);
     box.querySelector("#motoClose").onclick = () => {
       box.hidden = true;

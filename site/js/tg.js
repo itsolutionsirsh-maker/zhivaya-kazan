@@ -89,7 +89,7 @@ function tgAfter(j,switchAccount){if(typeof acctBonus==='function')acctBonus(j);
   renderAcct();
   tgMsg(j.created?'Вы вошли через Телеграм. Прогресс сохраняется на сервере':'Вошли через Телеграм. Прогресс на сервере');
   setTimeout(tgInvites,4000);}
-// показать приглашения: у второго программиста — window.cityOnInvite(kind,name) в people.js; без неё — короткая запись и чуть настроения
+// показать приглашения: у данных города — window.cityOnInvite(kind,name) в people.js; без неё — короткая запись и чуть настроения
 function tgInvites(){let q=[];try{q=JSON.parse(localStorage.getItem('zk.invq')||'[]');localStorage.removeItem('zk.invq');}catch(e){}
   for(const [kind,name] of q){if(typeof window.cityOnInvite==='function'){try{window.cityOnInvite(kind,name);continue;}catch(e){}}
     if(typeof addEvent!=='function')continue;if(kind==='invited')addEvent(`👋 Вас позвал в город ${name}. Найдите друг друга — вдвоём веселее`,'say');else addEvent(`👋 По вашей ссылке в город пришёл ${name}`,'say');

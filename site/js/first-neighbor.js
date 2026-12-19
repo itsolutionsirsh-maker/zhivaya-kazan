@@ -15,7 +15,7 @@
   let fresh=false;try{fresh=!localStorage.getItem('zk.state')&&!localStorage.getItem('zk.profile');}catch(_){}
   let elapsed=0,tick=0,cast=null,lastStage='',suspended=false;
   const state=()=>PROG.firstNeighbor;
-  const ready=()=>!acct||Net.syncReady;
+  const ready=()=>(!acct||Net.syncReady)&&(!window.cityOnboard||cityOnboard.aminaOpen());
   const free=()=>world&&scene==='city'&&!player.inside&&!player.vehicle&&!player.bus&&!player.busy&&player.state==='ok'&&!cine&&!SIT.card&&!chatNpc&&!document.hidden;
   const active=()=>ready()&&ongoing(state())&&!suspended&&scene==='city'&&dist(player.x,player.y,state().home.x,state().home.y)<180;
   const due=()=>state()?.stage==='done'&&!state().reunion&&mskDate()>state().day;
@@ -130,7 +130,7 @@
   }});
   const menu=document.getElementById('neighbourStoryBtn'),button=document.createElement('button');
   button.id='firstNeighborBtn';button.className='btn';button.textContent='📷 Первое знакомство';button.hidden=true;menu.after(button);
-  button.onclick=()=>{document.getElementById('menuClose').click();open();};
+  button.onclick=()=>{document.getElementById('menuClose')?.click();window.cityPhone?.close();open();};
   defWatch(dt=>{
     tick+=dt;if(tick<.5)return;const delta=tick;tick=0;if(!ready())return;
     if(!state())save({stage:fresh?'pending':'old'});
@@ -139,7 +139,7 @@
       const points=locate();if(!points)return;
       save({stage:'invite',...points});addEvent('📷 Амина, соседка: «Поможешь с фотографиями двора?»','say');
     }
-    button.hidden=!state()?.home||state().stage==='skipped';updateWorld();
+    button.hidden=!state()?.home||state().stage==='skipped'||(window.cityOnboard&&!cityOnboard.aminaOpen());updateWorld();
   });
   root.cityFirstNeighbor={open,active,snapshot:()=>state()?JSON.parse(JSON.stringify(state())):null};
 })(typeof globalThis==='object'?globalThis:this);

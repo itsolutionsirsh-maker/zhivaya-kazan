@@ -19,7 +19,7 @@
     if(k==='street'||k==='yard')return hintHit(spec.hints,hay);
     if(k==='cafe'||k==='restaurant'){if(p.t!=='cafe'&&p.t!=='bar')return false;}
     else if(k==='shop'){if(p.t!=='shop'&&p.t!=='market')return false;}
-    else if(k==='pharmacy'||k==='bar'){if(p.t!==k)return false;}
+    else if(k==='pharmacy'||k==='bar'||k==='club'){if(p.t!==k&&!(k==='club'&&(p.t==='bar'||p.t==='cafe')))return false;}
     else return false;
     if(!spec.hints||!spec.hints.length)return true;
     return hintHit(spec.hints,hay);
@@ -72,7 +72,7 @@
     if(ST.done[job.id]===ST.day){setHint('Это поручение уже сдано сегодня');return;}
     const pay=job.pay.min+Math.floor(Math.random()*((job.pay.max-job.pay.min)+1));
     ST.active={id:job.id,title:job.title,what:job.what,who:job.who||'',pay:pay,phase:'take',taxis:0,
-      take:job.take,drop:job.drop,pickup:job.pickup,thanks:job.thanks};
+      take:job.take,drop:job.drop,pickup:job.pickup,thanks:job.thanks,mood:job.mood||0,xp:job.xp||0};
     save();
     if(typeof addEvent==='function')addEvent('Взяли поручение: '+job.title+' · '+pay+' ₽','say');
     guide(job.take);
@@ -97,6 +97,9 @@
     player.money=(player.money||0)+pay;
     if(typeof WAL!=='undefined')WAL.note={d:pay,until:Date.now()+60000};
     ST.done[a.id]=ST.day;ST.count=(ST.count||0)+1;ST.active=null;save();
+    if(a.mood&&typeof player!=='undefined')player.mood=Math.max(0,Math.min(100,(player.mood||0)+a.mood));
+    if(a.xp&&typeof seasonXP==='function')seasonXP(a.xp,'ночное поручение',true);
+    if(a.who&&typeof PROG!=='undefined'){PROG.folk=PROG.folk||[];if(!PROG.folk.includes(a.who))PROG.folk.push(a.who);if(typeof progSave==='function')progSave();}
     if(typeof addEvent==='function')addEvent((a.thanks?a.thanks+' ':'')+'На карту '+pay+' ₽','say');
     if(typeof setHint==='function')setHint('Поручение сдано');
     draw();
@@ -107,13 +110,17 @@
     if(a.phase==='drop'&&nearSpec(a.drop))return {label:'Отдать: '+a.what+' · '+a.pay+' ₽',run:finish};
     return null;
   }
-  function openNow(job){const h=hour(),hr=job.hours||[0,24];return h>=hr[0]&&h<hr[1];}
+  function hourIn(h,hr){const a=(hr||[0,24])[0],b=(hr||[0,24])[1];if(a===b)return true;return a<b?h>=a&&h<b:h>=a||h<b;}
+  function openNow(job){return hourIn(hour(),job.hours||[0,24]);}
   function nextOpening(jobs,now,done,limitReached){
-    const tomorrow=Math.min(...jobs.map(job=>(job.hours||[0,24])[0]));
-    const today=limitReached?Infinity:Math.min(...jobs
-      .filter(job=>!done(job)&&(job.hours||[0,24])[0]>now)
-      .map(job=>(job.hours||[0,24])[0]));
+    const starts=jobs.map(job=>(job.hours||[0,24])[0]);
+    const tomorrow=Math.min(...starts);
+    const later=limitReached?[]:jobs.filter(job=>!done(job)&&!hourIn(now,job.hours||[0,24]));
+    const todayStarts=later.map(job=>(job.hours||[0,24])[0]).filter(h=>h>now);
+    const today=todayStarts.length?Math.min(...todayStarts):Infinity;
     if(Number.isFinite(today))return {hour:today,tomorrow:false};
+    const overnight=later.some(job=>{const hr=job.hours||[0,24];return hr[0]>hr[1];});
+    if(overnight)return {hour:Math.min(...later.filter(job=>(job.hours||[0,24])[0]>(job.hours||[0,24])[1]).map(job=>job.hours[0])),tomorrow:false};
     return Number.isFinite(tomorrow)?{hour:tomorrow,tomorrow:true}:null;
   }
   const btn=document.getElementById('errandBtn');
@@ -144,8 +151,14 @@
     }
     if(available.length)return;
     const next=nextOpening(list(),hour(),used,limitReached);
-    const when=next?'Следующее поручение '+(next.tomorrow?'завтра':'сегодня')+' в '+fmtHour(next.hour)+'.':'Новые поручения пока не запланированы.';
+    const night=hour()>=22||hour()<5;
+    const when=night&&!limitReached
+      ?'Днём всё уже сделано, но город не спит: на доске ночные поручения, набережная светится. Или иди отсыпаться — завтра с 10:00 снова дела.'
+      :(next?'Следующее поручение '+(next.tomorrow?'завтра':'сегодня')+' в '+fmtHour(next.hour)+'.':'Новые поручения пока не запланированы.');
     panel.append(row(limitReached?'Лимит поручений на сегодня достигнут':'Свободных поручений сейчас нет',when));
+    if(night&&window.cityNightLife?.cards)for(const card of window.cityNightLife.cards()){
+      const box=row(card.title,card.text);if(card.run)box.append(actBtn(card.label||'Пойти',()=>{close();card.run();}));panel.append(box);
+    }
     const suggestion=window.cityNearbyPlaces?.eveningSuggestion();
     if(suggestion){
       const box=row('Чем заняться сейчас',suggestion.text);

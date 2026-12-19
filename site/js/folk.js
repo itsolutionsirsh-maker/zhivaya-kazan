@@ -1,5 +1,5 @@
 // ===== Свои люди живьём: 8 постоянных жителей ходят по распорядку, работают, помнят игрока =====
-// Список и характеры — у второго программиста (people.js → window.cityFolk). Если его нет — запасной список ниже.
+// Список и характеры — у данных города (people.js → window.cityFolk). Если его нет — запасной список ниже.
 // Поля, которые берутся из window.cityFolk, если заполнены: bio, speech, age, day ([[час,'home'|'work'|'haunt'|'yard'|'shop'], …]).
 const FOLK_FALLBACK=[
   {id:'alsu',name:'Алсу',female:true,job:'бармен на Баумана',ward:'bauman'},
@@ -83,7 +83,7 @@ function folkAnchors(){const key=world.roads.length+':'+world.pois.length;
 function homeNear(x,y,r,seed){const s=new Set();world.bgrid.query(x-r,y-r,x+r,y+r,b=>{if((b.t===''||b.t==='apartments'||b.t==='residential')&&b.h>=3&&dist(b.cx,b.cy,x,y)<r)s.add(b);});   // по сетке, а не по всем домам города
   const c=[...s].sort((u,v)=>u.i-v.i);if(!c.length)return null;const b=c[seed%c.length];
   const pts=[[b.cx,b.bb[3]+3],[b.cx,b.bb[1]-3],[b.bb[0]-3,b.cy],[b.bb[2]+3,b.cy]];for(const q of pts){if(!inBuilding(q[0],q[1]))return {x:q[0],y:q[1],inside:true,key:'home:'+seed,name:'дом',kind:'home',b};}return {x:b.cx,y:b.bb[3]+3,inside:true,key:'home:'+seed,name:'дом',kind:'home',b};}
-// описание места: строка из моих запасных ('bar','busk',…) или объект второго программиста {kind, hints, label}
+// описание места: строка из моих запасных ('bar','busk',…) или объект данных города {kind, hints, label}
 const SPEC_STR={bar:{kind:'bar'},busk:{kind:'street'},pharmacy:{kind:'pharmacy'},school:{kind:'school'},cafe:{kind:'cafe'},shop:{kind:'shop'},yard:{kind:'yard'},taxi:{kind:'taxi'},chai:{kind:'cafe',hints:['чайхан']},kremlin:{kind:'street',hints:['кремл']}};
 function normSpec(x){if(!x)return null;if(typeof x==='string')return Object.assign({hints:[]},SPEC_STR[x]||{kind:x});return {kind:x.kind,hints:(x.hints||[]).map(h=>String(h).toLowerCase()),label:x.label||''};}
 function hintAnchor(hints,A,def){for(const h of hints){if(/бауман/.test(h))return A.bauman;if(/кремл/.test(h))return A.kremlin;if(/свобод/.test(h))return A.freedom;if(/ак барс|арен|стадион/.test(h))return A.stadium;}return def;}

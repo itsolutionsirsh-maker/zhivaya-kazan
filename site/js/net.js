@@ -454,8 +454,9 @@ async function acctSyncOnBoot(){if(!acct||Net.syncing||Net.syncReady||(typeof TG
   if(j.ok){rememberRef(j);stashBonus(j);if(!acctBootSync(j)){showStashedBonus();renderAcct();}}}catch(e){}finally{Net.syncing=false;}}
 // Игра открыта на другом устройстве и оно сохранилось позже: здесь пауза и ни одного сохранения, пока игрок не выберет «Играть здесь»
 // (тогда берём свежую копию с сервера). Побеждает устройство, открытое последним, — без перезагрузок туда-сюда каждые 30 секунд.
-function acctConflict(){Net.syncReady=false;const m=$('#otherDevModal');if(!m||!m.hidden)return;m.hidden=false;player.busy=true;}
-if($('#otherDevGo'))$('#otherDevGo').addEventListener('click',async()=>{$('#otherDevGo').disabled=true;try{const j=await acctCall('load',{token:acct.token});if(j.ok){acctApply(j);return;}}catch(e){}$('#otherDevGo').disabled=false;setHint('Нет связи с сервером — попробуйте ещё раз');});
+function acctConflict(){Net.syncReady=false;const m=$('#otherDevModal');if(!m)return;if(!m.hidden)return;m.hidden=false;player.busy=true;}
+function acctConflictClear(){const m=$('#otherDevModal');if(m)m.hidden=true;if(typeof player!=='undefined')player.busy=false;document.body.classList.remove('ui-dialog-open');const hud=$('#hud');if(hud)hud.inert=false;}
+if($('#otherDevGo'))$('#otherDevGo').addEventListener('click',async()=>{$('#otherDevGo').disabled=true;try{const j=await acctCall('load',{token:acct.token});if(j.ok){acctConflictClear();acctApply(j);return;}}catch(e){}$('#otherDevGo').disabled=false;setHint('Нет связи с сервером — попробуйте ещё раз');});
 // своя игра в браузере: персонаж создан и деньги или время ушли от стартовых
 function localHasGame(){let local=null;try{local=JSON.parse(localStorage.getItem('zk.state')||'null');}catch(e){}return !!localStorage.getItem('zk.profile')&&!!local&&(local.money!==20000||(local.minutes||0)>10*60);}
 

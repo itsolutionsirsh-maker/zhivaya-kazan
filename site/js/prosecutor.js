@@ -1,5 +1,5 @@
 // ===== Прокурор Бирэн абый: приёмная в центре, жалоба на штраф, сюжет «по собственному желанию» =====
-// Данные — второго программиста: cityPeople (role:'prosecutor'), cityPlaces ('prosecutor-office'), cityTexts.prosecutor.
+// Данные — данных города: cityPeople (role:'prosecutor'), cityPlaces ('prosecutor-office'), cityTexts.prosecutor.
 // Персонаж вымышленный, это городская сатира: намёки и шутки, без сумм и схем. Приёмная — обычный бизнес-центр, не настоящая прокуратура.
 // Прогресс — PROG.pros (уходит в аккаунт вместе с PROG): штрафы для жалобы, шаг сюжета, сколько его не будет.
 const PROS={poi:null,w:null,t:0,onBau:false,jour:null,bau:null,bauN:-1,visit:0};
@@ -76,7 +76,7 @@ defSit('prosecutor',{title:'Прокурор',quiet:true,always:true,
   start(){return true;},
   update(s,dt){PROS.t-=dt;if(PROS.t>0)return;PROS.t=1;prosPlace();const D=prosData();if(!D||!world)return;const S=prosState();
     // вернулся после «ухода»
-    if(S.gone&&!S.back&&S.gone<=clock.minutes){S.back=1;progSave();addEvent('📰 '+(pick(D.T.back||[])||'Бирэн абый вернулся в приёмную. Говорит, желание прошло'),'say');}   // cityTexts.prosecutor.back — свои варианты, если второй программист добавит
+    if(S.gone&&!S.back&&S.gone<=clock.minutes){S.back=1;progSave();addEvent('📰 '+(pick(D.T.back||[])||'Бирэн абый вернулся в приёмную. Говорит, желание прошло'),'say');}   // cityTexts.prosecutor.back — свои варианты, если они появятся в данных
     // новость дня — раз в игровые сутки, к обеду
     if(S.newsDay!==clock.day&&gHour()>=11&&gHour()<21){S.newsDay=clock.day;progSave();const L=(D.T.news||[]).filter(t=>prosGone()===/собственному/.test(t));if(L.length){const t=pick(L);addEvent('📰 '+t);if(window.cityPhone)try{window.cityPhone.push({from:'Городская газета',text:t,kind:'news'});}catch(e){}}}
     // сюжет начинается после первого приёма, когда игрок снова на улице

@@ -378,7 +378,7 @@ html.tg body{overscroll-behavior:none}:where(html.tg) .btn{min-height:40px}
   .ui-trip-stack .btn{min-height:44px}#tripLbl,#compLbl{flex:1;min-width:0}
   #sitCard{left:50%;bottom:calc(232px + var(--ui-trip-space,0px));width:100%;max-width:440px;max-height:calc(var(--ui-visible-height) - var(--ui-top) - var(--ui-bottom) - 260px - var(--ui-trip-space,0px));touch-action:pan-y;overscroll-behavior:contain}
   #scX{min-width:44px;min-height:44px}#scBtns .btn{min-height:44px}
-  html body #zkToday{left:calc(var(--ui-left) + 8px)!important;top:auto!important;bottom:calc(var(--ui-bottom) + 134px)!important;padding:8px 12px!important;font-size:12px!important;max-width:calc(100% - var(--ui-left) - var(--ui-right) - 160px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;z-index:10!important}
+  html body #hud .clock #zkToday{position:static!important;left:auto!important;top:auto!important;bottom:auto!important;padding:0!important;font-size:12px!important;max-width:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;z-index:auto!important;min-width:44px;box-shadow:none}
   html body #zkTodayPanel{top:calc(var(--ui-top) + 106px)!important;left:calc(var(--ui-left) + 8px)!important;right:calc(var(--ui-right) + 8px)!important;width:auto!important;box-sizing:border-box;max-height:calc(var(--ui-visible-height) - var(--ui-top) - var(--ui-bottom) - 170px)!important;touch-action:pan-y;overscroll-behavior:contain;background:var(--panel-solid)!important;color:var(--fg)!important}
   #zkTodayPanel *{color:inherit!important}#zkTodayPanel button{min-height:44px;touch-action:manipulation}
   #zkTodayPanel .ui-today-close{display:block;position:sticky;top:0;z-index:1;margin-left:auto;width:44px;height:44px;font-size:22px;background:var(--panel-solid)}
@@ -586,6 +586,13 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
 .venue-preview-details{margin-top:7px}.venue-preview-details>summary{cursor:pointer;padding:7px 0}
 .nearby-place{padding:12px 0;border-top:1px solid rgba(255,255,255,.14)}
 .nearby-place p{margin:4px 0 8px;color:var(--muted);font-size:13px}
+.nearby-place.is-closed{opacity:.78}
+.nearby-place.is-closed b{color:var(--muted)}
+.nearby-place.is-closed p{color:#c9b48a}
+.nearby-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.nearby-tabs button{min-height:40px;padding:8px 12px;border-radius:999px}
+.nearby-tabs button[aria-selected=true]{background:#24453a;border-color:#446756}
+.nearby-tab-note{margin:0 0 10px;color:var(--muted);font-size:13px}
 .nearby-place .btn,.nearby-shortcuts .btn,#nearbyPlacesClose,#errandsClose{min-height:44px}
 .nearby-place .btn+.btn{margin-left:6px}
 .nearby-featured{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}.nearby-featured .btn{min-height:44px}
@@ -598,11 +605,14 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
 .night-venue{border-left:3px solid var(--night-accent);padding-left:10px;margin-bottom:8px}
 .night-venue b{display:block;color:var(--night-accent)}
 .clock #nearbyPlacesBtn{white-space:nowrap}
+#hudVenueHost,#arenaBtn,#spaBtn,#bathBtn,#showBtn,#bazaarBtn,#clubBtn,#homeGoBtn,#mallBtn,#motoBtn{display:none!important}
+#hud .clock #zkToday{white-space:nowrap;min-width:72px}
+#sayBtn{margin-right:6px}
 #venuePhotoCredit{position:absolute;top:0;right:0;max-width:100%;box-sizing:border-box;padding:4px 8px;background:#14211e;color:#eef3eb;font-size:11px;pointer-events:auto}
 #venuePhotoCredit a{color:inherit;text-decoration:underline}
 @media(max-width:640px),(pointer:coarse) and (max-height:500px),(max-width:1000px) and (max-height:500px){
-  #hud .hud-extra,.clock .btn:not(:is(#routeBtn,#menuBtn,#nearbyPlacesBtn,#hudStatus,#balanceTopUp)){display:none}
-  #hud .clock{display:grid;grid-template-columns:52px minmax(0,1fr) 44px 44px;gap:4px}
+  #hud .hud-extra,.clock .btn:not(:is(#routeBtn,#menuBtn,#nearbyPlacesBtn,#hudStatus,#balanceTopUp,#zkToday,#questBtn,#errandBtn,#jobsBtn,#logBtn)){display:none}
+  #hud .clock{display:grid;grid-template-columns:52px minmax(0,1fr) 44px 44px 52px;gap:4px}
   #hud .clock .meta{display:none}
   #hud .clock .t{grid-column:auto;padding:0}
   .clock #nearbyPlacesBtn{width:100%;font-size:14px;background:#24453a;border-color:#446756}
@@ -716,7 +726,8 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
   #loginModal .box,#shopModal .box{gap:10px}
 }
 @media (max-width:640px),(pointer:coarse) and (max-height:500px){
-  #hud .clock{width:100%;grid-template-columns:52px minmax(0,1fr) repeat(3,44px);gap:0;padding:2px 3px;background:#1b302c}
+  #hud .clock{width:100%;grid-template-columns:52px minmax(0,1fr) repeat(4,44px);grid-auto-rows:44px;gap:0;padding:2px 3px;background:#1b302c}
+  #hud .clock :is(#questBtn,#errandBtn,#jobsBtn,#logBtn){display:grid;place-items:center;width:44px;min-width:44px;height:44px}
   #hud .clock #clock{grid-area:1/1;z-index:2;pointer-events:none;justify-self:center}
   #hudStatus{grid-area:1/1;z-index:1;display:block;width:52px;min-width:52px;margin:0}
   #hudStatus::after{content:"";position:absolute;inset:auto auto 6px 21px;width:10px;height:2px;border-radius:1px;background:#a6c1b2}
@@ -726,7 +737,7 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
   #hud .clock .money b{min-width:0;margin-left:4px;white-space:pre;text-align:right;line-height:1.2;overflow:hidden;text-overflow:ellipsis;color:var(--gold);font-size:clamp(10px,3.2vw,13px);font-variant-numeric:tabular-nums}
   #hud .clock :is(#nameLbl,#acctHud){display:none}
   #hud .clock #balanceTopUp{width:44px;height:44px;border-radius:10px;background:#2e5848;border-color:#507664;color:#f5fff6;font-size:22px}
-  #hud .clock :is(#nearbyPlacesBtn,#routeBtn,#menuBtn){appearance:none;-webkit-appearance:none;display:grid;place-items:center;color:#eaf4ed;background:transparent;border-color:transparent;padding:0}
+  #hud .clock :is(#nearbyPlacesBtn,#routeBtn,#menuBtn,#zkToday){appearance:none;-webkit-appearance:none;display:grid;place-items:center;color:#eaf4ed;background:transparent;border-color:transparent;padding:0}
   #nearbyPlacesBtn .places-pin{display:block}
   #nearbyPlacesBtn .places-text{display:none}
   #hud .needs:not([aria-expanded=true]){display:none}
@@ -748,7 +759,7 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
   #hud:has(#sitCard:not([hidden])) #hint{display:none}
   .ui-trip-stack{bottom:168px}
   #sitCard{bottom:calc(168px + var(--ui-trip-space,0px));max-height:calc(var(--ui-visible-height) - var(--ui-top) - var(--ui-bottom) - 198px - var(--ui-trip-space,0px))}
-  html body #zkToday{bottom:calc(var(--ui-bottom) + 108px)!important;min-height:44px}
+  html body #hud .clock #zkToday{min-height:44px}
   #hud .zoom .btn{appearance:none;-webkit-appearance:none;color:#eef7ef;border:1px solid #5b736d;border-radius:12px;background:#1f3633}
   #hud .zoom #centerBtn{color:#dcffea;background:#2c5748}
 }
@@ -819,16 +830,18 @@ body:has(#zkTodayPanel:not([hidden])) #hud #feed{visibility:hidden}
 <div id="hud">
   <div class="top">
     <div class="card brand"><h1>Живая Казань</h1></div>
-    <div class="card hud-extra">
-      <button class="btn primary" id="homeBtn" type="button">🏠 Домой</button>
+    <div class="card hud-extra" hidden>
+      <button class="btn primary" id="homeBtn" type="button" hidden>🏠 Домой</button>
       <button class="btn" id="analyticsBtn" type="button" hidden>Аналитика</button>
     </div>
     <div class="card clock">
       <div class="t" id="clock">08:30</div>
       <button class="btn" id="hudStatus" type="button" aria-controls="needsPanel" aria-expanded="false" aria-label="Состояние персонажа"></button>
       <div class="meta"><span id="dayLbl">день 1</span><span id="weatherLbl">☀️ ясно</span></div>
-      <button class="btn" id="nearbyPlacesBtn" type="button" aria-label="Куда сходить" title="Куда сходить" aria-controls="nearbyPlacesModal"><svg class="places-pin" viewBox="0 0 24 24" width="21" height="21" aria-hidden="true"><path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="10" r="2" fill="currentColor"/></svg><span class="places-text">Куда сходить</span></button>
-      <button class="btn" id="routeBtn" title="Куда поехать">🧭</button><button class="btn" id="questBtn" title="Задания на сегодня">🎯</button><button class="btn" id="errandBtn" title="Поручения">📦</button><button class="btn" id="jobsBtn" title="Работа и жильё">💼</button><button class="btn" id="sayBtn" title="Сказать вслух (Enter)">💬</button><button class="btn" id="logBtn" title="Журнал событий">📰</button><button class="btn" id="menuBtn" title="Меню">☰</button>
+      <button class="btn" id="routeBtn" title="Куда поехать">🧭</button>
+      <button class="btn" id="nearbyPlacesBtn" type="button" aria-label="Места" title="Куда сходить" aria-controls="nearbyPlacesModal"><svg class="places-pin" viewBox="0 0 24 24" width="21" height="21" aria-hidden="true"><path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="10" r="2" fill="currentColor"/></svg><span class="places-text">Места</span></button>
+      <button class="btn" id="questBtn" title="Задания на сегодня">🎯</button><button class="btn" id="errandBtn" title="Поручения">📦</button><button class="btn" id="jobsBtn" title="Работа и жильё">💼</button><button class="btn" id="zkToday" type="button">Сегодня</button><button class="btn" id="logBtn" title="Журнал событий">📰</button><button class="btn" id="menuBtn" title="Меню">☰</button>
+      <div id="hudVenueHost" hidden></div>
     </div>
     <div class="card needs" id="needsPanel">
       <div class="need"><span class="lbl" data-icon="⚡">Энергия</span><div class="bar" id="bEnergy" role="meter" aria-label="Энергия" aria-valuemin="0" aria-valuemax="100"><i style="width:100%"></i></div><span class="need-value"></span></div>
@@ -907,6 +920,7 @@ body:has(#zkTodayPanel:not([hidden])) #hud #feed{visibility:hidden}
   <div class="box" style="max-width:420px">
     <h2>Игра открыта на другом устройстве</h2>
     <p>Там вы играли позже, и прогресс сохранён оттуда. Чтобы ничего не потерять, здесь игра на паузе.</p>
+    <p class="hint" id="otherDevWhy">Это окно нельзя закрыть клавишей Esc: иначе старое устройство могло бы затереть свежий прогресс. Нажмите «Играть здесь», чтобы продолжить с сохранённой копией.</p>
     <div class="row"><button class="btn primary" id="otherDevGo">Играть здесь</button></div>
   </div>
 </div>
@@ -959,9 +973,15 @@ body:has(#zkTodayPanel:not([hidden])) #hud #feed{visibility:hidden}
   <div class="box">
     <h2 id="nearbyPlacesTitle">Куда сходить</h2>
     <p class="hint" id="nearbyPlacesHint"></p>
+    <div id="nearbyPlacesTabs" class="nearby-tabs" hidden></div>
     <div id="nearbyPlacesList"></div>
     <div class="row"><button class="btn" id="nearbyPlacesClose" type="button">Закрыть</button></div>
   </div>
+</div>
+<div id="todayStoryDock" hidden>
+  <button class="btn primary" id="neighbourStoryBtn" type="button">📚 История соседки</button>
+  <button class="btn" id="territoryBtn" type="button">🗺 Районы и группировки</button>
+  <button class="btn primary" id="yardStoryBtn" type="button">🏀 Чужой двор · история двух районов</button>
 </div>
 <link rel="stylesheet" href="js/evening-match.css">
 <link rel="stylesheet" href="js/cafe-stories.css?v=2">
@@ -1049,7 +1069,7 @@ body:has(#zkTodayPanel:not([hidden])) #hud #feed{visibility:hidden}
   <div id="cpHead" hidden><button class="btn" id="cpBack" aria-label="К списку диалогов">←</button><span id="cpHeadPhoto"></span><b id="cpHeadName"></b><span id="cpHeadSt"></span></div>
   <div id="contactTools" hidden></div>
   <div id="cpList"></div>
-  <div class="cp-in"><input type="text" id="cpInput" maxlength="240" placeholder="Сказать вслух" aria-label="Сообщение"><button class="btn primary" id="cpSend" aria-label="Отправить сообщение">➤</button></div>
+  <div class="cp-in"><button class="btn" id="sayBtn" type="button" title="Сказать вслух (Enter)">💬</button><input type="text" id="cpInput" maxlength="240" placeholder="Сказать вслух" aria-label="Сообщение"><button class="btn primary" id="cpSend" aria-label="Отправить сообщение">➤</button></div>
 </div>
 
 <div class="modal" id="loginModal" hidden>
@@ -1206,9 +1226,7 @@ body:has(#zkTodayPanel:not([hidden])) #hud #feed{visibility:hidden}
   <div class="box">
     <h2 id="menuTitle">Живая Казань</h2>
     <button class="btn" type="button" id="menuLogin" aria-haspopup="dialog" aria-controls="loginModal" hidden>Войти в игру</button>
-    <div class="row"><button class="btn primary" id="neighbourStoryBtn">📚 История соседки</button><button class="btn" id="territoryBtn">🗺 Районы и группировки</button></div>
-    <div class="row"><button class="btn primary" id="yardStoryBtn">🏀 Чужой двор · история двух районов</button></div>
-    <p>Казань целиком: настоящие улицы, дома и маршруты, жители, транспорт и другие игроки. Не только центр.</p>
+    <p>Казань целиком: настоящие улицы, дома и маршруты, жители, транспорт и другие игроки. Не только центр. Истории и сезон — в «Сегодня».</p>
     <div class="legend">
       <kbd>WASD</kbd><span>идти (Shift — бежать), клик по карте — пойти туда</span>
       <kbd>E</kbd><span>действие: поговорить, зайти, взять самокат, сесть в автобус</span>
@@ -1341,7 +1359,7 @@ body:has(#zkTodayPanel:not([hidden])) #hud #feed{visibility:hidden}
 <script src="js/sit-life.js?v=2"></script>
 <script src="js/bank.js"></script>
 <script src="js/metro.js"></script>
-<!-- данные второго программиста: вечера, задания и значки, магазин, районы -->
+<!-- данные города: вечера, задания и значки, магазин, районы -->
 <script src="js/daily.js"></script>
 <script src="js/quests.js"></script>
 <script src="js/shop.js"></script>
@@ -1356,7 +1374,7 @@ body:has(#zkTodayPanel:not([hidden])) #hud #feed{visibility:hidden}
 <script src="js/police-ride.js"></script>
 <script src="js/ambulance-ride.js"></script>
 <template id="zkLater"><script src="js/folk3.js"></script></template>
-<script src="js/faces.js?v=9"></script><script src="js/sky-slot.js"></script><script src="js/main.js?v=30"></script><script src="js/statue-showcase.js?v=3"></script><script src="js/statues.js?v=3"></script><script src="js/guards.js?v=1"></script><script src="js/errands.js"></script><script src="js/errand-run.js"></script><script src="js/guests.js"></script><script src="js/territories.js"></script><script src="js/yard-story.js"></script><script src="js/objectives.js?v=1"></script><script src="js/first-neighbor.js?v=1"></script><script src="js/courtyard-data.js"></script><script src="js/courtyard.js"></script><script src="js/realworld.js?v=2"></script><script src="js/shared-events.js"></script><script src="js/shared-layer.js"></script><script src="js/barista.js"></script><script src="js/taxi-players.js"></script><script src="js/fame.js?v=1"></script><script src="js/court-life.js"></script><script src="js/ui.js?v=6"></script><script src="js/park-life.js"></script><script src="js/city-bits.js?v=2"></script><script src="js/guests-play.js?v=4"></script><script src="js/taxi-talk.js?v=4"></script><script src="js/ride-frame.js"></script><script src="js/scene-look.js?v=2"></script><script src="js/street-look.js?v=3"></script><script src="js/hotels.js?v=7"></script><script src="js/counter.js?v=7"></script><script src="js/baths.js?v=3"></script><script src="js/bars.js?v=3"></script><script src="js/eats.js?v=2"></script><script src="js/bites.js?v=1"></script><script src="js/cafes.js?v=1"></script><script src="js/chains.js?v=2"></script><script src="js/dealers.js?v=2"></script>
+<script src="js/faces.js?v=9"></script><script src="js/sky-slot.js"></script><script src="js/main.js?v=30"></script><script src="js/statue-showcase.js?v=3"></script><script src="js/statues.js?v=3"></script><script src="js/guards.js?v=1"></script><script src="js/errands.js"></script><script src="js/errand-run.js"></script><script src="js/guests.js"></script><script src="js/onboarding.js"></script><script src="js/territories.js"></script><script src="js/yard-story.js"></script><script src="js/objectives.js?v=1"></script><script src="js/first-neighbor.js?v=1"></script><script src="js/courtyard-data.js"></script><script src="js/courtyard.js"></script><script src="js/realworld.js?v=2"></script><script src="js/shared-events.js"></script><script src="js/shared-layer.js"></script><script src="js/barista.js"></script><script src="js/taxi-players.js"></script><script src="js/fame.js?v=1"></script><script src="js/court-life.js"></script><script src="js/ui.js?v=6"></script><script src="js/park-life.js"></script><script src="js/city-bits.js?v=2"></script><script src="js/guests-play.js?v=4"></script><script src="js/taxi-talk.js?v=4"></script><script src="js/ride-frame.js"></script><script src="js/scene-look.js?v=2"></script><script src="js/street-look.js?v=3"></script><script src="js/hotels.js?v=7"></script><script src="js/counter.js?v=7"></script><script src="js/baths.js?v=3"></script><script src="js/bars.js?v=3"></script><script src="js/eats.js?v=2"></script><script src="js/bites.js?v=1"></script><script src="js/cafes.js?v=1"></script><script src="js/chains.js?v=2"></script><script src="js/dealers.js?v=2"></script>
 <script src="js/resident-notes.js"></script>
 <script src="js/resident-meet.js"></script>
 <script src="js/resident-life.js"></script>
@@ -1374,4 +1392,6 @@ body:has(#zkTodayPanel:not([hidden])) #hud #feed{visibility:hidden}
 <script src="js/patrols.js?v=6"></script>
 <script src="js/visits.js?v=7"></script>
 <script src="js/cafe-stories-data.js"></script><script src="js/cafe-stories-rules.js"></script><script src="js/cafe-stories.js"></script>
-<script src="js/nearby-places.js?v=3"></script><script src="js/club-beat.js"></script><script src="js/social-evenings.js"></script><script src="js/evening-match.js"></script>
+<script src="js/night-life.js"></script>
+<script src="js/local-goal.js"></script>
+<script src="js/nearby-places.js?v=4"></script><script src="js/club-beat.js"></script><script src="js/social-evenings.js"></script><script src="js/evening-match.js"></script>

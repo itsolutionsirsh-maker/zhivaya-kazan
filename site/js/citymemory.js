@@ -1,8 +1,8 @@
 // Город помнит игрока: поступки по игровым дням → вечером «Вечерняя Казань» в ленте и в телефоне,
 // на следующий день свои люди здороваются с намёком на вчерашнее, а разговор с ИИ знает, что о нём говорят.
-// Тексты — второго программиста: paper.js (cityPaper.templates), gossip.js (cityGossip), weather-lines.js (cityWeatherLines).
+// Тексты — данных города: paper.js (cityPaper.templates), gossip.js (cityGossip), weather-lines.js (cityWeatherLines).
 // Пока их нет или в них нет нужного kind — короткие запасные тексты ниже. Хранится в PROG.memory (уходит в аккаунт).
-// Список kind — задача 50 в docs/SYNC.md: helped carried fed bought tipped books crash hit fined drunk shift cold evicted moved prosecutor newcomer.
+// Список kind — слухи в docs/SYNC.md: helped carried fed bought tipped books crash hit fined drunk shift cold evicted moved prosecutor newcomer.
 const MEM={ready:false,t:0,talk:0,wx:90,lastWx:'',hour:null,day:null};
 // игрок уже начал (есть анкета) — до этого память не ведём
 function memPlaying(){try{if(localStorage.getItem('zk.profile'))return true;}catch(e){}return !!(player.name&&player.name!=='Гость');}

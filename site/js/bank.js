@@ -6,7 +6,7 @@ const RATE={dep:16,loan:28,loanDays:30,osago:8500,kasko:32000,repair:180,franchi
 function econDump(){const o={};for(const k of ['owed','dep','loan','osagoTill','kaskoTill','carCond','claim','dIn','dOut','day','era'])o[k]=ECON[k];return o;}
 function econApply(o){if(o&&typeof o==='object')for(const k in o)if(k in ECON)ECON[k]=o[k];ECON.last=null;
   if(o&&o.era!==2){const dd=ECON.day>0?clock.day-ECON.day:0;if(ECON.osagoTill)ECON.osagoTill+=dd;if(ECON.kaskoTill)ECON.kaskoTill+=dd;if(ECON.day>0)ECON.day=clock.day-1;ECON.era=2;}}   // переход на общие часы: номера дней сменились, страховки сохраняют оставшиеся дни
-// сообщение в телефон (лента «Сегодня» второго программиста), если он подключён; иначе — в ленту событий
+// сообщение в телефон (лента «Сегодня» данных города), если он подключён; иначе — в ленту событий
 function phoneNote(from,text,kind,alsoFeed){let ok=false;if(window.cityPhone&&typeof window.cityPhone.push==='function'){try{window.cityPhone.push({from,text,kind});ok=true;}catch(e){}}
   if(alsoFeed||!ok)addEvent(`${from}: ${text}`,kind==='fine'||kind==='debt'?'alert':'say');}
 // деньги, которые уже прошли через sitMoney: только отправить уведомление в телефон

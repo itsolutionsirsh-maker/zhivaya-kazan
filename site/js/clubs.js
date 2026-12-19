@@ -95,7 +95,7 @@ function clubEnter(src){
   if(!(interior&&src&&src.kind==='club'))return;
   clubPaint(interior,clubStyleOf(src.name));
   const c=clubByName(src.name);
-  if(c&&c.note)setHint(c.note+' Рамка у выхода — фото и гифка зала.');
+  if(c&&c.note)setHint(c.note+' На выходе можно сделать фото на память.');
 }
 function clubGate(src){
   const name=src&&src.name?src.name:'Клуб';
@@ -170,7 +170,7 @@ if(typeof drawFurniture==='function'){const clubDraw0=drawFurniture;drawFurnitur
 if(typeof spotAction==='function'){const clubSpot0=spotAction;spotAction=function(f,it){
   if(it&&it.kind==='club'&&f&&f.spot==='counter')return {label:'Бар: коктейли и закуски',run:()=>openOrder(f,it)};
   if(it&&it.kind==='club'&&f&&f.spot==='dance')return {label:'Потанцевать',run:()=>{player.mood=clamp(player.mood+12,0,100);player.energy=clamp(player.energy-8,0,100);spendTime(25);setHint('Танцпол. Настроение +12');addEvent(`Потанцевали в «${it.name}». Настроение +12`);}};
-  if(it&&it.kind==='club'&&f&&f.spot==='lens')return {label:'Фото и гифка зала',run:()=>openClubLook(it)};
+  if(it&&it.kind==='club'&&f&&f.spot==='lens')return {label:'Фото на память',run:()=>openClubLook(it)};
   return clubSpot0(f,it);};}
 if(typeof placeOrder==='function'){const clubOrder0=placeOrder;placeOrder=function(m,treat){const f=orderCtx&&orderCtx.f;const before=player.money;clubOrder0(m,treat);
   if(f&&f.spot==='counter'&&interior&&interior.kind==='club'&&player.money!==before){player.ix=f.x;player.iy=f.y+f.h/2+0.75;player.ihx=0;player.ihy=-1;}};}
@@ -256,7 +256,7 @@ function openClubList(){
   if(!box){
     if(!document.getElementById('clubCss')){const s=document.createElement('style');s.id='clubCss';s.textContent='@media (min-width:641px){#clubModal .ui-sheet-grip,#clubModal .ui-sheet-close{display:none}#clubList{max-height:46vh;overflow:auto}}';document.head.appendChild(s);}
     box=document.createElement('div');box.className='modal';box.id='clubModal';
-    box.innerHTML='<div class="box"><div class="ui-sheet-head"><span class="ui-sheet-grip"></span><h2>Ночные клубы</h2><button class="btn ui-sheet-close" id="clubClose" type="button" aria-label="Закрыть">×</button></div><div class="ui-sheet-body"><p>Десять залов в центре. На двери каждый раз жмут «есть 18». Фейс один на игрока: двоих из десяти охрана не пускает ни в один клуб. Двери с 17:00 до 6:00.</p><div id="clubList" class="order-list"></div></div><div class="ui-sheet-foot"><div class="row"><button class="btn" id="clubClose2" type="button">Закрыть</button></div></div></div>';
+    box.innerHTML='<div class="box"><div class="ui-sheet-head"><span class="ui-sheet-grip"></span><h2>Ночные клубы</h2><button class="btn ui-sheet-close" id="clubClose" type="button" aria-label="Закрыть">×</button></div><div class="ui-sheet-body"><p>Десять клубов в центре. На входе спрашивают паспорт: только 18+. Фейс-контроль строгий, пускают не всех. Двери открыты с 17:00 до 6:00.</p><div id="clubList" class="order-list"></div></div><div class="ui-sheet-foot"><div class="row"><button class="btn" id="clubClose2" type="button">Закрыть</button></div></div></div>';
     document.body.append(box);
     const shut=()=>{box.hidden=true;if(player)player.busy=false;};
     box.querySelector('#clubClose').onclick=shut;

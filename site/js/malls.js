@@ -137,7 +137,7 @@ function mallMount(){if(typeof world==='undefined'||!world||!world.pois||typeof 
     else{const o={x:xy[0],y:xy[1],t:'mall',n:m.n,st:'',i:(world.pseq=(world.pseq||0)+1)};world.pois.push(o);m.x=o.x;m.y=o.y;}}}
 function openMallList(){let box=document.getElementById('mallModal');
   if(!box){box=document.createElement('div');box.className='modal';box.id='mallModal';
-    box.innerHTML='<div class="box"><div class="ui-sheet-head"><span class="ui-sheet-grip"></span><h2>Торговые центры</h2><button class="btn ui-sheet-close" type="button" aria-label="Закрыть">×</button></div><div class="ui-sheet-body"><p>Одиннадцать центров по городу. Внизу витрины и фуд-корт, эскалатор ведёт в кино. С 10:00 до 22:00. Иконка 🏬 слева от компаса.</p><div class="order-list"></div></div><div class="ui-sheet-foot"><div class="row"><button class="btn" type="button">Закрыть</button></div></div></div>';
+    box.innerHTML='<div class="box"><div class="ui-sheet-head"><span class="ui-sheet-grip"></span><h2>Торговые центры</h2><button class="btn ui-sheet-close" type="button" aria-label="Закрыть">×</button></div><div class="ui-sheet-body"><p>Одиннадцать центров по городу. Внизу витрины и фуд-корт, эскалатор ведёт в кино. С 10:00 до 22:00. Найти их можно в «Куда сходить → Покупки».</p><div class="order-list"></div></div><div class="ui-sheet-foot"><div class="row"><button class="btn" type="button">Закрыть</button></div></div></div>';
     document.body.append(box);
     const shut=()=>{box.hidden=true;if(player)player.busy=false;};
     box.querySelector('.ui-sheet-close').onclick=shut;

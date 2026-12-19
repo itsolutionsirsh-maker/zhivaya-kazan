@@ -115,7 +115,7 @@ function uiFeedRemaining(at,now){return Math.max(0,5500-(now-at));}
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',enhanceToday,{once:true});else enhanceToday();
 
-  // Не закрываем обязательную анкету и конфликт двух устройств без их штатного действия.
+  // Анкету и конфликт двух устройств закрывает только их штатное действие: иначе прогресс можно потерять.
   const closes={cafeStoryModal:'cafeStoryClose',eveningMatchModal:'eveningMatchClose',socialModal:'socialClose',nearbyPlacesModal:'nearbyPlacesClose',errandsModal:'errandsClose',courtModal:'courtClose',courtyardModal:'courtyardClose',yardModal:'yardClose',territoryModal:'territoryClose',territoryMeeting:'territoryMeetingClose',howtoModal:'howtoClose',rallyModal:'rallyCancel',speechModal:'speechClose',questModal:'qClose',seasonModal:'seasonClose',routeModal:'rtClose',hotelModal:'hotelClose',orderModal:'orderClose',jobsModal:'jobsClose',bankModal:'bankClose',logModal:'logClose',chatModal:'chatClose',menuModal:'menuClose',shopModal:'shopClose',loginModal:'loginClose',inviteModal:'inviteClose',postcardModal:'postcardClose',tgIntro:'tgIntroSkip',adminModal:'adminClose'};
   closes.sceneLook='sceneLookClose';
   const modals=[...document.querySelectorAll('.modal')];
@@ -146,7 +146,7 @@ function uiFeedRemaining(at,now){return Math.max(0,5500-(now-at));}
     }
     new MutationObserver(()=>{
       if(!modal.hidden){box.scrollTop=0;body.scrollTop=0;setExpanded(false);}
-      else{start=null;box.style.translate='';}
+      else{start=null;box.style.translate='';modal.style.pointerEvents='';}
     }).observe(modal,{attributes:true,attributeFilter:['hidden']});
   }
   function bindDialogs(){
@@ -187,7 +187,10 @@ function uiFeedRemaining(at,now){return Math.max(0,5500-(now-at));}
     window.uiCloseDialog=function(){
       const panel=document.querySelector('dialog[open]')||topPanel(document.querySelectorAll('.modal,#zkTodayPanel,#chatPanel,#guardPanel,#guardAsk,#statuePanel'));
       if(!panel)return false;
-      if(['profileModal','otherDevModal','storyDialog','guardAsk'].includes(panel.id))return true;
+      if(['profileModal','otherDevModal','storyDialog','guardAsk'].includes(panel.id)){
+        if(panel.id==='otherDevModal'&&typeof setHint==='function')setHint('Сначала нажмите «Играть здесь»: иначе можно потерять прогресс с другого устройства.');
+        return true;
+      }
       const id=closes[panel.id]||extraCloses[panel.id]||panel.id.replace(/Modal$/,'')+'Close';
       const close=panel.querySelector('#'+id)||panel.querySelector('.ui-sheet-close,.ui-today-close');
       // Только штатное закрытие освобождает игрока, останавливает видео и таймеры.

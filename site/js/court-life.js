@@ -55,7 +55,7 @@
  $('courtCreate').onclick=()=>request('create');$('courtJoin').onclick=()=>request('join');$('courtSolo').onclick=()=>request('continue');$('courtLeave').onclick=()=>request('leave');$('courtRetry').onclick=async()=>{await request(null,true);if(!held&&game&&game.charged&&!retry)request('cancel');};$('courtClose').onclick=close;
  $('courtCopy').onclick=async()=>{if(!game)return;try{await navigator.clipboard.writeText('Живая Казань: приходи на площадку Руслана. Меню → Три броска. Код игры: '+game.code);$('courtNotice').textContent='Приглашение скопировано. Отправьте другу.';}catch(e){$('courtNotice').textContent='Передайте другу код '+game.code;}};
  $('courtRoute').onclick=()=>{const q=point();if(!q)return;close();openRouteModal({...q,n:'Площадка Руслана',kind:'Три броска'});};
- const menu=$('yardStoryBtn'),entry=document.createElement('button');entry.className='btn';entry.textContent='🏀 Три броска · с другом';entry.onclick=()=>{$('menuClose').click();open();};menu.after(entry);
+ const menu=$('yardStoryBtn'),entry=document.createElement('button');entry.id='courtLifeBtn';entry.className='btn';entry.textContent='🏀 Три броска · с другом';entry.hidden=!!(window.cityOnboard&&!cityOnboard.yardsOpen());entry.onclick=()=>{if(window.cityOnboard&&!cityOnboard.yardsOpen()){setHint('Три броска откроются вместе с историей двора.');return;}$('menuClose').click();open();};menu.after(entry);
  window.cityCourt={open,spot:plot};
  function sync(){const next=cityYardStory.snapshot();if(next?.choices?.repair==='net'&&story?.choices?.repair!=='net')repairAt=performance.now();story=next;}
  window.addEventListener('territorychange',sync);
