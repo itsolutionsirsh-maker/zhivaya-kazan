@@ -1,7 +1,7 @@
 // ===== Настоящая Казань: погода и оповещения МЧС с сервера (server/node/realworld.js) =====
 // Погода у всех одна, настоящая (MET Norway, подпись обязательна). Пока сервера нет или данные старые — своя случайная, как раньше.
 // Тревога — текст ГУ МЧС России по РТ слово в слово, с источником и временем. Игра ничего не придумывает и оповещение не заменяет:
-// плашка сверху, жители уходят с улиц, машин меньше. Реплики людей — из realworld-lines.js второго программиста (cityRealLines), если есть.
+// плашка сверху, жители уходят с улиц, машин меньше. Реплики людей — из realworld-lines.js данных города (cityRealLines), если есть.
 const RW={snap:null,t:0,min:false,key:'',endKey:'',sayT:0,credited:false};
 const RW_TITLE={drone:'Беспилотная опасность',missile:'Ракетная опасность'};
 function rwT(t){return t==null?'':(t>0?'+':t<0?'−':'')+Math.abs(t)+'°';}
@@ -67,7 +67,7 @@ $('#alertTitle')&&$('#alertTitle').addEventListener('click',()=>{if(RW.min){RW.m
 if(/^https?:/.test(location.protocol)){setTimeout(rwPoll,3000);setInterval(rwPoll,120000);setInterval(rwCheckStale,15000);}
 // во время тревоги прохожие рядом время от времени говорят спокойные фразы (если они есть в данных)
 if(typeof defWatch==='function')defWatch(dt=>{rwFirst();if(!rwAlertOn()||scene!=='city')return;RW.sayT-=dt||0;if(RW.sayT>0)return;RW.sayT=rnd(40,80);rwSay(['alert','during']);});
-// таксист, водитель автобуса и прохожие у большой улицы — о пробке и погоде (realworld-lines.js второго программиста), раз в минуту-полторы;
+// таксист, водитель автобуса и прохожие у большой улицы — о пробке и погоде (realworld-lines.js данных города), раз в минуту-полторы;
 // начало часа пик — строка в ленте (пробки по модели: rushHour и roadSlow)
 RW.tT=40;RW.rush=false;
 if(typeof defWatch==='function')defWatch(dt=>{RW.tT-=dt||0;if(RW.tT>0)return;RW.tT=rnd(60,100);

@@ -408,8 +408,8 @@ function openPlusList(kind){
     box=document.createElement('div');box.className='modal';box.id=id;
     const title=kind==='arena'?'Арены':'Рынки';
     const lead=kind==='arena'
-      ?'Ак Барс Арена — футбол «Рубина», внутри карточка и пенальти. Татнефть Арена — хоккей «Ак Барса», свет и толпа. Это не отдельная игра.'
-      :'Прилавки с чак-чаком, эчпочмаком и чаем. Ряды с едой с 8:00 до 22:00. У выхода — фото и гифка, как наливают чай.';
+      ?'Ак Барс Арена — футбол «Рубина»: трибуны, пенальти, кричалки. Татнефть Арена — хоккей «Ак Барса»: свет, лёд и полный зал. С 10:00 до 23:00.'
+      :'Прилавки с чак-чаком, эчпочмаком и чаем. Ряды с едой с 8:00 до 22:00. На выходе можно снять, как льют чай из самовара.';
     box.innerHTML=`<div class="box"><div class="ui-sheet-head"><span class="ui-sheet-grip"></span><h2>${title}</h2><button class="btn ui-sheet-close" type="button" aria-label="Закрыть">×</button></div><div class="ui-sheet-body"><p>${lead}</p><div class="order-list"></div></div><div class="ui-sheet-foot"><div class="row"><button class="btn" type="button">Закрыть</button></div></div></div>`;
     document.body.append(box);
     const shut=()=>{box.hidden=true;if(player)player.busy=false;};

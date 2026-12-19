@@ -22,6 +22,7 @@
   function near(place){const q=sidewalk(place);return !!(q&&scene==='city'&&!player.inside&&!player.vehicle&&!player.bus&&player.state==='ok'&&dist(player.x,player.y,q.x,q.y)<12);}
   function close(){modal.hidden=true;player.busy=busyBefore;}
   function open(id=null){
+    if(window.cityOnboard&&!cityOnboard.yardsOpen()){if(typeof setHint==='function')setHint('Чужой двор откроется, когда вас начнут узнавать во дворах.');return;}
     syncAccount();person=id&&D.people[id]?id:null;
     if(!$('menuModal').hidden)$('menuClose').click();if(!$('territoryModal').hidden)$('territoryClose').click();
     if(modal.hidden){busyBefore=player.busy;player.busy=true;modal.hidden=false;}

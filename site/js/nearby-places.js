@@ -3,8 +3,15 @@
   const extraKinds=new Set(['arena','bath','bazaar','club','mall','spa']);
   const publicBuilding=/^(cafe|bar|pub|biergarten|nightclub|club|restaurant|fast_food|retail|shop|commercial|mall|supermarket|museum|theatre|cinema|library|hotel|marketplace|sports_centre|stadium|church|cathedral|mosque|place_of_worship|station|train_station|bank|pharmacy|school|university|hospital)$/;
   const $=id=>document.getElementById(id);
-  const modal=$('nearbyPlacesModal'), list=$('nearbyPlacesList');
-  let wasBusy=false;
+  const modal=$('nearbyPlacesModal'), list=$('nearbyPlacesList'), tabs=$('nearbyPlacesTabs');
+  let wasBusy=false, hudTab='near', hudPlaces=[];
+  const PLACE_TABS=[
+    {id:'near',title:'Рядом',note:'Что в двух шагах'},
+    {id:'rest',title:'Отдых',note:'Попариться и выдохнуть',items:[['bathBtn','♨️ Бани'],['spaBtn','💆 Спа и массаж']]},
+    {id:'show',title:'Зрелища',note:'Матчи, сцена, толпа',items:[['arenaBtn','🏟 Арены'],['showBtn','🎭 Театры']]},
+    {id:'night',title:'Ночь',note:'Двери с 17:00 до 6:00',items:[['clubBtn','🎧 Ночные клубы']]},
+    {id:'shop',title:'Покупки',note:'Чак-чак, витрины, мотики',items:[['bazaarBtn','🧺 Рынки'],['mallBtn','🏬 Торговые центры'],['motoBtn','🏍 Мотосалон']]}
+  ];
 
   function onFoot(){
     return world&&scene==='city'&&!player.bus&&!player.vehicle&&!player.inside&&player.state==='ok';
@@ -108,6 +115,49 @@
     $('nearbyPlacesTitle').textContent=title;
     $('nearbyPlacesHint').textContent=description;
     list.replaceChildren();
+    if(tabs){tabs.hidden=true;tabs.replaceChildren();}
+  }
+  function paintTabs(){
+    if(!tabs)return;
+    tabs.hidden=false;tabs.replaceChildren();
+    for(const tab of PLACE_TABS){
+      const b=button(tab.title,()=>{hudTab=tab.id;showPlaces(hudPlaces,true);});
+      b.setAttribute('aria-selected',String(hudTab===tab.id));
+      if(hudTab===tab.id)b.className='btn primary';
+      tabs.append(b);
+    }
+  }
+  function openHudTab(){
+    const tab=PLACE_TABS.find(t=>t.id===hudTab)||PLACE_TABS[0];
+    heading('Куда сходить','Рядом и по всему городу');
+    paintTabs();
+    const note=document.createElement('p');note.className='nearby-tab-note';note.textContent=tab.note;list.append(note);
+    if(tab.id==='near'){
+      for(const place of hudPlaces)placeCard(place,place.n,list,false);
+      if(!hudPlaces.length)row('Рядом пока пусто','Можно поискать место по названию в навигаторе.');
+      const featured=document.createElement('div');
+      featured.className='nearby-featured';
+      if(window.CafeStoryData)featured.append(button('Истории на Баумана',openCafeStories));
+      if(window.socialEvenings?.available())featured.append(button('☕ Вечер вместе',()=>{close();window.socialEvenings.open();},true));
+      if(window.eveningMatch)featured.append(button('Совпадём в Казани?',()=>{close();window.eveningMatch.open();}));
+      featured.append(button('🍽 Рестораны Казани',openRestaurants,true));
+      if(window.Nightlife)featured.append(button('🌙 Ночная Казань',openNightlife,true));
+      list.append(featured);
+    }else{
+      const group=document.createElement('div');group.className='nearby-shortcuts';
+      for(const [id,title] of tab.items||[]){
+        const original=$(id);
+        if(original)group.append(button(title,()=>{close();original.click();}));
+      }
+      if(tab.id==='night'&&window.Nightlife)group.append(button('🌙 Ночная Казань',openNightlife,true));
+      if(window.cityNightLife?.cards)for(const card of window.cityNightLife.cards()){
+        const item=row(card.title,card.text);
+        if(card.run)item.append(button(card.label||'Пойти',()=>{close();card.run();},true));
+        group.append(item);
+      }
+      list.append(group);
+    }
+    open();
   }
   function row(title,detail,parent=list){
     const el=document.createElement('section'),name=document.createElement('b'),note=document.createElement('p');
@@ -139,9 +189,11 @@
   }
   function placeCard(place,title,parent=list,selected=false){
       const action=doorAction(place);
-      const status=poiOpen(place)?'Открыто':opensText(place);
+      const open=typeof poiOpen!=='function'||poiOpen(place);
+      const status=open?'Открыто':('Закрыто · '+(typeof opensText==='function'?opensText(place):'откроется позже'));
       const detail=kindName(place)+' · '+Math.max(1,Math.round(doorDistance(place)))+' м · '+status;
       const item=row(title,detail,parent);
+      if(!open)item.className=(item.className?item.className+' ':'')+'nearby-place is-closed';
       if(selected&&place.t==='cafe'&&window.CafeStoryData){
         const story=Object.values(CafeStoryData).find(s=>s.venue===place.n);
         if(story){
@@ -164,7 +216,7 @@
           item.append(dish);
         }
       }
-      if(action){
+      if(action&&open){
         item.append(button(action.label,()=>{
           close();
           const current=doorAction(place);
@@ -193,37 +245,11 @@
       }
   }
   function showPlaces(places,fromHud){
-    heading(fromHud?'Куда сходить':places.length===1?places[0].n:'Заведения рядом с точкой',
-      fromHud?'Заведения рядом':places.length>1?'Выберите нужное заведение.':
+    if(fromHud){hudPlaces=places||[];openHudTab();return;}
+    heading(places.length===1?places[0].n:'Заведения рядом с точкой',
+      places.length>1?'Выберите нужное заведение.':
       doorDistance(places[0])<11?(onFoot()?'Вы у входа':'Выйдите из транспорта, чтобы войти.'):'Выберите, как добраться до входа.');
-    for(const place of places)placeCard(place,places.length===1&&!fromHud?null:place.n,list,places.length===1&&!fromHud);
-    if(fromHud){
-      if(!places.length)row('Рядом пока пусто','Можно поискать место по названию в навигаторе.');
-      const group=document.createElement('div'),directory=document.createElement('details'),summary=document.createElement('summary');
-      group.className='nearby-shortcuts';
-      directory.className='nearby-directory';
-      summary.textContent='Все разделы';
-      directory.append(summary,group);
-      for(const [id,title] of [
-        ['routeBtn','Поиск по городу'],['errandBtn','Поручения'],['questBtn','Задания'],
-        ['jobsBtn','Работа и жильё'],['homeBtn','Домой'],['sayBtn','Сказать вслух'],
-        ['logBtn','Журнал'],['arenaBtn','Арены'],['bathBtn','Бани'],['spaBtn','Спа и массаж'],
-        ['showBtn','Театры'],['bazaarBtn','Рынки'],['clubBtn','Ночные клубы'],
-        ['mallBtn','Торговые центры'],['motoBtn','Мотосалон'],['analyticsBtn','Аналитика']
-      ]){
-        const original=$(id);
-        if(original&&!original.hidden&&!original.disabled)group.append(button(title,()=>{close();original.click();}));
-      }
-      list.prepend(directory);
-      const featured=document.createElement('div');
-      featured.className='nearby-featured';
-      if(window.CafeStoryData)featured.append(button('Истории на Баумана',openCafeStories));
-      if(window.socialEvenings?.available())featured.append(button('☕ Вечер вместе',()=>{close();window.socialEvenings.open();},true));
-      if(window.eveningMatch)featured.append(button('Совпадём в Казани?',()=>{close();window.eveningMatch.open();}));
-      featured.append(button('🍽 Рестораны Казани',openRestaurants,true));
-      if(window.Nightlife)featured.append(button('🌙 Ночная Казань',openNightlife,true));
-      list.prepend(featured);
-    }
+    for(const place of places)placeCard(place,places.length===1?null:place.n,list,places.length===1);
     open();
   }
   function openRestaurants(){
@@ -312,6 +338,7 @@
       if(place&&dist(x,y,place.x,place.y)<=95&&!nearby.some(p=>poiBuilding(p)===b))nearby.push(place);
     });
     const places=unique(nearby.sort((a,b)=>doorDistance(a)-doorDistance(b))).slice(0,12);
+    hudTab='near';
     showPlaces(places,true);
   }
   function mapTap(x,y){

@@ -118,6 +118,26 @@ test('the errand board distinguishes later today, tomorrow and exhausted daily q
   assert.equal(nextOpening([],12,()=>false,false),null);
 });
 
+test('overnight errands stay open after midnight and point to the evening start',()=>{
+  const jobs=[{id:'night',hours:[22,2]},{id:'dawn',hours:[2,5]}];
+  const hourIn=(h,hr)=>hr[0]<hr[1]?h>=hr[0]&&h<hr[1]:h>=hr[0]||h<hr[1];
+  assert.equal(hourIn(23,[22,2]),true);
+  assert.equal(hourIn(1.5,[22,2]),true);
+  assert.equal(hourIn(3,[22,2]),false);
+  assert.deepEqual(nextOpening(jobs,21,()=>false,false),{hour:22,tomorrow:false});
+});
+
+test('a closed nearby venue stays a card with a route, not a raw closed-door label',()=>{
+  const {c,places,buttons}=setup();
+  places.push({x:8,y:0,t:'cafe',n:'Полкан',closed:true});
+  c.poiAction=p=>({label:p.closed?`${p.n} закрыто · откроется в 9:15`:'Зайти в '+p.n,run(){}});
+  c.closedAction=p=>p.closed?{label:`${p.n} закрыто · откроется в 9:15`,run(){}}:null;
+  assert.equal(c.cityNearbyPlaces.mapTap(8,0),true);
+  const labels=buttons().map(b=>b.textContent);
+  assert.equal(labels.some(t=>/закрыто ·/.test(t)),false);
+  assert.ok(labels.includes('Маршрут ко входу')||labels.includes('Как добраться'));
+});
+
 test('a venue selected across town keeps its identity until the player reaches the door',()=>{
   const {c,places,buttons,events,modal}=setup();
   const cafe={n:'Чайная',t:'cafe',x:8,y:0};

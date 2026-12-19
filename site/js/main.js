@@ -50,7 +50,7 @@ function spawnAll(){
   const homes=world.buildings.filter(b=>(b.t===''||b.t==='apartments'||b.t==='residential')&&b.h>=3&&dist(b.cx,b.cy,player.x,player.y)<400);player.home=homes.length?pick(homes):null;
   spawnRentals(player.x,player.y);}
 // ---------- свой район: в анкете игрок выбирает, где живёт, и начинает во дворе жилого дома там ----------
-// Точка — двор из home-spots.js второго программиста (cityHomeSpots, district — id жилого района) или центр района из districts.js; дом — ближайший жилой.
+// Точка — двор из home-spots.js данных города (cityHomeSpots, district — id жилого района) или центр района из districts.js; дом — ближайший жилой.
 const HOME_T=new Set(['','apartments','residential','house','detached','semidetached_house','terrace','dormitory']);
 function homeDistricts(){const ds=window.cityDistricts||[],bb=world.bbox,admin={};for(const d of ds)if(!d.parent)admin[d.id]=d.name;
   return ds.filter(d=>d.parent&&Array.isArray(d.center)).map(d=>{const q=llToXY(d.center);return {id:d.id,name:d.name,parent:admin[d.parent]||'',x:q[0],y:q[1]};}).filter(d=>d.x>bb[0]-500&&d.x<bb[2]+500&&d.y>bb[1]-500&&d.y<bb[3]+500);}
@@ -140,7 +140,7 @@ function findAction(){
   const ra=rallyAction();if(ra&&!/^Собрать/.test(ra.label))return ra;
   {const ma=typeof metroAction==='function'?metroAction():null;if(ma&&ma.d<3.5)return ma;}   // у самого знака «М» вход важнее разговора
   let best=null,bd=1e9;
-  for(const w of walkers){if(w.bus||w.state==='hurt'||w.inside||(companion&&w===companion.w))continue;const d=dist(w.x,w.y,player.x,player.y);if(w.role==='guard'&&d>2.2)continue;if(d<5&&d<bd){bd=d;best={label:`Поговорить: ${w.p.name}, ${w.role==='police'?'полиция':w.role==='guard'?'охранник':w.role==='courier'?'курьер':w.p.job}`,run:()=>openChat(w)};actTarget(best,w,'person');}}
+  for(const w of walkers){if(w.bus||w.state==='hurt'||w.inside||(companion&&w===companion.w))continue;if(typeof alignPersonaGender==='function')alignPersonaGender(w.p);const d=dist(w.x,w.y,player.x,player.y);if(w.role==='guard'&&d>2.2)continue;if(d<5&&d<bd){bd=d;best={label:`Поговорить: ${w.p.name}, ${w.role==='police'?'полиция':w.role==='guard'?'охранник':w.role==='courier'?'курьер':w.p.job}`,run:()=>openChat(w)};actTarget(best,w,'person');}}
   if(best)return best;
   for(const r of rentals){const d=dist(r.x,r.y,player.x,player.y);if(d<4&&d<bd){bd=d;best={label:`Взять ${VEH[r.kind].label} · ${VEH[r.kind].start} ₽ + ${VEH[r.kind].perMin} ₽/игр. мин`,run:()=>enterVehicle(r)};actTarget(best,r,isLightVehicle(r.kind)?r.kind:'share');}}
   if(ownCar&&ownCar.parked){const d=dist(ownCar.x,ownCar.y,player.x,player.y);if(d<4.5&&d<bd){bd=d;best=(typeof ECON!=='undefined'&&ECON.carCond<12)?repairAction(true):{label:`Сесть в ${ownCar.model||'свою машину'}${typeof ECON!=='undefined'&&ECON.carCond<60?' · '+Math.round(ECON.carCond)+'%':''}`,run:()=>enterVehicle(ownCar)};actTarget(best,ownCar,'own');}}
@@ -445,7 +445,7 @@ function showHowto(){
   if(typeof TG!=='undefined'&&TG.on&&typeof tgIntroShow==='function')return tgIntroShow();
   $('#howtoModal').hidden=false;player.busy=true;
 }
-$('#neighbourStoryBtn').addEventListener('click',()=>{$('#menuModal').hidden=true;player.busy=false;neighbourStoryOpen();});
+$('#neighbourStoryBtn').addEventListener('click',()=>{$('#menuModal').hidden=true;if(window.cityPhone)window.cityPhone.close();player.busy=false;neighbourStoryOpen();});
 $('#howtoClose').addEventListener('click',()=>{
   if(howtoOrigin)return closeWalkTip();
   $('#howtoModal').hidden=true;player.busy=false;

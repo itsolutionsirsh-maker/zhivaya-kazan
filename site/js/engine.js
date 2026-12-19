@@ -1,5 +1,5 @@
 // ===== Движок заданий, значков, вечерних событий и районов =====
-// Данные пишет второй программист: quests.js (cityQuests, cityAchievements), daily.js (cityDaily), districts.js (cityDistricts).
+// Данные города: quests.js (cityQuests, cityAchievements), daily.js (cityDaily), districts.js (cityDistricts).
 // Здесь — только учёт: что игрок сделал (метро, автобус, кафе, разговор, помощь…), задания дня, значки, вечерние сборы, «вы в районе …».
 // Учёт подключается обёртками вокруг уже существующих функций игры — чужие файлы не правим.
 const PROG_KEY='zk.prog';
@@ -58,7 +58,7 @@ function questDone(q){PROG.q.done.push(q.id);const r=q.reward||{};if(r.money)pla
 
 // ---------- значки ----------
 function adminIds(){return new Set((window.cityDistricts||[]).filter(d=>d.kind==='admin').map(d=>d.id));}
-function achValue(a){if(a.id==='metro-all')return PROG.metroSt.length;if(a.check==='districts'){const A=adminIds();return new Set(PROG.seenA.concat(PROG.seenD).filter(id=>A.has(id))).size;}if(a.check==='talk'&&/восем|все/i.test(a.title+a.text))return PROG.folk.length;
+function achValue(a){if(a.id==='metro-all')return PROG.metroSt.length;if(a.check==='goal')return PROG.ach[a.id]?1:0;if(a.check==='districts'){const A=adminIds();return new Set(PROG.seenA.concat(PROG.seenD).filter(id=>A.has(id))).size;}if(a.check==='talk'&&/восем|все/i.test(a.title+a.text))return PROG.folk.length;
   if(a.check==='money')return Math.floor(player.money||0);if(a.check==='days')return PROG.days.streak||0;return PROG.c[a.check]||0;}
 function achNeed(a){if(a.id==='metro-all')return typeof METRO_LINE!=='undefined'?METRO_LINE.filter(s=>s.ll).length:a.n||1;if(a.check==='districts'&&a.all)return adminIds().size||a.n||1;return a.n||1;}
 function achCheck(){for(const a of window.cityAchievements||[]){if(PROG.ach[a.id])continue;if(achValue(a)>=achNeed(a)){PROG.ach[a.id]=Date.now();seasonXP(SEASON_XP.badge,'новый значок');
@@ -176,7 +176,7 @@ function engineInit(){
   wrap('placeOrder',(r,a,pre)=>{if(pre&&player.money<pre.m)cityTrack('eat',placeInfo(pre.n,pre.k));},()=>orderCtx?{m:player.money,n:orderCtx.it.name,k:orderCtx.it.kind}:null);
   wrap('enterInterior',(r,a)=>{const s=a[0]||{};if(s.kind!=='metro'&&s.kind!=='home')cityTrack('visit',placeInfo(s.name,s.kind));});
   wrap('openBank',(r,a)=>{if(a[0]==='atm')cityTrack('atm');});
-  wrap('openChat',(r,a)=>{const w=a[0];if(w&&w.folk)cityTrack('talk',{folk:w.folk});});
+  wrap('openChat',(r,a)=>{const w=a[0];if(w)cityTrack('talk',w.folk?{folk:w.folk}:{});});
   wrap('sitRep',(r,a)=>{if(a[0]>0&&!ENG.quiet)cityTrack('help');});
   wrap('netSend',(r,a)=>{if(r)cityTrack('chat',{to:a[0]||''});});
   wrap('shiftEnd',(r,a)=>{ENG.quiet=false;const j=a[0];if(j&&j.len&&j.present/(j.len*60)>=0.7)cityTrack('work');},()=>{ENG.quiet=true;});   // репутация за смену — не «помощь»
@@ -186,11 +186,16 @@ function engineTick(dt){walkTick(dt);eventsTick(dt);districtsTick(dt);}
 
 // ---------- окно «Задания» ----------
 function updateQuestBtn(){const b=$('#questBtn');if(!b)return;if(tutActive()){b.textContent='👣'+(PROG.tut.i+1);b.title='Первые шаги';return;}const n=PROG.q.ids.length-PROG.q.done.length;b.textContent=n>0?'🎯'+n:'🎯';b.title=n>0?`Задания на сегодня: осталось ${n}`:'Задания на сегодня сделаны';}
-function openQuests(){questsRoll();const box=$('#qList');box.innerHTML='';const sb=$('#qSeason');if(sb){sb.innerHTML='';if(!tutActive())seasonCard(sb);}
+function openQuests(){questsRoll();const box=$('#qList');box.innerHTML='';const sb=$('#qSeason');if(sb){sb.innerHTML='';if(!tutActive()||(window.cityOnboard&&cityOnboard.questsOpen()))seasonCard(sb);}
+  const questsReady=!window.cityOnboard||cityOnboard.questsOpen();
   $('#qTitle').textContent=tutActive()?'Первые шаги':'Задания на сегодня';$('#qSub').textContent=tutActive()?`${tutList().length} коротких шагов, чтобы освоиться в городе. За каждый — немного денег.`:'Три задания в сутки (по Москве). Чем дольше играете, тем интереснее.';
+  if(window.cityLocalGoal?.paintQuests)window.cityLocalGoal.paintQuests(box);
   if(tutActive()){const L=tutList();L.forEach((t,i)=>{const el=document.createElement('div');el.className='rt-card';const h=document.createElement('b');h.textContent=(i<PROG.tut.i?'✅ ':i===PROG.tut.i?'👣 ':'· ')+t.title;const x=document.createElement('span');x.textContent=i===PROG.tut.i?(t.text||''):'';el.append(h,x);if(i>PROG.tut.i)el.style.opacity='.5';box.append(el);});
     const sk=document.createElement('button');sk.className='btn';sk.textContent='Пропустить обучение';sk.addEventListener('click',()=>{PROG.tut.end=true;progSave();updateQuestBtn();openQuests();});box.append(sk);
-    $('#qAch').textContent='Пройдите первые шаги — потом каждый день будут три задания.';$('#questModal').hidden=false;player.busy=true;return;}
+    if(questsReady){const h=document.createElement('h3');h.className='sub';h.textContent='Задания дня';box.append(h);for(const q of questsToday()){const done=PROG.q.done.includes(q.id);const n=Math.min(PROG.q.p[q.id]||0,q.n||1);const el=document.createElement('div');el.className='rt-card';
+      const title=document.createElement('b');title.textContent=(done?'✅ ':'🎯 ')+q.title;const t=document.createElement('span');t.textContent=q.text||'';
+      el.append(title,t);box.append(el);}}
+    $('#qAch').textContent=questsReady?'Задания дня уже можно брать. Первые шаги можно закончить в своём темпе.':'Пройдите первые шаги — потом каждый день будут три задания.';$('#questModal').hidden=false;player.busy=true;return;}
   for(const q of questsToday()){const done=PROG.q.done.includes(q.id);const n=Math.min(PROG.q.p[q.id]||0,q.n||1);const el=document.createElement('div');el.className='rt-card';
     const h=document.createElement('b');h.textContent=(done?'✅ ':'🎯 ')+q.title;const t=document.createElement('span');t.textContent=q.text||'';
     const p=document.createElement('span');const r=q.reward||{};p.textContent=(done?'Готово':`${q.check==='walk'?Math.round(n)+' из '+q.n+' м':n+' из '+(q.n||1)}`)+' · награда '+(r.money?fmtMoney(r.money):'')+(r.mood?' и настроение':'')+(seasonOn()?` · ❄️ ${q.xp||SEASON_XP.quest} опыта`:'');

@@ -134,7 +134,7 @@ function spaMount(){if(typeof world==='undefined'||!world||!world.pois||typeof l
     else{const o={x:xy[0],y:xy[1],t:'spa',n:s.n,st:'',i:(world.pseq=(world.pseq||0)+1)};world.pois.push(o);s.x=o.x;s.y=o.y;}}}
 function openSpaList(){let box=document.getElementById('spaModal');
   if(!box){box=document.createElement('div');box.className='modal';box.id='spaModal';
-    box.innerHTML='<div class="box"><div class="ui-sheet-head"><span class="ui-sheet-grip"></span><h2>Спа и массаж</h2><button class="btn ui-sheet-close" type="button" aria-label="Закрыть">×</button></div><div class="ui-sheet-body"><p>Двадцать залов по городу. В сеанс входят кушетка, джакузи и чай. Мастера в закрытой форме. С 10:00 до 22:00. Рамка у выхода — фото и гифка пустого зала.</p><div class="order-list"></div></div><div class="ui-sheet-foot"><div class="row"><button class="btn" type="button">Закрыть</button></div></div></div>';
+    box.innerHTML='<div class="box"><div class="ui-sheet-head"><span class="ui-sheet-grip"></span><h2>Спа и массаж</h2><button class="btn ui-sheet-close" type="button" aria-label="Закрыть">×</button></div><div class="ui-sheet-body"><p>Двадцать салонов по городу. В сеансе массаж, джакузи и чай с травами. С 10:00 до 22:00. На выходе можно сделать фото на память.</p><div class="order-list"></div></div><div class="ui-sheet-foot"><div class="row"><button class="btn" type="button">Закрыть</button></div></div></div>';
     document.body.append(box);
     const shut=()=>{box.hidden=true;if(player)player.busy=false;};
     box.querySelector('.ui-sheet-close').onclick=shut;

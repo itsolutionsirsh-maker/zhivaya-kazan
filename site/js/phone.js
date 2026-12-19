@@ -49,9 +49,10 @@
   function updateBadge(){
     const api=window.residentLife,unread=api?.unread()||[];
     const fresh=Math.max(0,(life().inbox||[]).length-seenInbox);
-    btn.textContent=unread.length?'Сегодня · '+api.label(unread[0]):'Сегодня'+(fresh?' · '+fresh:'');
+    const compact=typeof matchMedia==='function'&&matchMedia('(max-width:640px)').matches;
+    btn.textContent=compact?'📅':(unread.length?'Сегодня · '+api.label(unread[0]):'Сегодня'+(fresh?' · '+fresh:''));
+    btn.setAttribute('aria-label',unread.length?'Сегодня. Вам пишет '+api.label(unread[0]):(fresh?'Сегодня · '+fresh:'Сегодня'));
     btn.classList.toggle('has-letter',!!unread.length);
-    btn.setAttribute('aria-label',unread.length?'Сегодня. Вам пишет '+api.label(unread[0]):btn.textContent);
   }
   function contactInfo(id){
     const live=typeof FOLK!=='undefined'&&FOLK.list.find(f=>f.id===id);
@@ -178,17 +179,27 @@
     return ['Телефон молчит. Так и бывает, пока город вас не знает.'];
   }
 
-  const btn=document.createElement('button');
-  btn.type='button'; btn.id='zkToday'; btn.textContent='Сегодня';
-  btn.style.cssText='position:fixed;left:16px;top:78px;z-index:19;border:0;border-radius:999px;padding:12px 16px;min-height:44px;min-width:44px;background:rgba(19,32,25,.5);color:#EEF3EE;border:1px solid rgba(255,255,255,.16);font:600 14px/1.2 "IBM Plex Sans",system-ui;box-shadow:0 8px 24px rgba(0,0,0,.28);cursor:pointer;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);text-shadow:0 1px 2px rgba(0,0,0,.8)';
+  const btn=(typeof document.getElementById==='function'&&document.getElementById('zkToday'))||document.createElement('button');
+  btn.type='button'; btn.id='zkToday'; if(!btn.textContent)btn.textContent='Сегодня';
+  if(btn.classList&&typeof btn.classList.contains==='function'){if(!btn.classList.contains('btn'))btn.className=(btn.className?btn.className+' ':'')+'btn';}
+  else if(!btn.className)btn.className='btn';
   const panel=document.createElement('section');
   panel.id='zkTodayPanel';
   panel.hidden=true;
-  panel.style.cssText='position:fixed;left:16px;top:130px;z-index:19;width:min(320px,calc(100vw - 32px));max-height:60vh;overflow:auto;overflow-wrap:anywhere;word-break:break-word;background:#f6f1e6;color:#1c241f;border-radius:18px;padding:14px 14px 12px;box-shadow:0 16px 40px rgba(0,0,0,.28);font:15px/1.45 "IBM Plex Sans",system-ui';
+  panel.style.cssText='position:fixed;left:16px;top:78px;z-index:19;width:min(360px,calc(100vw - 32px));max-height:70vh;overflow:auto;overflow-wrap:anywhere;word-break:break-word;background:#f6f1e6;color:#1c241f;border-radius:18px;padding:14px 14px 12px;box-shadow:0 16px 40px rgba(0,0,0,.28);font:15px/1.45 "IBM Plex Sans",system-ui';
   const fit=document.createElement('style');
-  fit.textContent='@media (max-width:640px){#zkToday{top:148px!important}#zkTodayPanel{top:204px!important}}';
+  fit.textContent='@media (max-width:640px){#zkTodayPanel{top:auto!important}}';
   let tab='feed';
-  function mount(){if(!document.body||btn.parentNode) return; document.head.append(fit); (document.querySelector('#hud .mid')||document.body).append(btn);document.body.append(panel);}
+  function mount(){
+    if(!document.body||panel.parentNode) return;
+    document.head.append(fit);
+    if(!btn.parentNode){
+      const clock=document.querySelector&&document.querySelector('#hud .clock');
+      if(clock&&clock.append)clock.append(btn);
+      else ((document.querySelector&&document.querySelector('#hud .mid'))||document.body).append(btn);
+    }
+    document.body.append(panel);
+  }
   function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
   function tabBtn(id,label){
     const on=tab===id;
@@ -206,6 +217,8 @@
     if(sky!==shownWeather){panel.querySelector('[data-city-weather]').textContent=sky;shownWeather=sky;}
   }
   function draw(){
+    const dock=typeof document.getElementById==='function'?document.getElementById('todayStoryDock'):null;
+    if(dock&&document.body&&dock.parentNode!==document.body)document.body.append(dock);
     const t=when(), L=life();
     const sky=typeof weatherLabel==='function'?weatherLabel():'ясно';
     const head=dateLabel(t);
@@ -233,6 +246,17 @@
     if(tab==='people')drawPeople();
     updateBadge();
     if(tab==='feed'&&richInbox)panel.querySelector('#storyPhoneInbox').append(storyUI.inbox(L.inbox||[]));
+    if(tab==='feed'){
+      const dock=typeof document.getElementById==='function'?document.getElementById('todayStoryDock'):null;
+      if(dock){
+        dock.hidden=false;
+        dock.style.cssText='display:flex;flex-wrap:wrap;gap:8px;margin:10px 0';
+        panel.append(dock);
+      }
+      if(window.cityOnboard?.paintToday)window.cityOnboard.paintToday(panel);
+      if(window.cityLocalGoal?.paintToday)window.cityLocalGoal.paintToday(panel);
+      if(window.cityNightLife?.paintToday)window.cityNightLife.paintToday(panel);
+    }
     if(shots){
       const box=panel.querySelector('#shotList');
       let list=[];try{list=JSON.parse(localStorage.getItem('zk.photos')||'[]')||[];}catch(e){list=[];}

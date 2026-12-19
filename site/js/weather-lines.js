@@ -1,4 +1,4 @@
-// Фразы жителей под настоящую погоду. Только данные.
+// Фразы жителей под настоящую погоду. Данные.
 // when: snow, firstsnow, ice, frost, rain, heat, fog, wind.
 // 6–8 фраз на вид, до 90 знаков.
 window.cityWeatherLines=[

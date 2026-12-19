@@ -2,7 +2,7 @@
 (function(){
   'use strict';
   const R=TerritoryRules,$id=id=>document.getElementById(id),modal=$id('territoryModal'),meeting=$id('territoryMeeting');
-  // названия и голоса группировок — второй программист (gangs.js, window.cityGangs, задача 52); без файла — временные тексты ниже
+  // названия и голоса группировок — gangs.js, window.cityGangs; без файла — временные тексты ниже
   const GD=window.cityGangs||null;if(GD&&GD.factions)for(const [id,f] of Object.entries(GD.factions))if(R.factions[id]&&f&&f.name)R.factions[id].name=f.name;
   const gPick=(list,seed,k)=>list&&list.length?list[hashStr(String(seed)+':'+(k||''))%list.length]:null;   // одна и та же встреча — те же слова и после перезагрузки
   const gLine=(key,seed)=>gPick(GD&&GD.lines&&GD.lines[key],seed,key);
@@ -83,7 +83,7 @@
     const ll=world&&R.lonLat(player.x,player.y,world.meta),pin=$id('territoryPin');pin.style.display=local?'':'none';if(ll)pin.setAttribute('transform','translate('+projection(...ll).join(' ')+')');
     if(!available()&&!pending)notice(token()?'Для вступления нужен сервер города. Карта работает и без связи.':messages.auth);renderButtons();
   }
-  function openMap(){changedAccount();if(!$id('menuModal').hidden)$id('menuClose').click();busyBefore=player.busy;player.busy=true;modal.hidden=false;updateLocal();selected=local?local.id:'vahitovsky';renderMap();request();}
+  function openMap(){if(window.cityOnboard&&!cityOnboard.yardsOpen()){if(typeof setHint==='function')setHint('Районы и группировки откроются позже — сначала обживитесь в городе.');return;}changedAccount();if(!$id('menuModal').hidden)$id('menuClose').click();busyBefore=player.busy;player.busy=true;modal.hidden=false;updateLocal();selected=local?local.id:'vahitovsky';renderMap();request();}
   function closeMap(){modal.hidden=true;player.busy=busyBefore;}
   function closeMeeting(){meeting.hidden=true;if(meetingId){player.busy=busyBefore;meetingId=null;}if(actorSit){endSit(actorSit);actorSit=null;}}
   function renderMeeting(){

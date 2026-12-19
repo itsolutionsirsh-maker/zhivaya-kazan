@@ -1,15 +1,32 @@
 // ===== Жители, машины, транспорт, происшествия =====
 const NAMES_M=['Айрат','Ильдар','Марат','Рустем','Данил','Тимур','Артур','Руслан','Камиль','Булат','Ильнур','Наиль','Эмиль','Радик','Ринат','Саша','Дима','Антон','Фарид','Ленар','Ильяс','Ravil'.replace('Ravil','Равиль')];
 const NAMES_F=['Гузель','Алсу','Ляйсан','Диляра','Аня','Карина','Эльвира','Регина','Зиля','Дина','Алина','Лейсан','Лиля','Милана','Ирина','Кристина','Айгуль','Чулпан','Полина','Наташа','Алия','Рамиля'];
-const JOBS=['студент КФУ','бариста в кофейне на Баумана','курьер','бухгалтер','таксист','учитель математики','программист','продавец в «Бахетле»','пенсионер, бывший инженер КАПО','экскурсовод по Кремлю','врач в РКБ','дизайнер','официант','мама в декрете','маркетолог','сантехник','юрист','повар, делает лучшие эчпочмаки','журналист','музыкант','риелтор','водитель трамвая','фотограф','парикмахер'];
-const TRAITS=['весёлый и болтливый','вечно спешит','ворчливый, но добрый','мечтатель','очень вежливый','любит давать советы','немного стеснительный','обожает Казань и рассказывает о ней','скептик','спортивный, бегает по набережной','сплетник, знает все новости района','философ'];
+const JOBS_ANY=['студент КФУ','бариста в кофейне на Баумана','курьер','бухгалтер','таксист','учитель математики','программист','продавец в «Бахетле»','экскурсовод по Кремлю','врач в РКБ','дизайнер','официант','маркетолог','сантехник','юрист','повар, делает лучшие эчпочмаки','журналист','музыкант','риелтор','водитель трамвая','фотограф','парикмахер'];
+const JOBS_M=JOBS_ANY.concat(['пенсионер, бывший инженер КАПО','папа в декрете']);
+const JOBS_F=JOBS_ANY.concat(['пенсионерка, бывший инженер КАПО','мама в декрете']);
+const JOBS=JOBS_M.concat(JOBS_F.filter(j=>!JOBS_M.includes(j)));
+const TRAITS_M=['весёлый и болтливый','вечно спешит','ворчливый, но добрый','мечтатель','очень вежливый','любит давать советы','немного стеснительный','обожает Казань и рассказывает о ней','скептик','спортивный, бегает по набережной','сплетник, знает все новости района','философ'];
+const TRAITS_F=['весёлая и болтливая','вечно спешит','ворчливая, но добрая','мечтательница','очень вежливая','любит давать советы','немного стеснительная','обожает Казань и рассказывает о ней','скептик','спортивная, бегает по набережной','сплетница, знает все новости района','философ'];
+const TRAITS=TRAITS_M.concat(TRAITS_F.filter(t=>!TRAITS_M.includes(t)));
+const JOB_FEMALE=/мама в декрете|пенсионерка|учительница|медсестра|продавщица/;
+const JOB_MALE=/папа в декрете|пенсионер,|сотрудник полиции|охранник/;
+function jobFitsGender(job,female){
+  const j=String(job||'');
+  if(female)return !JOB_MALE.test(j);
+  return !JOB_FEMALE.test(j);
+}
+function personaJob(female,role){
+  if(role==='police')return 'сотрудник полиции, патрульно-постовая служба';
+  if(role==='guard')return 'охранник';
+  if(role==='courier')return 'курьер на самокате';
+  return pick(female?JOBS_F:JOBS_M);
+}
 const MOODS=['хорошее','отличное','так себе','задумчивое','уставшее','праздничное','тревожное'];
 const CLOTHES=['#D64545','#E07B39','#3E8ED0','#2F9E6B','#8E44AD','#C2185B','#1E88E5','#F4B400','#5D4037','#00897B','#37474F','#6D4C41','#283593','#AD1457','#ECEFF1','#212121','#7CB342','#546E7A','#B0BEC5','#4E342E'];
 const SKINS=['#F1D3B5','#E8C4A0','#D9A986','#C58B63','#F4DCC4'];
 const HAIRS=['#2B1B12','#4A2E1C','#6B4A2E','#9A7B52','#C9A86A','#1A1A1A','#8C8C8C','#3E2723'];
 let nextId=1;
-function makePersona(role){const f=Math.random()<0.5;const name=pick(f?NAMES_F:NAMES_M);let job=pick(JOBS);
-  if(role==='police')job='сотрудник полиции, патрульно-постовая служба';if(role==='guard')job='охранник';if(role==='courier')job='курьер на самокате';
+function makePersona(role){const f=Math.random()<0.5;const name=pick(f?NAMES_F:NAMES_M);let job=personaJob(f,role);
   const clothes=role==='police'?'#2B3F8C':role==='guard'?'#1E1E1E':role==='courier'?'#F4B400':pick(CLOTHES);
   const roll=Math.random();
   let age=roll<0.7?Math.floor(rnd(20,36)):roll<0.9?Math.floor(rnd(36,50)):Math.floor(rnd(50,68));
@@ -19,7 +36,17 @@ function makePersona(role){const f=Math.random()<0.5;const name=pick(f?NAMES_F:N
   if(/учител|преподав|врач|фармацевт/.test(job)&&age<28)age=Math.floor(rnd(30,48));
   if(/таксист|трамвая|сантехник|юрист|риелтор/.test(job)&&age<28)age=Math.floor(rnd(30,46));
   const hairStyle=role==='police'?4:(f?1:(age>60&&Math.random()<0.35?3:pick([0,0,0,2])));
-  return {id:nextId++,name,job,trait:pick(TRAITS),mood:pick(MOODS),age,clothes,skin:pick(SKINS),hair:pick(HAIRS),female:f,role,memory:[],hairStyle,bag:Math.random()<0.35?pick(['#3A3A3A','#7A4A2A','#C24A3A','#2A4A7A']):null,pants:pick(['#2B2F3A','#3C3C3C','#4A5A7A','#6B5A4A','#1F1F1F','#5A6B8C'])};}
+  return {id:nextId++,name,job,trait:pick(f?TRAITS_F:TRAITS_M),mood:pick(MOODS),age,clothes,skin:pick(SKINS),hair:pick(HAIRS),female:f,role,memory:[],hairStyle,bag:Math.random()<0.35?pick(['#3A3A3A','#7A4A2A','#C24A3A','#2A4A7A']):null,pants:pick(['#2B2F3A','#3C3C3C','#4A5A7A','#6B5A4A','#1F1F1F','#5A6B8C'])};}
+function alignPersonaGender(p){
+  if(!p||typeof p!=='object')return p;
+  const female=!!p.female;
+  if(p.job&&!jobFitsGender(p.job,female))p.job=personaJob(female,p.role);
+  if(p.trait){
+    const pool=female?TRAITS_F:TRAITS_M;
+    if(!pool.includes(p.trait)&&TRAITS.includes(p.trait))p.trait=pick(pool);
+  }
+  return p;
+}
 
 const walkers=[],cars=[],buses=[],accidents=[],policeCars=[];
 let roadPeds=[];          // пешеходы на проезжей части (этот кадр)
