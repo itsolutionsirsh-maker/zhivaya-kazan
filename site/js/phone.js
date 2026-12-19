@@ -179,9 +179,10 @@
     return ['Телефон молчит. Так и бывает, пока город вас не знает.'];
   }
 
-  const btn=document.getElementById('zkToday')||document.createElement('button');
+  const btn=(typeof document.getElementById==='function'&&document.getElementById('zkToday'))||document.createElement('button');
   btn.type='button'; btn.id='zkToday'; if(!btn.textContent)btn.textContent='Сегодня';
-  if(!btn.classList.contains('btn'))btn.className=(btn.className?btn.className+' ':'')+'btn';
+  if(btn.classList&&typeof btn.classList.contains==='function'){if(!btn.classList.contains('btn'))btn.className=(btn.className?btn.className+' ':'')+'btn';}
+  else if(!btn.className)btn.className='btn';
   const panel=document.createElement('section');
   panel.id='zkTodayPanel';
   panel.hidden=true;
@@ -193,9 +194,9 @@
     if(!document.body||panel.parentNode) return;
     document.head.append(fit);
     if(!btn.parentNode){
-      const clock=document.querySelector('#hud .clock');
-      if(clock)clock.append(btn);
-      else (document.querySelector('#hud .mid')||document.body).append(btn);
+      const clock=document.querySelector&&document.querySelector('#hud .clock');
+      if(clock&&clock.append)clock.append(btn);
+      else ((document.querySelector&&document.querySelector('#hud .mid'))||document.body).append(btn);
     }
     document.body.append(panel);
   }
@@ -216,8 +217,8 @@
     if(sky!==shownWeather){panel.querySelector('[data-city-weather]').textContent=sky;shownWeather=sky;}
   }
   function draw(){
-    const dock=document.getElementById('todayStoryDock');
-    if(dock&&dock.parentNode!==document.body)document.body.append(dock);
+    const dock=typeof document.getElementById==='function'?document.getElementById('todayStoryDock'):null;
+    if(dock&&document.body&&dock.parentNode!==document.body)document.body.append(dock);
     const t=when(), L=life();
     const sky=typeof weatherLabel==='function'?weatherLabel():'ясно';
     const head=dateLabel(t);
@@ -246,7 +247,7 @@
     updateBadge();
     if(tab==='feed'&&richInbox)panel.querySelector('#storyPhoneInbox').append(storyUI.inbox(L.inbox||[]));
     if(tab==='feed'){
-      const dock=document.getElementById('todayStoryDock');
+      const dock=typeof document.getElementById==='function'?document.getElementById('todayStoryDock'):null;
       if(dock){
         dock.hidden=false;
         dock.style.cssText='display:flex;flex-wrap:wrap;gap:8px;margin:10px 0';
