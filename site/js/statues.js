@@ -9,7 +9,8 @@
 '<div id="statueShowcase" hidden><img id="statueFace" alt="" width="112" height="112"><p id="statuePlace"></p><p id="statuePitch"></p>'+
     '<button type="button" id="statueOwn" class="btn primary">Поставить свою статую</button></div>'+
     '<p id="statuePrice" class="statuePrice"></p>'+
-    '<button type="button" id="statuePay" class="btn primary" hidden>Оплатить за 24 часа</button>';
+    '<button type="button" id="statuePay" class="btn primary" hidden>Оплатить за 24 часа</button>'+
+    '<button type="button" class="city-trailer" data-film="03" aria-haspopup="dialog" aria-controls="cityTrailerModal" hidden>А шапка где? <small>Трейлер · 10 с</small></button>';
   document.body.append(panel);
   const el=id=>panel.querySelector('#'+id),note=el('statueNote'),buy=el('statuePay'),mail=el('statueEmail'),pose=el('statuePose');
   const demo=window.statueShowcase,faces=new Map();
