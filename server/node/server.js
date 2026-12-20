@@ -888,7 +888,7 @@ go.onclick=async()=>{st.className='';st.textContent='Проверяю…';go.dis
 </script></body></html>`;
 
 // ---------- HTTP ----------
-const MIME={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.json':'application/json; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png','.jpg':'image/jpeg','.svg':'image/svg+xml','.ico':'image/x-icon','.webp':'image/webp','.txt':'text/plain; charset=utf-8','.woff2':'font/woff2'};
+const MIME={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.json':'application/json; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png','.jpg':'image/jpeg','.svg':'image/svg+xml','.ico':'image/x-icon','.webp':'image/webp','.txt':'text/plain; charset=utf-8','.woff2':'font/woff2','.mp4':'video/mp4','.vtt':'text/vtt; charset=utf-8'};
 function send(res,code,obj){const b=JSON.stringify(obj);res.writeHead(code,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(b);}
 function readBody(req,max){return new Promise((ok,bad)=>{let n=0;const ch=[];req.on('data',c=>{n+=c.length;if(n>max){bad(new Error('too_big'));req.destroy();}else ch.push(c);});req.on('end',()=>{try{const v=ch.length?JSON.parse(Buffer.concat(ch).toString('utf8')):{};ok(v&&typeof v==='object'&&!Array.isArray(v)?v:{});}catch(e){ok({});}});req.on('error',bad);});}
 function ipOf(req){const peer=String(req.socket&&req.socket.remoteAddress||'x');const xf=req.headers['x-forwarded-for'];
@@ -969,16 +969,39 @@ if(u.pathname==='/setup'){res.writeHead(200,{'Content-Type':'text/html; charset=
     const core=st.size.toString(36)+'-'+Math.floor(st.mtimeMs).toString(36);
     const zip=STATIC_ZIP.test(ext)&&st.size>1024&&/\bgzip\b/.test(req.headers['accept-encoding']||'');
     const h={'Content-Type':MIME[ext]||'application/octet-stream','Cache-Control':cache,'ETag':'W/"'+core+'"','Last-Modified':st.mtime.toUTCString(),'Vary':'Accept-Encoding','X-Content-Type-Options':'nosniff'};
+    // У MP4 одно представление без gzip. Для If-Range нужен сильный ETag.
+    if(ext==='.mp4'){h['Accept-Ranges']='bytes';h.ETag='"'+core+'"';}
     // ETag сравниваем по сути (размер и время файла): Caddy при своём сжатии дописывает к нему суффикс
     const inm=req.headers['if-none-match'],ims=Date.parse(req.headers['if-modified-since']||'');
     if(inm?inm.includes(core):ims>=Math.floor(st.mtimeMs/1000)*1000){res.writeHead(304,h);return res.end();}
+    if(ext==='.mp4'&&req.method==='GET'&&req.headers.range){
+      const validator=req.headers['if-range'];
+      const range=(!validator||validator===h.ETag||validator===h['Last-Modified'])&&videoRange(req.headers.range,st.size);
+      if(range){
+        const {start,end}=range;
+        if(start>end){
+          h['Content-Range']='bytes */'+st.size;h['Content-Length']=0;
+          res.writeHead(416,h);return res.end();
+        }
+        h['Content-Range']='bytes '+start+'-'+end+'/'+st.size;h['Content-Length']=end-start+1;
+        res.writeHead(206,h);return pipeFile(file,res,range);
+      }
+    }
     const plain=()=>{h['Content-Length']=st.size;res.writeHead(200,h);if(req.method==='HEAD')return res.end();pipeFile(file,res);};
     if(!zip)return plain();
     // сжатое заранее: file.gz рядом, делается один раз в фоне — дальше сервер и Caddy не жмут файл на каждый запрос
     const gzf=file+'.gz';fs.stat(gzf,(e2,gs)=>{if(e2||gs.mtimeMs<st.mtimeMs){gzLater(file,gzf);return plain();}
       h['Content-Encoding']='gzip';h['Content-Length']=gs.size;h['ETag']='W/"'+core+'-gz"';res.writeHead(200,h);if(req.method==='HEAD')return res.end();pipeFile(gzf,res);});});}
+// Safari сначала запрашивает bytes=0-1. Незнакомые единицы и несколько диапазонов игнорируем (200).
+function videoRange(header,size){
+  const m=/^bytes=(\d*)-(\d*)$/i.exec(header);
+  if(!m||(!m[1]&&!m[2]))return null;
+  const start=m[1]?Number(m[1]):Math.max(0,size-Number(m[2]));
+  const end=m[1]&&m[2]?Math.min(size-1,Number(m[2])):size-1;
+  return {start,end};
+}
 // файл в ответ: ошибка чтения или оборванная загрузка — закрыть и файл, и ответ (иначе дескриптор и память висят)
-function pipeFile(f,res){const s=fs.createReadStream(f);s.on('error',()=>res.destroy());res.on('close',()=>s.destroy());s.pipe(res);}
+function pipeFile(f,res,range){const s=fs.createReadStream(f,range);s.on('error',()=>res.destroy());res.on('close',()=>s.destroy());s.pipe(res);}
 const STATIC_ZIP=/^\.(json|js|html|css|svg|txt)$/;const GZ_BUSY=new Set(),GZ_FAIL=new Map();
 function gzLater(file,gzf){if(GZ_BUSY.has(file)||GZ_BUSY.size>=2||(GZ_FAIL.get(file)||0)>Date.now()-3600e3)return;GZ_BUSY.add(file);const tmp=gzf+'.'+process.pid+'.tmp';
   const done=e=>{GZ_BUSY.delete(file);if(e){GZ_FAIL.set(file,Date.now());fs.unlink(tmp,()=>{});}else fs.rename(tmp,gzf,e3=>{if(e3){GZ_FAIL.set(file,Date.now());fs.unlink(tmp,()=>{});}});};

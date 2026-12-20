@@ -115,6 +115,46 @@ function uiFeedRemaining(at,now){return Math.max(0,5500-(now-at));}
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',enhanceToday,{once:true});else enhanceToday();
 
+  // Анкета или меню остаются под роликом и сами держат игру на паузе.
+  const trailer=document.getElementById('cityTrailerModal');
+  if(trailer?.showModal){
+    const stage=document.getElementById('cityTrailerStage'),status=document.getElementById('cityTrailerStatus');
+    const retry=document.getElementById('cityTrailerRetry'),message=status.querySelector('span');
+    function stopFilm(){
+      const video=stage.querySelector('video');
+      if(!video)return;
+      video.pause();video.remove();video.removeAttribute('src');video.load();
+    }
+    function playFilm(){
+      stopFilm();
+      // Пока игрок не нажал кнопку, шаблон не загружает ни MP4, ни субтитры.
+      const video=stage.querySelector('template').content.querySelector('video').cloneNode(true);
+      status.hidden=false;retry.hidden=true;message.textContent='Загружаем трейлер…';
+      video.onplaying=()=>{if(video.isConnected)status.hidden=true;};
+      video.onended=()=>{if(video.isConnected)trailer.close();};
+      video.onerror=()=>{
+        if(!video.isConnected)return;
+        video.hidden=true;status.hidden=false;message.textContent='Не удалось загрузить трейлер.';
+        retry.hidden=false;
+      };
+      stage.prepend(video);
+      video.play().catch(error=>{
+        if(!video.isConnected||error.name==='AbortError')return;
+        if(error.name==='NotAllowedError')message.textContent='Нажмите ▶ на видео';
+        else video.onerror();
+      });
+    }
+    for(const button of document.querySelectorAll('.city-trailer')){
+      button.hidden=false;
+      button.onclick=()=>{trailer.showModal();playFilm();};
+    }
+    retry.onclick=playFilm;
+    document.getElementById('cityTrailerClose').onclick=()=>trailer.close();
+    trailer.addEventListener('close',()=>{if(!trailer.open)stopFilm();});
+    trailer.addEventListener('click',e=>{if(e.target===trailer)trailer.close();});
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)stage.querySelector('video')?.pause();});
+  }
+
   // Анкету и конфликт двух устройств закрывает только их штатное действие: иначе прогресс можно потерять.
   const closes={cafeStoryModal:'cafeStoryClose',eveningMatchModal:'eveningMatchClose',socialModal:'socialClose',nearbyPlacesModal:'nearbyPlacesClose',errandsModal:'errandsClose',courtModal:'courtClose',courtyardModal:'courtyardClose',yardModal:'yardClose',territoryModal:'territoryClose',territoryMeeting:'territoryMeetingClose',howtoModal:'howtoClose',rallyModal:'rallyCancel',speechModal:'speechClose',questModal:'qClose',seasonModal:'seasonClose',routeModal:'rtClose',hotelModal:'hotelClose',orderModal:'orderClose',jobsModal:'jobsClose',bankModal:'bankClose',logModal:'logClose',chatModal:'chatClose',menuModal:'menuClose',shopModal:'shopClose',loginModal:'loginClose',inviteModal:'inviteClose',postcardModal:'postcardClose',tgIntro:'tgIntroSkip',adminModal:'adminClose'};
   closes.sceneLook='sceneLookClose';

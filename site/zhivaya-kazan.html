@@ -549,6 +549,21 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
 #profileExtras summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .profile-extra-fields{display:grid;gap:14px;padding:4px 0 14px}
 #profileModal #startBtn{min-height:46px;width:100%}
+.city-trailer{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:7px 12px;border:1px solid #416458;border-radius:12px;background:linear-gradient(105deg,#244638,#182d29);color:#fff7e2;font:600 15px/1.3 var(--font-ui);cursor:pointer}
+.city-trailer::before{content:'';border-block:6px solid transparent;border-left:10px solid #ffdc88}
+.city-trailer small{margin-left:auto;color:#b9dfcd;font-size:13px;font-weight:500;white-space:nowrap}
+.city-trailer:hover{border-color:#9bd8b5}
+.city-trailer:focus-visible{outline-offset:-3px}
+#profileIntro .city-trailer{margin-top:10px}
+#cityTrailerModal{--film-height:calc(var(--ui-visible-height) - var(--ui-top) - var(--ui-bottom) - 16px);inset:calc(var(--ui-visible-top) + var(--ui-top)) var(--ui-right) var(--ui-bottom) var(--ui-left);margin:auto;padding:0;width:min(440px,calc(100vw - var(--ui-left) - var(--ui-right) - 16px));max-width:none;max-height:var(--film-height);border:0;border-radius:16px;background:#10221c;color:var(--fg);box-shadow:var(--shadow);overflow:hidden}
+#cityTrailerModal::backdrop{background:#030908eb}
+#cityTrailerModal header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 5px 4px 16px}
+#cityTrailerTitle{margin:0;font:500 15px/1.2 var(--font-display)}
+#cityTrailerClose{width:44px;height:44px;padding:0;font-size:23px;border:0;border-radius:12px;background:transparent;color:inherit;cursor:pointer}
+#cityTrailerStage{position:relative;display:grid;place-items:center;width:100%;aspect-ratio:9/16;max-height:calc(var(--film-height) - 52px);background:#060d0c}
+#cityTrailerStage video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#cityTrailerStatus{position:relative;text-align:center;padding:8px 14px;border-radius:12px;background:#0d201cd9;pointer-events:none}
+#cityTrailerRetry{display:block;margin:10px auto 0;min-height:44px;pointer-events:auto}
 .social-rendezvous{padding:0;overflow:hidden}
 .social-rendezvous::before{display:block;content:'';height:clamp(64px,12vh,96px);background:#333a30 url("img/eats/tatar.jpg") center 48%/cover}
 .social-rendezvous>div{padding:12px}
@@ -928,7 +943,9 @@ body:has(#zkTodayPanel:not([hidden])) #hud #feed{visibility:hidden}
 <div class="modal" id="profileModal" hidden>
   <div class="box">
     <h2 id="profileTitle">Живая Казань</h2>
-    <p class="profile-intro" id="profileIntro">Живой центр Казани: гуляйте по улицам, подрабатывайте, покупайте стиль и машины и общайтесь с другими игроками.</p>
+    <p class="profile-intro" id="profileIntro">Живой центр Казани: гуляйте по улицам, подрабатывайте, покупайте стиль и машины и общайтесь с другими игроками.
+      <button class="city-trailer" type="button" aria-haspopup="dialog" aria-controls="cityTrailerModal" hidden>Сейчас зайду <small>Трейлер · 10 с</small></button>
+    </p>
     <div id="pTgRow" hidden>
       <button class="btn tgAction" type="button" id="pTgBtn">Войти через Telegram</button>
       <p class="authNotice" id="pAuthNote" role="status"></p>
@@ -1227,6 +1244,7 @@ body:has(#zkTodayPanel:not([hidden])) #hud #feed{visibility:hidden}
     <h2 id="menuTitle">Живая Казань</h2>
     <button class="btn" type="button" id="menuLogin" aria-haspopup="dialog" aria-controls="loginModal" hidden>Войти в игру</button>
     <p>Казань целиком: настоящие улицы, дома и маршруты, жители, транспорт и другие игроки. Не только центр. Истории и сезон — в «Сегодня».</p>
+    <button class="city-trailer" type="button" aria-haspopup="dialog" aria-controls="cityTrailerModal" hidden>Сейчас зайду <small>Трейлер · 10 с</small></button>
     <div class="legend">
       <kbd>WASD</kbd><span>идти (Shift — бежать), клик по карте — пойти туда</span>
       <kbd>E</kbd><span>действие: поговорить, зайти, взять самокат, сесть в автобус</span>
@@ -1335,6 +1353,17 @@ body:has(#zkTodayPanel:not([hidden])) #hud #feed{visibility:hidden}
 <script src="js/rally.js?v=4"></script>
 <script src="js/modcore.js"></script>
 <script src="js/moderation.js"></script>
+<dialog id="cityTrailerModal" aria-labelledby="cityTrailerTitle">
+  <header><h2 id="cityTrailerTitle">Сейчас зайду</h2><button id="cityTrailerClose" type="button" aria-label="Закрыть трейлер" autofocus>×</button></header>
+  <div id="cityTrailerStage">
+    <template>
+      <video src="img/video/intro-01.mp4" controls playsinline preload="none" aria-label="Трейлер игры «Живая Казань»">
+        <track kind="captions" srclang="ru" label="Русский" src="img/video/intro-01.ru.vtt" default>
+      </video>
+    </template>
+    <div id="cityTrailerStatus"><span role="status"></span><button class="btn" type="button" id="cityTrailerRetry" hidden>Попробовать ещё раз</button></div>
+  </div>
+</dialog>
 <dialog id="peerPhotoDialog" aria-labelledby="peerPhotoName">
   <div class="peer-photo-heading"><h2 id="peerPhotoName"></h2><button class="btn" type="button" id="peerPhotoClose" aria-label="Закрыть фото" autofocus>×</button></div>
   <div id="peerPhotoPortrait"></div>
