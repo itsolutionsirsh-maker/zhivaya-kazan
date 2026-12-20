@@ -53,3 +53,128 @@ test('missed callback recovers while buyer is offline; canceled or reversed paym
   f.live(a.id);await f.fire(a.id);assert.deepEqual(f.shop.snapshot().items,[]);
   const g=fixture(t),b=await g.buy();g.live(b.id,'CANCELED');assert.equal((await g.shop.status(buyer.k,b.id)).status,'canceled');assert.deepEqual(g.shop.snapshot().items,[]);
 });
+
+test('statue panel shows pay button immediately on open, auto-previews nearby spot and handles guests',async()=>{
+  const vm=require('node:vm');
+  const script=fs.readFileSync(path.join(__dirname,'../../site/js/statues.js'),'utf8');
+  const showcase=require('../../site/js/statue-showcase.js');
+  const spend=require('../../site/js/spend-catalog.js');
+
+  function makeEl(id){
+    const listeners=new Map();
+    const el={
+      id,hidden:false,disabled:false,value:'',textContent:'',src:'',alt:'',
+      className:'',attributes:{},
+      validity:{get valid(){return !el.value||/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(el.value);}},
+      setAttribute(k,v){this.attributes[k]=v;},
+      addEventListener(ev,fn){if(!listeners.has(ev))listeners.set(ev,[]);listeners.get(ev).push(fn);},
+      click(){for(const fn of listeners.get('click')||[])fn({target:this});},
+      input(v){this.value=v;for(const fn of listeners.get('input')||[])fn({target:this});},
+      focus(){this.focused=true;},
+      reportValidity(){return !!this.value&&this.validity.valid;},
+      querySelector(sel){return nodes[sel.replace(/^#/,'')]||null;}
+    };
+    return el;
+  }
+
+  const nodes={};
+  for(const id of ['menuModal','statueBtn','statueTitle','statueClose','statueNote','statueSetup','statuePose','statueMailRow','statueEmail','statueShowcase','statueFace','statuePlace','statuePitch','statueOwn','statuePrice','statuePay']){
+    nodes[id]=makeEl(id);
+  }
+  nodes.statueMailRow.hidden=true;
+  nodes.statueShowcase.hidden=true;
+  nodes.statuePay.hidden=true;
+
+  let calls=[],loginOpened=0,previewResp=()=>({ok:1,intro:true});
+  const g={
+    document:{
+      createElement(){return makeEl('statuePanel');},
+      body:{append(p){nodes.statuePanel=p;}},
+      addEventListener(){},
+      hidden:false
+    },
+    location:{protocol:'https:',search:'',assign(u){g.assigned=u;}},
+    URLSearchParams,
+    crypto:{randomUUID:()=>'00000000-0000-4000-8000-000000000001'},
+    sessionStorage:{getItem:()=>null,setItem(){}},
+    setInterval(){},setTimeout(){},
+    fetch:async()=>({ok:false}),
+    $(sel){return nodes[sel.replace(/^#/,'')]||makeEl(sel);},
+    scene:'city',
+    player:{x:10,y:20,bus:false,state:'walk',busy:false,name:'Алия',clothes:'#2F9E6B'},
+    cam:{free:false,z:5.5},
+    cityPlatform:{id:'web'},
+    citySpend:spend,
+    statueShowcase:showcase,
+    Net:{acct:true,pay:true,mode:'http'},
+    acct:{token:'tok-1'},
+    openAccount(){loginOpened++;},
+    setHint(){},
+    async acctCall(ep,body){
+      calls.push({ep,body});
+      if(body.action==='offer')return {ok:1,intro:true};
+      if(body.action==='preview')return previewResp(body);
+      if(body.action==='buy')return {ok:1,id:'statue-1',status:'pending',paid:body.expectedRub,url:'https://pay.example/statue'};
+      return {ok:1};
+    }
+  };
+  g.window=g;
+  vm.runInNewContext(script,g,{filename:'statues.js'});
+
+  // 1) Logged-in open: pay button is visible immediately before server responds, then enabled after auto-preview.
+  calls=[];
+  nodes.statueBtn.click();
+  assert.equal(nodes.statuePanel.hidden,false);
+  assert.equal(nodes.statuePay.hidden,false,'pay button must be visible immediately on open');
+  assert.equal(nodes.statueMailRow.hidden,false,'email input must be visible immediately on open');
+  assert.match(nodes.statuePay.textContent,/100 настоящих ₽/);
+  await new Promise(r=>setImmediate(r));
+  assert.equal(nodes.statuePay.disabled,false,'pay button enabled after auto-preview finds open spot');
+  assert.ok(calls.some(c=>c.body.action==='preview'&&c.body.x===10&&c.body.y===20));
+
+  // Clicking pay with empty email focuses email and does not issue buy
+  nodes.statuePay.click();
+  await new Promise(r=>setImmediate(r));
+  assert.equal(calls.some(c=>c.body.action==='buy'),false);
+  assert.equal(nodes.statueEmail.focused,true);
+
+  // With valid email, buy succeeds with intro price 100
+  nodes.statueEmail.input('player@mail.ru');
+  nodes.statuePay.click();
+  await new Promise(r=>setImmediate(r));
+  const buyCall=calls.find(c=>c.body.action==='buy');
+  assert.ok(buyCall,'buy request sent');
+  assert.equal(buyCall.body.expectedRub,100);
+  assert.equal(g.assigned,'https://pay.example/statue');
+
+  // 2) If player stands on road, autoPreview falls back to nearby offset; if all blocked, pay button stays visible but disabled
+  calls=[];
+  previewResp=b=>b.x===10&&b.y===20?{err:'road'}:{ok:1,intro:false};
+  nodes.statueClose.click();
+  nodes.statueBtn.click();
+  await new Promise(r=>setImmediate(r));
+  await new Promise(r=>setImmediate(r));
+  assert.equal(nodes.statuePay.hidden,false);
+  assert.equal(nodes.statuePay.disabled,false);
+  assert.match(nodes.statuePay.textContent,/500 настоящих ₽/,'updates to 500 when intro is false');
+
+  calls=[];
+  previewResp=()=>({err:'road'});
+  nodes.statueClose.click();
+  nodes.statueBtn.click();
+  for(let i=0;i<10;i++)await new Promise(r=>setImmediate(r));
+  assert.equal(nodes.statuePay.hidden,false,'pay button stays visible even when spot is blocked');
+  assert.equal(nodes.statuePay.disabled,true,'pay button disabled until user picks open spot');
+
+  // 3) Guest user (not logged in): pay button is immediately visible and enabled as login CTA
+  g.acct=null;
+  previewResp=()=>({ok:1,intro:true});
+  nodes.statueClose.click();
+  nodes.statueBtn.click();
+  await new Promise(r=>setImmediate(r));
+  assert.equal(nodes.statuePay.hidden,false,'guest sees CTA button immediately');
+  assert.equal(nodes.statuePay.disabled,false,'guest CTA is clickable');
+  assert.equal(nodes.statuePay.textContent,'Войти для покупки');
+  nodes.statuePay.click();
+  assert.equal(loginOpened,1,'clicking guest CTA opens account login');
+});
