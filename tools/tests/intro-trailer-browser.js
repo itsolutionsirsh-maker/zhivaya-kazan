@@ -7,18 +7,23 @@ const {chromium}=require('playwright');
   const browser=await chromium.launch();
   try{
     const page=await browser.newPage({viewport:{width:360,height:640},hasTouch:true});
-    const errors=[],media=[];
+    const errors=[],media=[],orders=[];
     page.on('pageerror',err=>errors.push(err.message));
-    page.on('request',req=>{if(req.url().includes('/img/video/intro-01.'))media.push(req.url());});
+    page.on('request',req=>{
+      if(req.url().includes('/img/video/intro-'))media.push(req.url());
+      if(req.method()==='POST'&&/"action"\s*:\s*"buy"/.test(req.postData()||''))orders.push(req.url());
+    });
     await page.goto(process.argv[2]||'http://127.0.0.1:8080/');
     await page.waitForSelector('#profileIntro .city-trailer',{timeout:60000});
     assert.deepEqual(media,[],'До нажатия не должно быть запросов видео или субтитров');
     const closed=()=>page.waitForFunction(()=>!document.querySelector('#cityTrailerModal[open],#cityTrailerStage video'));
-    const playing=()=>page.waitForFunction(()=>{
+    const playing=(id='01')=>page.waitForFunction(id=>{
       const v=document.querySelector('#cityTrailerStage video');
       return v&&v.controls&&v.playsInline&&!v.muted&&!v.paused&&v.currentTime>0&&
+        v.currentSrc.endsWith('/img/video/intro-'+id+'.mp4')&&v.querySelector('track').src.endsWith('/img/video/intro-'+id+'.ru.vtt')&&
         v.textTracks[0]?.language==='ru'&&v.textTracks[0].cues?.length>0;
-    },null,{timeout:15000});
+    },id,{timeout:15000});
+    const finish=()=>page.evaluate(()=>{const v=document.querySelector('#cityTrailerStage video');v.currentTime=v.duration-0.25;});
     await page.fill('#pName','Ильдар');
     await page.route('**/intro-01.mp4',route=>route.fulfill({status:404}));
     await page.tap('#profileIntro .city-trailer');
@@ -45,11 +50,60 @@ const {chromium}=require('playwright');
     await closed();
     await page.click('#menuModal .city-trailer');
     await playing();
-    await page.evaluate(()=>{const v=document.querySelector('#cityTrailerStage video');v.currentTime=v.duration-0.25;});
+    await finish();
     await closed();
     await page.click('#menuClose');
     assert.equal(await page.evaluate(()=>player.busy),false);
+
+    await page.setViewportSize({width:390,height:844});
+    const evening='#socialModal .city-trailer[data-film="02"]',statue='#statuePanel .city-trailer[data-film="03"]';
+    await page.evaluate(()=>window.socialEvenings.open());
+    await page.waitForSelector(evening);
+    assert.ok(media.every(url=>url.includes('intro-01.')),'Вечер открывается без предзагрузки');
+    await page.route('**/intro-02.mp4',route=>route.fulfill({status:404}));
+    await page.tap(evening);
+    await page.waitForSelector('#cityTrailerRetry');
+    await page.unroute('**/intro-02.mp4');
+    await page.tap('#cityTrailerRetry');
+    await playing('02');
+    assert.equal(await page.textContent('#cityTrailerTitle'),'Здесь занято?');
+    await page.keyboard.press('Escape');
+    await closed();
+    assert.ok(await page.isVisible(evening));
+    assert.equal(await page.evaluate(()=>player.busy),true,'Лобби встреч осталось открытым');
+    await page.keyboard.press('Escape');
+    assert.equal(await page.evaluate(()=>player.busy),false);
+
+    await page.tap('#menuBtn');
+    await page.tap('#statueBtn');
+    await page.selectOption('#statuePose','wave');
+    assert.ok(!media.some(url=>url.includes('intro-03.')),'Примерка статуи не загружает ролик');
+    await page.tap(statue);
+    await playing('03');
+    assert.equal(await page.textContent('#cityTrailerTitle'),'А шапка где?');
+    assert.equal(await page.evaluate(()=>document.getElementById('hud').inert),true);
+    await page.keyboard.down('w');
+    assert.equal(await page.evaluate(()=>!!keys.w),false,'Управление героем не работает под плеером');
+    await page.keyboard.up('w');
+    assert.equal(await page.evaluate(()=>window.uiCloseDialog()),true);
+    await closed();
+    assert.equal(await page.inputValue('#statuePose'),'wave');
+    assert.ok(await page.isVisible('#statuePay'));
+    assert.equal(await page.evaluate(()=>document.getElementById('hud').inert),false);
+    await page.tap('#statueClose');
+    assert.equal(await page.evaluate(()=>{
+      const s=window.statueShowcase.PLACES[0];return window.cityStatues.tap(s.x,s.y);
+    }),true);
+    await page.waitForSelector('#statueOwn');
+    await page.tap(statue);
+    await playing('03');
+    await finish();
+    await closed();
+    assert.ok(await page.isVisible('#statueOwn'),'После ролика снова доступна кнопка на примере');
+    await page.tap('#statueOwn');
+    assert.ok(await page.isVisible(statue));
+    assert.deepEqual(orders,[],'Просмотр не создаёт заказ');
     assert.deepEqual(errors,[]);
-    console.log('OK: трейлер по запросу, повтор, звук, субтитры, четыре экрана, Esc, Назад и возврат в игру');
+    console.log('OK: три ролика по запросу, повтор, звук, субтитры, четыре экрана, Esc, Назад, встречи и примерка без покупки');
   }finally{await browser.close();}
 })().catch(err=>{console.error(err);process.exitCode=1;});
