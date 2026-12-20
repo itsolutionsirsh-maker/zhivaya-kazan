@@ -23,7 +23,7 @@
   function setIntro(v){
     intro=v!==false;if(demo&&demo.setIntro)demo.setIntro(intro);
     const line=el('statuePrice');if(line){line.textContent='Цена: '+offerText()+'.';line.hidden=!selecting&&el('statueShowcase').hidden;}
-    if(selecting)buy.textContent=payLabel();
+    if(selecting)update();
     if(!el('statueShowcase').hidden)el('statueOwn').textContent=ownLabel();
   }
   const payLabel=()=>'Оплатить '+real(dayPrice())+' за 24 часа'+(intro?' (первые сутки)':'');
@@ -48,19 +48,67 @@
   async function refresh(){try{const r=await fetch('api.php?a=statues',{cache:'no-store'});if(r.ok)sync(await r.json());}catch{}}
   function hideShowcase(){el('statueShowcase').hidden=true;note.hidden=false;}
   function close(){if(busy)return;version++;selecting=false;point=null;ready=false;hideShowcase();panel.hidden=true;}
-  function show(title,text){hideShowcase();el('statueTitle').textContent=title;note.textContent=text;panel.hidden=false;}
+  function show(title,text){hideShowcase();el('statueTitle').textContent=title;note.textContent=text;const line=el('statuePrice');if(line)line.hidden=!selecting;panel.hidden=false;}
   function update(){
-    el('statueSetup').hidden=!selecting;el('statueMailRow').hidden=!ready;buy.hidden=!ready;
-    buy.disabled=busy||!mail.value.trim()||!mail.validity.valid;pose.disabled=busy;mail.disabled=busy;el('statueClose').disabled=busy;
+    const logged=typeof acct!=='undefined'&&!!acct;
+    const canPay=typeof Net!=='undefined'&&!!Net.pay;
+    el('statueSetup').hidden=!selecting;
+    el('statueMailRow').hidden=!selecting||!logged||!canPay;
+    buy.hidden=!selecting;
+    if(selecting){
+      buy.textContent=!logged?'Войти для покупки':payLabel();
+      buy.disabled=busy||(logged&&(!ready||!canPay));
+    }
+    const line=el('statuePrice');if(line)line.hidden=!selecting&&el('statueShowcase').hidden;
+    pose.disabled=busy;mail.disabled=busy;el('statueClose').disabled=busy;
+  }
+  const NEAR_OFFSETS=[[0,0],[4,0],[-4,0],[0,4],[0,-4],[6,6],[-6,-6]];
+  async function autoPreview(px,py){
+    const seq=++version;
+    ready=false;request=null;
+    point={x:Math.round(px*2)/2,y:Math.round(py*2)/2,checking:true};
+    note.textContent='Проверяем место рядом с вами… Вы также можете нажать на любую точку карты.';
+    update();
+    try{
+      let last=null;
+      for(const [dx,dy] of NEAR_OFFSETS){
+        if(seq!==version)return;
+        const cand={x:Math.round((px+dx)*2)/2,y:Math.round((py+dy)*2)/2,checking:true};
+        point=cand;
+        const j=await acctCall('statues',{action:'preview',token:typeof acct!=='undefined'&&acct?acct.token:undefined,x:cand.x,y:cand.y});
+        if(seq!==version)return;
+        last=j;
+        if(typeof j.intro==='boolean')setIntro(j.intro);
+        if(!j.err){
+          point.checking=false;point.blocked=false;
+          if(typeof acct==='undefined'||!acct){note.textContent='Место рядом с вами подходит. Войдите в аккаунт для оплаты или выберите другую точку на карте.';update();return;}
+          if(typeof Net==='undefined'||!Net.pay){note.textContent='Место рядом с вами подходит. Приём платежей сейчас выключен.';update();return;}
+          ready=true;request=crypto.randomUUID();
+          note.textContent='Место рядом с вами подходит. Можно сразу оплатить или нажать на карту, чтобы переставить.';
+          update();return;
+        }
+        if(j.err!=='road')break;
+      }
+      if(seq!==version)return;
+      point.checking=false;point.blocked=true;
+      note.textContent=(last&&last.err==='road')?'Рядом проезжая часть. Нажмите на свободное место на карте, чтобы оплатить.':'Выберите свободное место на карте, чтобы оплатить.';
+    }catch{
+      if(seq!==version)return;
+      point.checking=false;point.blocked=false;
+      note.textContent='Нажмите на карту, чтобы выбрать место для статуи.';
+    }
+    if(seq===version)update();
   }
   function open(){
     $('#menuModal').hidden=true;player.busy=false;close();el('statueSetup').hidden=true;buy.hidden=true;
     if(scene!=='city'||player.bus||player.state==='hurt'){show('Моя статуя','Выберите место, когда выйдете на улицу.');return;}
     if(!web()){show('Городские статуи','Нажмите на статую на карте, чтобы увидеть имя персонажа и узнать, когда она исчезнет.');return;}
     selecting=true;cam.free=true;pose.value='classic';
-    buy.textContent=payLabel();
     show('Где поставить статую?','Нажмите на карту, чтобы примерить статую. Статуя стоит 24 часа.');
     mail.value='';update();setIntro(intro);loadOffer();
+    if(typeof player!=='undefined'&&Number.isFinite(player.x)&&Number.isFinite(player.y)&&typeof acctCall==='function'){
+      autoPreview(player.x,player.y);
+    }
   }
   function openShowcase(s){
     version++;selecting=false;point=null;ready=false;el('statueSetup').hidden=true;buy.hidden=true;
@@ -69,27 +117,37 @@
     el('statuePitch').textContent=demo.offerText?demo.offerText(intro):demo.OFFER;
     el('statueOwn').textContent=ownLabel();loadOffer();
     el('statueTitle').textContent=s.name;
-    note.hidden=true;el('statueShowcase').hidden=false;panel.hidden=false;
+    note.hidden=true;el('statueShowcase').hidden=false;
+    const line=el('statuePrice');if(line)line.hidden=false;
+    panel.hidden=false;
     if(typeof hideLook==='function')hideLook();
   }
   async function preview(x,y){
     const seq=++version;point={x:Math.round(x*2)/2,y:Math.round(y*2)/2};ready=false;request=null;point.checking=true;update();
     note.textContent='Проверяем выбранное место…';
     try{
-      const j=await acctCall('statues',{action:'preview',token:acct?.token,...point});
+      const j=await acctCall('statues',{action:'preview',token:typeof acct!=='undefined'&&acct?acct.token:undefined,...point});
       if(seq!==version)return;
       point.checking=false;point.blocked=!!j.err;
       if(typeof j.intro==='boolean')setIntro(j.intro);
-      if(j.err){note.textContent=msg[j.err]||'Место проверить не удалось. Выберите его ещё раз.';return;}
-      if(!acct){note.textContent='Место подходит. Чтобы поставить статую, войдите в аккаунт через меню.';return;}
-      if(!Net.pay){note.textContent='Место подходит. Приём платежей сейчас выключен.';return;}
+      if(j.err){note.textContent=msg[j.err]||'Место проверить не удалось. Выберите его ещё раз.';update();return;}
+      if(typeof acct==='undefined'||!acct){note.textContent='Место подходит. Войдите в аккаунт для оплаты или выберите другую точку.';update();return;}
+      if(typeof Net==='undefined'||!Net.pay){note.textContent='Место подходит. Приём платежей сейчас выключен.';update();return;}
       ready=true;request=crypto.randomUUID();note.textContent='Место подходит. Статуя появится после оплаты и простоит 24 часа. Можно выбрать другую точку.';
-    }catch{if(seq===version)note.textContent='Нет связи. Нажмите на место ещё раз.';}
+    }catch{if(seq===version){point.checking=false;note.textContent='Нет связи. Нажмите на место ещё раз.';}}
     if(seq===version)update();
   }
   function remember(id){try{sessionStorage.setItem('zk.statue.order',id);}catch{}}
   async function checkout(){
-    if(!ready||busy||!acct||!web()||!mail.reportValidity())return;
+    if(busy||!web())return;
+    if(typeof acct==='undefined'||!acct){
+      if(typeof openAccount==='function'&&typeof Net!=='undefined'&&Net.acct){close();openAccount('hud');}
+      else note.textContent=msg.auth;
+      return;
+    }
+    if(typeof Net==='undefined'||!Net.pay){note.textContent=msg.off;return;}
+    if(!ready||!point){note.textContent='Выберите свободное место на карте.';return;}
+    if(!mail.value.trim()||!mail.reportValidity()){note.textContent=msg.email;mail.focus();return;}
     const expectedRub=dayPrice(),buyer=acct.token;
     busy=true;update();note.textContent='Открываем оплату…';
     try{

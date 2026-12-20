@@ -109,3 +109,47 @@ test('warm glow is visible in daylight and brighter at night',()=>{
   assert.ok(night.bloom>=day.bloom+0.4);
   assert.ok(night.bloom<=1.05);
 });
+
+test('showcase statues rotate spots every Moscow midnight and stay stable within the same Moscow day',()=>{
+  const day1Start=Date.parse('2026-12-20T00:00:01+03:00');
+  const day1End=Date.parse('2026-12-20T23:59:59+03:00');
+  const day2Start=Date.parse('2026-12-21T00:00:00+03:00');
+  const day3Start=Date.parse('2026-12-22T12:00:00+03:00');
+  const day4Start=Date.parse('2026-12-23T12:00:00+03:00');
+  const day5Start=Date.parse('2026-12-24T12:00:00+03:00');
+
+  assert.equal(showcase.moscowDayKey(day1Start),'2026-12-20');
+  assert.equal(showcase.moscowDayKey(day1End),'2026-12-20');
+  assert.equal(showcase.moscowDayKey(day2Start),'2026-12-21');
+
+  const p1a=showcase.placesFor(day1Start);
+  const p1b=showcase.placesFor(day1End);
+  assert.deepEqual(p1a,p1b,'placement stays identical within one Moscow day');
+
+  const days=[p1a,showcase.placesFor(day2Start),showcase.placesFor(day3Start),showcase.placesFor(day4Start)];
+  const spotSet=new Set(showcase.SPOTS.map(s=>s.where+'|'+s.x+'|'+s.y));
+  for(let d=0;d<days.length;d++){
+    assert.equal(days[d].length,4);
+    assert.deepEqual(days[d].map(p=>p.id),showcase.CHARACTERS.map(c=>c.id));
+    assert.deepEqual(days[d].map(p=>p.name),showcase.CHARACTERS.map(c=>c.name));
+    assert.deepEqual(days[d].map(p=>p.img),showcase.CHARACTERS.map(c=>c.img));
+    const used=new Set();
+    for(const p of days[d]){
+      const key=p.where+'|'+p.x+'|'+p.y;
+      assert.equal(spotSet.has(key),true,'spot fields stay paired');
+      assert.equal(used.has(key),false,'no two statues share a spot');
+      used.add(key);
+    }
+    if(d>0){
+      for(let i=0;i<4;i++){
+        assert.notEqual(days[d][i].where,days[d-1][i].where,'no statue stays in yesterday spot');
+        assert.notEqual(days[d][i].x+','+days[d][i].y,days[d-1][i].x+','+days[d-1][i].y);
+      }
+    }
+  }
+  for(let i=0;i<4;i++){
+    const visited=new Set(days.map(d=>d[i].where));
+    assert.equal(visited.size,4,'each statue visits all 4 spots across 4 days');
+  }
+  assert.deepEqual(showcase.placesFor(day5Start),p1a,'cycle repeats cleanly after 4 days');
+});
