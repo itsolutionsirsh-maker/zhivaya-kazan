@@ -554,7 +554,11 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
 .city-trailer small{margin-left:auto;color:#b9dfcd;font-size:13px;font-weight:500;white-space:nowrap}
 .city-trailer:hover{border-color:#9bd8b5}
 .city-trailer:focus-visible{outline-offset:-3px}
-#profileIntro .city-trailer{margin-top:10px}
+#profileIntro .city-trailer,#statuePanel .city-trailer{margin-top:10px}
+#socialModal:has(#socialForm:not([hidden])) .city-trailer,
+#statuePanel:has(#statueClose:disabled) .city-trailer,
+#statuePrice[hidden] ~ .city-trailer{display:none}
+#statuePanel .city-trailer{font-size:14px;gap:7px;padding-inline:9px}
 #cityTrailerModal{--film-height:calc(var(--ui-visible-height) - var(--ui-top) - var(--ui-bottom) - 16px);inset:calc(var(--ui-visible-top) + var(--ui-top)) var(--ui-right) var(--ui-bottom) var(--ui-left);margin:auto;padding:0;width:min(440px,calc(100vw - var(--ui-left) - var(--ui-right) - 16px));max-width:none;max-height:var(--film-height);border:0;border-radius:16px;background:#10221c;color:var(--fg);box-shadow:var(--shadow);overflow:hidden}
 #cityTrailerModal::backdrop{background:#030908eb}
 #cityTrailerModal header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 5px 4px 16px}
@@ -1021,6 +1025,7 @@ body:has(#zkTodayPanel:not([hidden])) #hud #feed{visibility:hidden}
   <div class="box">
     <h2>Вечер вместе</h2>
     <p class="hint">Открытые столы в кафе, барах и клубах Казани.</p>
+    <button class="city-trailer" type="button" data-film="02" aria-haspopup="dialog" aria-controls="cityTrailerModal" hidden>Здесь занято? <small>Трейлер · 10 с</small></button>
     <div id="socialList"></div>
     <p id="socialStatus" role="status"></p>
     <label id="socialCopy" hidden>Приглашение для друзей <input type="url" readonly></label>
@@ -1357,8 +1362,8 @@ body:has(#zkTodayPanel:not([hidden])) #hud #feed{visibility:hidden}
   <header><h2 id="cityTrailerTitle">Сейчас зайду</h2><button id="cityTrailerClose" type="button" aria-label="Закрыть трейлер" autofocus>×</button></header>
   <div id="cityTrailerStage">
     <template>
-      <video src="img/video/intro-01.mp4" controls playsinline preload="none" aria-label="Трейлер игры «Живая Казань»">
-        <track kind="captions" srclang="ru" label="Русский" src="img/video/intro-01.ru.vtt" default>
+      <video controls playsinline preload="none">
+        <track kind="captions" srclang="ru" label="Русский" default>
       </video>
     </template>
     <div id="cityTrailerStatus"><span role="status"></span><button class="btn" type="button" id="cityTrailerRetry" hidden>Попробовать ещё раз</button></div>

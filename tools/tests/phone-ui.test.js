@@ -50,6 +50,27 @@ test('a new walk after idling and a long wait at a crossing keep their route',()
   player.crossWait=false;step(22100);player.x++;step(28000);assert.equal(player.waypoints,route);
   step(36001);assert.equal(player.waypoints,null);
 });
+test('a trailer pauses movement without timing out the walk or losing presence',()=>{
+  let playing=false,presence=0;
+  const steps=[],route=[[15,15]],player={busy:false,x:10,y:15,waypoints:route};
+  const state={player,scene:'city',last:0,world:{},presTimer:0,FRAME_ERR:new Set(),
+    window:{cityTrailerOpen:()=>playing},pushPresence:()=>presence++,
+    frameBody(now){steps.push(now-state.last);state.last=now;}};
+  const main=fs.readFileSync(path.join(__dirname,'../../site/js/main.js'),'utf8');
+  vm.runInNewContext(main.slice(main.indexOf('function advanceGameFrame('),main.indexOf("window.addEventListener('keydown',watchWalkFrames"))+
+    main.slice(main.indexOf('let idleBusySince'),main.indexOf('function frameBody')),state);
+  state.advanceGameFrame(20);
+  playing=true;
+  for(let t=40;t<=10020;t+=20)state.advanceGameFrame(t);
+  assert.ok(presence>1);
+  assert.equal(player.waypoints,route);
+  assert.equal(player.busy,false);
+  playing=false;
+  state.advanceGameFrame(10040);
+  assert.deepEqual(steps,[20,20]);
+  assert.equal(player.waypoints,route);
+  assert.equal(state.FRAME_ERR.size,0);
+});
 test('rebuilding the feed does not restart the event lifetime',()=>{
   assert.equal(context.uiFeedRemaining(1000,1000),5500);
   assert.equal(context.uiFeedRemaining(1000,6000),500);

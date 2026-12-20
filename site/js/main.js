@@ -759,7 +759,7 @@ let gameStarted=false;
 let walkTimer=0,lastNativeFrame=last;
 const WALK_FRAME_GAP=180;
 function wantsWalkFrames(){
-  return gameStarted&&!document.hidden&&world?.meta&&scene==='city'&&!player.busy&&!player.inside&&!player.bus&&!player.vehicle&&
+  return gameStarted&&!document.hidden&&world?.meta&&scene==='city'&&!player.busy&&!window.cityTrailerOpen?.()&&!player.inside&&!player.bus&&!player.vehicle&&
     player.state!=='hurt'&&!cine&&(player.waypoints?.length||player.route||player.escort||Math.hypot(walkInputX(),walkInputY())>.05);
 }
 function watchWalkFrames(){
@@ -781,7 +781,17 @@ function frame(now){
 function advanceGameFrame(now){
   // Один шаг симуляции на временную метку, в том числе при возвращении штатных кадров.
   if(now-last<15.5)return;
-  try{frameBody(now);}catch(e){const k=String(e&&e.message);if(!FRAME_ERR.has(k)){FRAME_ERR.add(k);console.error('кадр:',e);}}
+  try{
+    // У статуи нет своей паузы. Не двигаем героя по маршруту и не сбрасываем
+    // его за время просмотра. Онлайн-присутствие остаётся в том же зале.
+    if(window.cityTrailerOpen?.()){
+      const step=Math.min(0.05,(now-last)/1000);last=now;
+      idleBusySince=null;watchedPath=null;
+      if(world)tickPresence(step);
+      return;
+    }
+    frameBody(now);
+  }catch(e){const k=String(e&&e.message);if(!FRAME_ERR.has(k)){FRAME_ERR.add(k);console.error('кадр:',e);}}
   recoverIdleInput(now);
 }
 window.addEventListener('keydown',watchWalkFrames);
@@ -812,6 +822,9 @@ function recoverIdleInput(now){
     player.waypoints=null;watchedPath=null;
   }
 }
+function tickPresence(dt){
+  presTimer-=dt;if(presTimer<=0){presTimer=0.12;pushPresence();}
+}
 function frameBody(now){
   const rdt=Math.min(0.05,(now-last)/1000);last=now;
   if(world){const dt=cine?rdt*0.18:rdt;
@@ -828,7 +841,7 @@ function frameBody(now){
     cam.z=lerp(cam.z,cam.zt,Math.min(1,rdt*5));if(scene==='city'&&(cam.free&&(player.vehicle||player.bus||cine||player.state==='hurt')))followPlayer();if(scene==='city'&&!cam.free){cam.x=lerp(cam.x,player.x,Math.min(1,rdt*6));cam.y=lerp(cam.y,player.y,Math.min(1,rdt*6));}
     hudTimer-=rdt;if(hudTimer<=0){hudTimer=0.25;updateHud();}
     saveTimer-=rdt;if(saveTimer<=0){saveTimer=3;globalThis.residentLife?.tick();saveState();}
-    presTimer-=rdt;if(presTimer<=0){presTimer=0.12;pushPresence();}
+    tickPresence(rdt);
     if(hintTtl>0){hintTtl-=rdt;if(hintTtl<=0)$('#hint').hidden=true;}
     if(scene==='interior')renderInterior();else render();}
 }

@@ -115,11 +115,15 @@ function uiFeedRemaining(at,now){return Math.max(0,5500-(now-at));}
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',enhanceToday,{once:true});else enhanceToday();
 
-  // Анкета или меню остаются под роликом и сами держат игру на паузе.
+  // Общий плеер поверх текущего окна. Повтор загружает именно выбранную историю.
   const trailer=document.getElementById('cityTrailerModal');
   if(trailer?.showModal){
     const stage=document.getElementById('cityTrailerStage'),status=document.getElementById('cityTrailerStatus');
     const retry=document.getElementById('cityTrailerRetry'),message=status.querySelector('span');
+    const title=document.getElementById('cityTrailerTitle');
+    const films={'01':'Сейчас зайду','02':'Здесь занято?','03':'А шапка где?'};
+    let selected='01';
+    window.cityTrailerOpen=()=>trailer.open;
     function stopFilm(){
       const video=stage.querySelector('video');
       if(!video)return;
@@ -129,6 +133,9 @@ function uiFeedRemaining(at,now){return Math.max(0,5500-(now-at));}
       stopFilm();
       // Пока игрок не нажал кнопку, шаблон не загружает ни MP4, ни субтитры.
       const video=stage.querySelector('template').content.querySelector('video').cloneNode(true);
+      video.setAttribute('aria-label','Трейлер «'+films[selected]+'»');
+      video.querySelector('track').src='img/video/intro-'+selected+'.ru.vtt';
+      video.src='img/video/intro-'+selected+'.mp4';
       status.hidden=false;retry.hidden=true;message.textContent='Загружаем трейлер…';
       video.onplaying=()=>{if(video.isConnected)status.hidden=true;};
       video.onended=()=>{if(video.isConnected)trailer.close();};
@@ -145,8 +152,14 @@ function uiFeedRemaining(at,now){return Math.max(0,5500-(now-at));}
       });
     }
     for(const button of document.querySelectorAll('.city-trailer')){
+      const id=button.dataset.film||'01';
+      if(!Object.hasOwn(films,id))continue;
       button.hidden=false;
-      button.onclick=()=>{trailer.showModal();playFilm();};
+      button.onclick=()=>{
+        if(trailer.open)return;
+        selected=id;title.textContent=films[id];
+        trailer.showModal();clearHeldInput();playFilm();
+      };
     }
     retry.onclick=playFilm;
     document.getElementById('cityTrailerClose').onclick=()=>trailer.close();
@@ -208,9 +221,9 @@ function uiFeedRemaining(at,now){return Math.max(0,5500-(now-at));}
       return top;
     }
     function syncDialogs(){
-      const next=topPanel(panels);
-      const hud=document.getElementById('hud');hud.inert=!!next;document.body.classList.toggle('ui-dialog-open',!!next);
-      if(todayButton){todayButton.inert=!!next;todayButton.setAttribute('aria-expanded',String(!!today&&!today.hidden));}
+      const next=topPanel(panels),blocked=!!next||!!window.cityTrailerOpen?.();
+      const hud=document.getElementById('hud');hud.inert=blocked;document.body.classList.toggle('ui-dialog-open',blocked);
+      if(todayButton){todayButton.inert=blocked;todayButton.setAttribute('aria-expanded',String(!!today&&!today.hidden));}
       if(active===next)return;
       if(!active&&next)previous=document.activeElement;active=next;
       if(next){
@@ -237,7 +250,11 @@ function uiFeedRemaining(at,now){return Math.max(0,5500-(now-at));}
       if(close&&!close.disabled)close.click();
       return true;
     };
-    const observer=new MutationObserver(syncDialogs);for(const panel of panels)observer.observe(panel,{attributes:true,attributeFilter:['hidden']});syncDialogs();
+    const observer=new MutationObserver(syncDialogs);
+    for(const panel of panels)observer.observe(panel,{attributes:true,attributeFilter:['hidden']});
+    const cinema=document.getElementById('cityTrailerModal');
+    if(cinema)observer.observe(cinema,{attributes:true,attributeFilter:['open']});
+    syncDialogs();
     window.addEventListener('keydown',e=>{
       if(e.key==='Escape'){
         if(e.isComposing||e.keyCode===229){e.stopImmediatePropagation();return;}
