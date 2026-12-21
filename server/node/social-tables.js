@@ -1,5 +1,5 @@
 'use strict';
-const {randomBytes}=require('node:crypto');
+const {randomBytes,randomInt}=require('node:crypto');
 const VenueRoom=require('../../site/js/venue-room.js');
 const stories=require('../../site/js/cafe-stories-data.js');
 const storyRules=require('../../site/js/cafe-stories-rules.js');
@@ -9,6 +9,7 @@ const moods=new Set(['meet','talk','dance']);
 const gestures=new Set(['hello','toast','dance','order']);
 const CAP=4;
 const TTL=45*60*1000;
+const WAIT_MS=90_000, PLAY_MS=120_000, RESULT_MS=210_000;
 const venueName=name=>name.normalize('NFC').trim().toLowerCase();
 const storiesByVenue=new Map(Object.values(stories).map(story=>[venueName(story.venue),story]));
 
@@ -27,6 +28,70 @@ function create({now=Date.now,code=()=>randomBytes(8).toString('hex'),send,clean
   const dispatch=(id,data)=>send(id,{t:'social',...data});
   const storyAt=t=>t.place.kind==='cafe'&&storiesByVenue.get(venueName(t.place.name));
   const cannotShare=(a,b)=>a!==b&&(hidden(a,b)||hidden(b,a)||denied(a,b)||denied(b,a));
+
+  // «Подыграй мне». В очереди максимум четыре места. Весь раунд живёт
+  // только на этом столе. Публичный список столов и чат его не содержат.
+  function pruneDuets(t,at){
+    if(!t.duets?.size)return false;
+    const before=t.duets.size;
+    for(const [id,d] of t.duets){
+      if(d.expires<=at||!t.people.has(id)||!canTalk(id)||
+         (d.other!=null&&(!t.people.has(d.other)||!canTalk(d.other)||cannotShare(id,d.other)))){
+        t.duets.delete(id);
+      }
+    }
+    return before!==t.duets.size;
+  }
+  function waitingFor(t,id){
+    const available=[];
+    if(canTalk(id))for(const [other,d] of t.duets){
+      if(other!==id&&d.phase==='waiting'&&!cannotShare(id,other))available.push(other);
+    }
+    return available;
+  }
+  function duetView(t,id,at){
+    const d=t.duets.get(id);
+    const view={phase:d?.phase||'idle',waiting:waitingFor(t,id).length};
+    if(!d)return view;
+    view.remaining=Math.ceil((Math.min(t.expires,d.expires)-at)/1000);
+    if(d.phase==='waiting')return view;
+    view.round=d.round;view.other=d.other;
+    if(d.mine!=null)view.mine=d.mine;
+    if(d.phase==='result'){view.theirs=d.theirs;view.tale=d.tale;}
+    return view;
+  }
+  function duet(t,id,d){
+    const active=t.duets.get(id);
+    if(d.action==='ready'){
+      if(active||d.round!=null)return;
+      const other=waitingFor(t,id)[0];
+      if(other==null){
+        t.duets.set(id,{phase:'waiting',expires:now()+WAIT_MS});
+      }else{
+        const round=randomBytes(8).toString('hex'),expires=now()+PLAY_MS;
+        t.duets.set(id,{phase:'playing',round,expires,other});
+        t.duets.set(other,{phase:'playing',round,expires,other:id});
+      }
+      sync(t);return;
+    }
+    if(!active||active.round!==d.round)return;
+    if(d.action==='cancel'||(d.action==='done'&&active.phase==='result')){
+      t.duets.delete(id);
+      if(active.phase==='playing')t.duets.delete(active.other);
+      sync(t);return;
+    }
+    if(d.action!=='pick'||active.phase!=='playing'||active.mine!=null||
+       !Number.isInteger(d.value)||d.value<0||d.value>2)return;
+    const peer=t.duets.get(active.other);
+    if(peer?.round!==active.round||peer.phase!=='playing')return;
+    active.mine=d.value;
+    // Даже само подтверждение первого ответа отправляем только его автору.
+    if(peer.mine==null){sync(t,id);return;}
+    const result={phase:'result',expires:now()+RESULT_MS,tale:randomInt(6)};
+    Object.assign(active,result,{theirs:peer.mine});
+    Object.assign(peer,result,{theirs:active.mine});
+    sync(t);
+  }
 
   function storyRoles(t){
     const roles=new Map();
@@ -49,13 +114,18 @@ function create({now=Date.now,code=()=>randomBytes(8).toString('hex'),send,clean
     return roles;
   }
 
-  const sync=t=>{
+  const sync=(t,only)=>{
+    const at=now();
+    if(pruneDuets(t,at))only=undefined;
     const state=roomState(t);
     const roles=storyRoles(t);
     for(const id of t.people.keys()){
+      if(only!=null&&id!==only)continue;
       const wants=[...(t.waves.get(id)||[])].filter(target=>!denied(id,target)&&!denied(target,id)), mutual=wants.filter(target=>t.waves.get(target)?.has(id));
       const story=roles.has(id)?{story:t.story||null,storyRole:roles.get(id)}:{};
-      dispatch(id,{k:'table',table:{...state,...story,people:state.people.filter(p=>!hidden(p.id,id)),messages:state.messages.filter(m=>!hidden(m.from,id)),wants,mutual}});
+      const table={...state,...story,people:state.people.filter(p=>!hidden(p.id,id)),messages:state.messages.filter(m=>!hidden(m.from,id)),wants,mutual};
+      if(t.duets)table.duet=duetView(t,id,at);
+      dispatch(id,{k:'table',table});
     }
   };
   function leave(id,notify=true){
@@ -68,12 +138,12 @@ function create({now=Date.now,code=()=>randomBytes(8).toString('hex'),send,clean
     if(t.host===id)t.host=t.people.keys().next().value;
     sync(t);
   }
-  function purge(){
+  function purge(actor){
     const at=now();
     for(const t of tables.values())if(t.expires<=at){
       tables.delete(t.id);byRoom.delete(t.room);
       for(const {id,account} of t.people.values()){byUser.delete(id);byAccount.delete(account);dispatch(id,{k:'table',table:null});}
-    }
+    }else if((actor==null||t.people.has(actor))&&pruneDuets(t,at))sync(t);
   }
   function add(t,p){
     const used=new Set([...t.people.values()].map(person=>person.seat));
@@ -86,7 +156,7 @@ function create({now=Date.now,code=()=>randomBytes(8).toString('hex'),send,clean
   }
   function request(p,d){
     const err=e=>dispatch(p.id,{k:'error',e});
-    purge();
+    purge(p.id);
     if(d.k==='list'){
       const visible=[...tables.values()].filter(t=>t.id===d.id||!t.private);
       const priority=t=>t.id===d.id?2:t.room===d.venue?1:0;
@@ -116,10 +186,16 @@ function create({now=Date.now,code=()=>randomBytes(8).toString('hex'),send,clean
       if(byRoom.has(p.room))return err('existing');
       const id=code();
       const t={id,room:p.room,place,mood:d.mood,host:p.id,private:d.private===true,expires:now()+TTL,people:new Map(),waves:new Map(),messages:[]};
+      if(place.kind==='bar'||place.kind==='club')t.duets=new Map();
       tables.set(id,t);byRoom.set(t.room,t);add(t,p);return;
     }
     if(!current||current.room!==p.room)return err('near');
     if(!canTalk(p.id))return err('unavailable');
+    if(d.k==='duet'){
+      if(!p.account||current.people.get(p.id).account!==p.account)return err('account');
+      if(!current.duets||d.id!==current.id)return err('choice');
+      return duet(current,p.id,d);
+    }
     if(d.k==='story'){
       if(!p.account||current.people.get(p.id).account!==p.account)return err('account');
       if(typeof d.id!=='string'||!Object.hasOwn(stories,d.id)||stories[d.id]!==storyAt(current))return err('choice');

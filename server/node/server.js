@@ -1037,7 +1037,15 @@ wss.on('connection',(ws,req)=>{const ip=ipOf(req);let me=null;ws.isAlive=true;ws
     if(d.t==='p'){setPresence(me,d);return;}           // координаты: {t:'p',x,y,hx,hy,b} — часто
     if(d.t==='m'){setPresence(me,d.m);return;}         // имя, одежда, фраза, аватар — только когда изменились
     if(d.t==='social'){
-      if(!modBlocked(me)&&allow('social:'+me.id,d.k==='list'?30:12,10)&&!guardSocial(me,d)){
+      // Обновление списка не должно расходовать лимит ответов или чата.
+      const list=d.k==='list',duet=d.k==='duet';
+      const bucket=list?'social-list:':duet?'social-duet:':'social:';
+      if(modBlocked(me))return;
+      if(!allow(bucket+me.id,list?30:12,10)){
+        if(duet)wsSend(me,{t:'social',k:'error',e:'duetBusy'});
+        return;
+      }
+      if(!guardSocial(me,d)){
         socialTables.request({id:me.id,account:me.acc?.k,room:me.room,name:me.meta.n,x:me.x,y:me.y},d);
       }
       return;

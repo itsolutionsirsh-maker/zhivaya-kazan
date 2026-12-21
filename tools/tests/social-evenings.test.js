@@ -9,11 +9,11 @@ const venue={kind:'bar',name:'Top Hop',x:-257.9,y:5.7};
 const room=VenueRoom.key(venue.kind,venue,venue.name);
 const player=(id,changes={})=>({id,account:id,name:id,room,x:venue.x,y:venue.y,...changes});
 const fixed='a'.repeat(16);
-function setup(){
+function setup(options={}){
   let time=1000;
   const seen=new Map(),quiet=new Set();let serial=0;
   const api=create({now:()=>time,code:()=>serial++===0?fixed:serial.toString(16).padStart(16,'0'),send(id,data){if(!seen.has(id))seen.set(id,[]);seen.get(id).push(data);},
-    clean:(s,n)=>String(s||'').trim().slice(0,n),canTalk:id=>!quiet.has(id)});
+    clean:(s,n)=>String(s||'').trim().slice(0,n),canTalk:id=>!quiet.has(id),...options});
   const req=(p,k,d={})=>api.request(p,{k,...d});
   const last=id=>seen.get(id)?.at(-1);
   return {api,req,last,quiet,forward:ms=>{time+=ms;}};
@@ -123,7 +123,118 @@ test('only registered club rooms can host a dance meet',()=>{
   assert.equal(last(a.id).table.cap,4);
 });
 
-test('real WebSocket service: opening, joining, chat, seating and exit',{skip:!process.env.SOCIAL_TEST_URL},async()=>{
+function seated(kind='bar',options={}){
+  const ctx=setup(options);
+  const who=id=>player(id,{room:VenueRoom.key(kind,venue,venue.name)});
+  ctx.req(who('a'),'open',{name:venue.name,mood:'talk'});
+  for(const id of ['b','c','d'])ctx.req(who(id),'join',{id:fixed});
+  const play=(id,action,round,value)=>ctx.req(who(id),'duet',{id:fixed,action,round,value});
+  const state=id=>ctx.last(id).table.duet;
+  return {...ctx,play,state};
+}
+
+test('duet needs two opt-ins, acknowledges picks privately and reveals both together',()=>{
+  const {req,play,state,last}=seated();
+  play('a','ready');play('a','ready');
+  assert.deepEqual(state('a'),{phase:'waiting',waiting:0,remaining:90});
+  assert.deepEqual(state('b'),{phase:'idle',waiting:1});
+  play('b','ready');
+  const {round}=state('b');
+  assert.ok(round);
+  assert.deepEqual(state('b'),{phase:'playing',waiting:0,other:'a',round,remaining:120});
+  const partner=last('b'),bystander=last('c');
+  play('a','pick',round,0);play('a','pick',round,1);
+  assert.equal(state('a').mine,0);
+  assert.equal(last('b'),partner);assert.equal(last('c'),bystander);
+  req(player('d'),'say',{text:'Привет'});
+  assert.deepEqual(state('b'),partner.table.duet);
+  assert.deepEqual(state('c'),{phase:'idle',waiting:0});
+  play('b','pick',round,2);
+  const {tale}=state('a');
+  assert.ok(Number.isInteger(tale)&&tale>=0&&tale<6);
+  assert.deepEqual(state('a'),{phase:'result',waiting:0,other:'b',round,mine:0,theirs:2,tale,remaining:210});
+  assert.deepEqual(state('b'),{phase:'result',waiting:0,other:'a',round,mine:2,theirs:0,tale,remaining:210});
+  assert.ok(!JSON.stringify(last('c')).includes(round));
+  req(player('x'),'list');
+  assert.ok(!('duet' in last('x').tables[0]));
+  play('a','done',round);
+  assert.equal(state('a').phase,'idle');assert.equal(state('b').phase,'result');
+  play('a','ready');play('c','ready');play('b','done',round);
+  assert.equal(state('a').other,'c');
+});
+
+test('two club duets are isolated, cannot play for each other and cancel independently',()=>{
+  const {play,state}=seated('club');
+  for(const id of ['b','d','c','a'])play(id,'ready');
+  const x=state('b').round,y=state('c').round;
+  assert.notEqual(x,y);assert.equal(state('b').other,'d');assert.equal(state('a').other,'c');
+  play('a','pick',x,2);play('c','cancel',x);
+  assert.equal(state('a').mine,undefined);
+  play('d','pick',x,2);play('b','cancel',x);
+  assert.equal(state('d').phase,'idle');assert.equal(state('b').phase,'idle');
+  play('c','pick',y,1);play('a','pick',y,1);
+  assert.equal(state('a').theirs,1);assert.equal(state('c').theirs,1);
+  assert.deepEqual(state('d'),{phase:'idle',waiting:0});
+});
+
+test('duet rejects the wrong venue, user, table, round or answer',()=>{
+  const cafe=seated('cafe');
+  assert.equal(cafe.state('a'),undefined);cafe.play('a','ready');
+  assert.equal(cafe.last('a').e,'choice');
+  const {req,last,play,state}=seated();
+  for(const [changes,e] of [[{room:null},'near'],[{account:null},'account'],[{account:'b'},'account']]){
+    req(player('a',changes),'duet',{id:fixed,action:'ready'});
+    assert.equal(last('a').e,e);
+  }
+  req(player('a'),'duet',{id:'elsewhere',action:'ready'});
+  assert.equal(last('a').e,'choice');
+  play('b','ready');assert.equal(state('b').phase,'waiting');
+  play('a','ready');
+  const {round}=state('a');
+  play('b','cancel');play('b','pick',undefined,2);
+  for(const bad of [null,'1',true,1.5,-1,3,{}])play('a','pick',round,bad);
+  assert.equal(state('a').mine,undefined);assert.equal(state('b').mine,undefined);
+  play('b','cancel',round);play('a','ready');play('b','ready');
+  play('b','pick',round,2);play('a','cancel',round);
+  assert.notEqual(state('b').round,round);
+  assert.equal(state('b').phase,'playing');assert.equal(state('b').mine,undefined);
+});
+
+test('duet filters blocks and cooldowns in either direction and pairs the oldest eligible seats',()=>{
+  const blocked=new Set(['ba']),cooldown=new Set(['ca','bc']);
+  const {play,state,api}=seated('bar',{hidden:(a,b)=>blocked.has(a+b),denied:(a,b)=>cooldown.has(a+b)});
+  play('c','ready');play('a','ready');play('b','ready');
+  assert.equal(state('a').waiting,0);assert.equal(state('c').waiting,0);
+  assert.equal(state('d').waiting,3);
+  play('d','ready');assert.equal(state('d').other,'c');
+  play('c','pick',state('c').round,1);
+  blocked.add('dc');api.refresh('d');
+  assert.equal(state('c').phase,'idle');assert.equal(state('d').phase,'idle');
+  assert.equal(state('c').mine,undefined);
+  play('d','ready');assert.equal(state('d').other,'a');
+  const {round}=state('d');
+  play('a','pick',round,0);cooldown.add('ad');play('d','pick',round,1);
+  assert.equal(state('d').phase,'idle');assert.equal(state('a').phase,'idle');
+});
+
+test('duet drops an absent or quiet partner, expires all phases and resists late picks',()=>{
+  const {api,play,state,forward,quiet}=seated();
+  play('a','ready');play('a','cancel');assert.equal(state('a').phase,'idle');
+  play('a','ready');forward(90_000);api.purge();
+  assert.equal(state('a').phase,'idle');
+  play('a','ready');play('b','ready');const {round}=state('a');
+  play('a','pick',round,0);forward(120_000);play('b','pick',round,0);
+  assert.equal(state('a').phase,'idle');assert.equal(state('b').phase,'idle');
+  play('a','ready');play('b','ready');quiet.add('a');api.purge();
+  assert.equal(state('b').phase,'idle');
+  play('c','ready');play('b','ready');api.moved('c',null);
+  assert.equal(state('b').phase,'idle');
+  play('d','ready');play('b','ready');const next=state('d').round;
+  play('d','pick',next,0);play('b','pick',next,0);
+  forward(210_000);api.purge();assert.equal(state('d').phase,'idle');assert.equal(state('b').phase,'idle');
+});
+
+test('real WebSocket service: opening, joining, chat, duet, seating and exit',{skip:!process.env.SOCIAL_TEST_URL},async()=>{
   const ws=require('ws'),url=new URL(process.env.SOCIAL_TEST_URL),clients=[];
   assert.equal(url.hostname,'127.0.0.1');
   const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -161,6 +272,16 @@ test('real WebSocket service: opening, joining, chat, seating and exit',{skip:!p
     b.social('say',{text:'Привет из Казани!'});
     await wait(()=>msg(a,'table',m=>m.table?.messages.some(x=>x.text==='Привет из Казани!')));
     await wait(()=>a.seen.some(m=>m.t==='w'&&m.p?.some(p=>p[6]===room&&p[11]===1)));
+    const duet=(client,action,round,value)=>client.social('duet',{action,id:table.id,round,value});
+    const receive=async(client,check)=>(await wait(()=>msg(client,'table',m=>m.table?.duet&&check(m.table.duet)))).table.duet;
+    duet(a,'ready');duet(b,'ready');
+    const {round}=await receive(a,d=>d.phase==='playing');
+    duet(a,'pick',round,0);
+    await receive(a,d=>d.mine===0);
+    assert.equal(msg(b,'table',m=>m.table?.duet?.theirs!=null),undefined);
+    duet(b,'pick',round,1);
+    assert.equal((await receive(a,d=>d.phase==='result')).theirs,1);
+    assert.equal((await receive(b,d=>d.phase==='result')).theirs,0);
     assert.ok(!outside.seen.some(m=>m.k==='table'));
     b.send({t:'p',x:venue.x,y:venue.y,b:0});
     await wait(()=>msg(b,'table',m=>m.table===null));

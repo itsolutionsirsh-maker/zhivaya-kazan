@@ -6,10 +6,12 @@
   const gestures={hello:'👋 Приветствует компанию',toast:'🥂 Поднимает тост',dance:'🎵 Зовёт на танцпол',order:'🍽 Сделал заказ'};
   const errors={account:'Войдите в аккаунт, чтобы сесть за общий стол.',unavailable:'Сейчас вы не можете отправлять сообщения за столом.',
     device:'Вы уже за столом на другом устройстве.',gone:'Встреча уже закончилась.',near:'Сначала зайдите в заведение.',
+    duetBusy:'Слишком много попыток. Подождите несколько секунд и повторите.',
     full:'Все места за столом заняты.',choice:'Выберите формат встречи.',existing:'В зале уже есть встреча. Проверьте приглашение или выберите другое заведение.'};
   const get=id=>document.getElementById(id);
   const el=get('socialModal'), body=get('socialList'), form=get('socialForm'), input=get('socialText'), status=get('socialStatus');
   const insideBtn=get('socialInsideBtn');
+  const duet=window.createBarDuet({host:el,send,share,close});
   const eveningFilm=el.querySelector('[data-film="02"]'),clubFilm=window.cityStoryTrailer?.('12');
   const hint=el.querySelector('.hint'),defaultHint=hint.textContent;
   const q=new URLSearchParams(location.search);
@@ -70,6 +72,7 @@
   function state(next){
     const old=table;
     table=next?.room===room()?next:null;
+    duet.sync(table);
     const person=table?.people.find(p=>p.id===myPid());
     if(!person){
       if(old){status.textContent='Вы вышли из-за общего стола.';seatedRoom=null;activeSeat=null;}
@@ -223,6 +226,7 @@
     const activeStoryControl=body.contains(document.activeElement)&&document.activeElement?.dataset.cafeAction;
     signature=key;body.replaceChildren();
     showFilm(club);
+    duet.render((club||scene==='interior'&&interior?.kind==='bar'&&(!focus||focus.room===currentRoom))?currentRoom||interior.name:null);
     if(!online()){line('p',club?'Для встреч за столом нужно подключение к городу.':'Подключаемся к городу…',body);return;}
     if(table){
       drawTable();
@@ -287,6 +291,7 @@
   }
   function close(){
     if(el.hidden)return;
+    duet.hide();
     el.hidden=true;player.busy=previousBusy;
   }
   function leave(){
@@ -296,7 +301,11 @@
   }
   function receive(d){
     if(d.k==='list'){listed=true;tables=d.tables||[];here=d.here||null;}
-    else if(d.k==='table'){state(d.table);request();}
+    else if(d.k==='table'){
+      const oldId=table?.id;
+      state(d.table);
+      if(oldId!==table?.id)request();
+    }
     else if(d.k==='error'){
       leaving=false;
       status.textContent=errors[d.e]||'Попробуйте ещё раз.';
@@ -314,7 +323,7 @@
     const current=room();
     if(now-motionAt>250){
       motionAt=now;
-      insideBtn.hidden=!(online()&&hereSupported()||clubFilm&&inClub());
+      insideBtn.hidden=!(online()&&hereSupported()||scene==='interior'&&['bar','club'].includes(interior?.kind));
       insideBtn.textContent=table?'Общий стол':invited?'Приглашение за стол':'Вечер вместе';
       if(seatedRoom&&seatedRoom!==current)state(null);
       if(activeSeat&&Math.hypot(player.ix-activeSeat.x,player.iy-activeSeat.y)>2.1)leave();
