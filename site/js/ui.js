@@ -121,7 +121,7 @@ function uiFeedRemaining(at,now){return Math.max(0,5500-(now-at));}
     const stage=document.getElementById('cityTrailerStage'),status=document.getElementById('cityTrailerStatus');
     const retry=document.getElementById('cityTrailerRetry'),message=status.querySelector('span');
     const title=document.getElementById('cityTrailerTitle');
-    const films={'01':'Сейчас зайду','02':'Здесь занято?','03':'А шапка где?'};
+    const films={'01':'Сейчас зайду','02':'Здесь занято?','03':'А шапка где?','04':'Звонок из 1996-го'};
     let selected='01';
     window.cityTrailerOpen=()=>trailer.open;
     function stopFilm(){
@@ -151,16 +151,28 @@ function uiFeedRemaining(at,now){return Math.max(0,5500-(now-at));}
         else video.onerror();
       });
     }
+    function openFilm(id){
+      if(trailer.open||!Object.hasOwn(films,id))return;
+      selected=id;title.textContent=films[id];
+      trailer.showModal();clearHeldInput();playFilm();
+    }
     for(const button of document.querySelectorAll('.city-trailer')){
       const id=button.dataset.film||'01';
       if(!Object.hasOwn(films,id))continue;
       button.hidden=false;
-      button.onclick=()=>{
-        if(trailer.open)return;
-        selected=id;title.textContent=films[id];
-        trailer.showModal();clearHeldInput();playFilm();
-      };
+      button.onclick=()=>openFilm(id);
     }
+    // Сюжетные кнопки создаются заново при обновлении общего стола.
+    window.cityStoryTrailer=id=>{
+      if(!Object.hasOwn(films,id))return null;
+      const button=document.createElement('button'),duration=document.createElement('small');
+      button.type='button';button.className='city-trailer';button.dataset.film=id;
+      button.setAttribute('aria-haspopup','dialog');button.setAttribute('aria-controls',trailer.id);
+      duration.textContent='Сцена · 10 с';
+      button.append(films[id]+' ',duration);
+      button.onclick=()=>openFilm(id);
+      return button;
+    };
     retry.onclick=playFilm;
     document.getElementById('cityTrailerClose').onclick=()=>trailer.close();
     trailer.addEventListener('close',()=>{if(!trailer.open)stopFilm();});
