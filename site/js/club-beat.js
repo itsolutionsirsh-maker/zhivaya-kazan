@@ -22,6 +22,9 @@
   }
   function pump(){
     if(activeRoom!==sharedRoomId()||document.hidden){stop();return;}
+    // Убираем уже запланированные звуки из микса, но сохраняем выбор игрока.
+    // После закрытия снова попадём в текущий такт по общим часам.
+    if(window.cityTrailerOpen?.()){master.gain.setTargetAtTime(0,ctx.currentTime,.025);return;}
     const now=Date.now()+clockOff, first=Math.ceil((now+35)/stepMs);
     if(next<first)next=first;
     const floor=interior.furn.find(f=>f.spot==='dance');
@@ -50,5 +53,6 @@
     if(activeRoom)timer=setInterval(pump,180);
     return !!timer;
   }
+  document.getElementById('cityTrailerModal')?.addEventListener('toggle',()=>{if(timer)pump();});
   window.clubBeat={toggle,playing:()=>!!timer};
 })();

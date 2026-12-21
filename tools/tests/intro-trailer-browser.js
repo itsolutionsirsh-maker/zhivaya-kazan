@@ -7,7 +7,19 @@ const {chromium}=require('playwright');
   const browser=await chromium.launch();
   try{
     const page=await browser.newPage({viewport:{width:360,height:640},hasTouch:true});
-    const errors=[],media=[],orders=[];
+    const errors=[],media=[],orders=[],actions=[];
+    // Локальный стол отвечает на запрос списка. Записываем все команды игрока.
+    let socket;
+    await page.route('**/api.php?a=ping',route=>route.fulfill({json:{ok:true,ws:true,socialTables:true}}));
+    await page.routeWebSocket('**/ws',ws=>{
+      socket=ws;
+      ws.onMessage(raw=>{
+        const d=JSON.parse(raw);
+        if(d.t!=='social')return;
+        if(d.k==='list')ws.send(JSON.stringify({t:'social',k:'list',tables:[]}));
+        else actions.push(d.k);
+      });
+    });
     page.on('pageerror',err=>errors.push(err.message));
     page.on('request',req=>{
       if(req.url().includes('/img/video/intro-'))media.push(req.url());
@@ -57,8 +69,10 @@ const {chromium}=require('playwright');
 
     await page.setViewportSize({width:390,height:844});
     const evening='#socialModal .city-trailer[data-film="02"]',statue='#statuePanel .city-trailer[data-film="03"]';
+    const club='#socialModal .city-trailer[data-film="12"]';
     await page.evaluate(()=>window.socialEvenings.open());
     await page.waitForSelector(evening);
+    assert.ok(!await page.isVisible(club),'Клубная сцена не показывается на улице');
     assert.ok(media.every(url=>url.includes('intro-01.')),'Вечер открывается без предзагрузки');
     await page.route('**/intro-02.mp4',route=>route.fulfill({status:404}));
     await page.tap(evening);
@@ -121,7 +135,7 @@ const {chromium}=require('playwright');
     assert.equal(await page.locator(phone).count(),0,'После улики вступление исчезает');
     await page.tap('#cafeStoryClose');
 
-    // Проверяем отрисовку стола без сервера. При открытом чате скрывается
+    // Проверяем отрисовку стола в кафе. При открытом чате скрывается
     // ролик лобби, но не вступление текущей истории.
     assert.deepEqual(await page.evaluate(()=>{
       const list=document.getElementById('socialList'),form=document.getElementById('socialForm');
@@ -142,8 +156,49 @@ const {chromium}=require('playwright');
         return [...results,visible()];
       }finally{card.remove();form.hidden=before;}
     }),[true,true,false,false]);
+
+    await page.evaluate(()=>{
+      exitInterior();
+      clubEnter({kind:'club',name:'RV Club',key:'p100_200'});
+    });
+    await page.tap('#socialInsideBtn');
+    await page.waitForSelector(club);
+    assert.ok(!await page.isVisible(evening),'В клубе видна только клубная сцена');
+    assert.ok(!await page.isVisible('#socialForm'));
+    assert.ok(!media.some(url=>url.includes('intro-12.')),'Вход в клуб не загружает сцену');
+    await page.tap(club);
+    await playing('12');
+    assert.equal(await page.textContent('#cityTrailerTitle'),'Закрытая вечеринка');
+    await page.keyboard.press('Escape');
+    await closed();
+    assert.ok(await page.isVisible(club));
+
+    const table=await page.evaluate(()=>({
+      id:'test',room:sharedRoomId(),name:interior.name,kind:'club',count:2,cap:4,
+      people:[{id:myPid(),seat:0},{id:'guest',seat:1,name:'Алина'}],messages:[],mutual:[],wants:[]
+    }));
+    socket.send(JSON.stringify({t:'social',k:'table',table}));
+    await page.fill('#socialText','Увидимся у сцены');
+    await page.tap(club);
+    await playing('12');
+    table.messages.push({from:'guest',name:'Алина',text:'Я уже здесь',at:1});
+    socket.send(JSON.stringify({t:'social',k:'table',table}));
+    await page.locator('#socialList .social-message').getByText(/Я уже здесь/).waitFor();
+    await finish();
+    await closed();
+    assert.ok(await page.isVisible('#socialForm'),'После просмотра игрок остаётся за столом');
+    assert.equal(await page.locator(club).count(),1,'Сообщение не дублирует кнопку просмотра');
+    assert.equal(await page.inputValue('#socialText'),'Увидимся у сцены');
+    assert.deepEqual(actions,[],'Просмотр не занимает место и не отправляет команды за столом');
+    await page.keyboard.press('Escape');
+    await page.evaluate(()=>{
+      socialEvenings.disconnect();exitInterior();
+      socialEvenings.openVenue({t:'club',n:'RV Club',x:100,y:200});
+    });
+    await page.waitForSelector(evening);
+    assert.ok(!await page.isVisible(club),'Выбор клуба на карте не заменяет вход в зал');
     assert.deepEqual(orders,[],'Просмотр не создаёт заказ');
     assert.deepEqual(errors,[]);
-    console.log('OK: четыре ролика по запросу, повтор, звук, субтитры, четыре экрана, Esc, Назад, встречи, примерка и Дом чая');
+    console.log('OK: пять роликов по запросу, повтор, звук, субтитры, четыре экрана, Esc, Назад, встречи, примерка, Дом чая и клуб');
   }finally{await browser.close();}
 })().catch(err=>{console.error(err);process.exitCode=1;});
