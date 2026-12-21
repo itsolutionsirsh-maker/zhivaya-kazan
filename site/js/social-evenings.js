@@ -10,6 +10,8 @@
   const get=id=>document.getElementById(id);
   const el=get('socialModal'), body=get('socialList'), form=get('socialForm'), input=get('socialText'), status=get('socialStatus');
   const insideBtn=get('socialInsideBtn');
+  const eveningFilm=el.querySelector('[data-film="02"]'),clubFilm=window.cityStoryTrailer?.('12');
+  const hint=el.querySelector('.hint'),defaultHint=hint.textContent;
   const q=new URLSearchParams(location.search);
   const tgInvite=typeof TG==='object'?/^st_([0-9a-f]{16})$/.exec(TG.startParam)?.[1]:null;
   const code=tgInvite||q.get('table');
@@ -25,6 +27,7 @@
   const online=()=>Net.socialTables&&Net.mode==='ws'&&wsSock?.readyState===1;
   const room=()=>sharedRoomId();
   const hereSupported=()=>!!room()&&Object.hasOwn(kinds,interior.kind);
+  const inClub=()=>scene==='interior'&&interior?.kind==='club';
   const placeRoom=place=>Object.hasOwn(kinds,place.t)?VenueRoom.key(place.t,place,place.n):null;
   function send(k,data={}){
     if(!online())return false;
@@ -193,17 +196,34 @@
       if(!window.cityNearbyPlaces.showRestaurant(place.n))get('nearbyPlacesBtn').click();
     },true));
   }
+  // Кнопка вне обновляемого списка: новые сообщения не сбивают фокус плеера.
+  function showFilm(club){
+    if(!clubFilm)return;
+    eveningFilm.hidden=club||!!table;
+    if(!club){
+      clubFilm.remove();
+      hint.textContent=defaultHint;
+      return;
+    }
+    if(!clubFilm.isConnected)body.before(clubFilm);
+    if(table)hint.textContent=table.count>1?'«Позвать танцевать» отправит приглашение в чат стола.':
+      'Кому отдадите второй браслет? Нажмите «Позвать друга» и отправьте ссылку.';
+    else if(online()&&acct&&listed&&hereSupported()&&!here)hint.textContent='«Потанцевать» откроет общий стол. Для своих выберите «Только по ссылке».';
+    else hint.textContent='Осталась пара браслетов. Кого возьмёте с собой?';
+  }
   function render(force=false){
     const currentRoom=room(),inside=hereSupported();
+    const club=inClub()&&(!focus||focus.room===currentRoom);
     form.hidden=!table;
     const name=listed&&!focus&&!inside&&!table&&!tables.length&&scene==='city'&&window.eveningMatch?.venueToday();
     const place=name&&RESTS.find(r=>r.n===name)?.pin;
     const hours=place?(poiOpen(place)?'Сейчас открыто':opensText(place)):'';
-    const key=JSON.stringify([currentRoom,online(),!!acct,table,here,tables,invited,focus?.room,listed,name,hours]);
+    const key=JSON.stringify([currentRoom,club,online(),!!acct,table,here,tables,invited,focus?.room,listed,name,hours]);
     if(!force&&signature===key)return;
     const activeStoryControl=body.contains(document.activeElement)&&document.activeElement?.dataset.cafeAction;
     signature=key;body.replaceChildren();
-    if(!online()){line('p','Подключаемся к городу…',body);return;}
+    showFilm(club);
+    if(!online()){line('p',club?'Для встреч за столом нужно подключение к городу.':'Подключаемся к городу…',body);return;}
     if(table){
       drawTable();
       if(activeStoryControl){
@@ -258,7 +278,7 @@
     const query={};
     if(invited)query.id=invited;
     if(focus)query.venue=focus.room;
-    if(send('list',query))refreshAt=performance.now()+3500;
+    refreshAt=performance.now()+(send('list',query)?3500:500);
   }
   function open(place=null){
     focus=place?{place,room:placeRoom(place)}:null;
@@ -294,7 +314,7 @@
     const current=room();
     if(now-motionAt>250){
       motionAt=now;
-      insideBtn.hidden=!online()||!hereSupported();
+      insideBtn.hidden=!(online()&&hereSupported()||clubFilm&&inClub());
       insideBtn.textContent=table?'Общий стол':invited?'Приглашение за стол':'Вечер вместе';
       if(seatedRoom&&seatedRoom!==current)state(null);
       if(activeSeat&&Math.hypot(player.ix-activeSeat.x,player.iy-activeSeat.y)>2.1)leave();
