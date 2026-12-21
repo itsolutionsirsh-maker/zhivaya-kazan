@@ -641,6 +641,43 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
 #socialForm .btn{flex:none;white-space:nowrap}
 #socialCopy input{width:100%;min-width:0}
 #socialStatus:empty{display:none}
+/* Личная сцена за общим столом. Кнопки остаются на месте при обновлении чата. */
+#duetPanel{flex:none;display:grid;gap:10px;background:#10231f;color:#fff4df;line-height:1.4;border:1px solid #496258;border-radius:16px;padding:15px;position:relative;overflow-wrap:anywhere}
+#duetPanel h3{margin:0;color:#ffefd4;font:700 19px/1.26 var(--font-display,var(--font-ui));text-wrap:balance;outline:none}
+#duetPanel p{margin:0;color:#e3e7dd;font:400 16px/1.4 var(--font-ui)}
+#duetPanel small{color:#c3d6c9;font:400 14px/1.35 var(--font-ui)}
+#duetPanel .btn{font:600 16px/1.3 var(--font-ui);text-align:left;background:#203d34;color:#f1f3ea;border:1px solid #48675a;border-radius:12px;padding:11px 14px;min-height:46px;white-space:normal}
+#duetPanel .btn.duet-main{background:#9de7c2;color:#13271e;border-color:#9de7c2}
+#duetPanel .btn.duet-low{color:#bed3c9;background:transparent;border-color:transparent;text-align:center;padding:6px}
+#duetPanel button:hover,#duetPanel button:focus-visible{outline:2px solid #eec986;outline-offset:-2px}
+#duetPanel .city-trailer{background:#284e3d;min-height:49px}
+#duetPanel .duet-quote{border-left:3px solid #ecbd75;padding-left:12px;color:#ffe8c7}
+#duetPanel .duet-person{display:flex;align-items:center;gap:10px;color:#b1e6ce;padding-right:56px;min-height:36px;font-weight:600}
+#duetPanel .duet-timer{position:absolute;top:15px;right:13px;font-size:14px;color:#f9d49b;font-variant-numeric:tabular-nums}
+#duetPanel .duet-timer+h3{padding-right:60px}
+#duetPanel.duet-idle{gap:7px;grid-template-columns:1fr 1fr}
+#duetPanel.duet-idle h3,#duetPanel.duet-idle p,#duetPanel.duet-idle small,#duetPanel.duet-idle #duetSolo:only-of-type{grid-column:1/-1}
+#duetPanel.duet-idle p{font-size:15px;padding-right:70px;min-height:45px}
+#duetPanel.duet-idle h3{padding-right:70px;font-size:17px}
+#duetPanel.duet-idle::after{content:"";position:absolute;right:12px;top:12px;width:62px;height:76px;border-radius:11px;background:url("img/video/duet-17.jpg") center 23% / cover}
+#duetPanel.duet-idle .btn{padding:9px;font-size:15px;text-align:center}
+#socialModal.in-duet .ui-sheet-body>:not(#duetPanel,#socialStatus,#socialCopy){display:none}
+#socialModal.in-duet .ui-sheet-close{border:1px solid #456254;color:#e5eee7;background:#1a332d;border-radius:12px}
+#socialModal.in-duet .ui-sheet-foot{display:none}
+@media(min-height:580px){
+ #duetPanel .duet-intro::before{display:block;content:"";height:clamp(92px,calc(40dvh - 163px),197px);border-radius:11px;background:url("img/video/duet-17.jpg") center 30% / cover;margin-bottom:12px}
+}
+@media(max-height:480px) and (min-width:660px){
+ #duetPanel:has([data-duet-pick]){grid-template-columns:repeat(3,minmax(0,1fr))}
+ #duetPanel:has([data-duet-pick])>:not([data-duet-pick]){grid-column:1/-1}
+ #duetPanel [data-duet-pick]{text-align:center}
+}
+@media(max-height:700px){
+ #duetPanel{gap:7px;padding:11px}
+ #duetPanel p{font-size:15px;line-height:1.3}
+ #duetPanel h3{font-size:17px}
+ #duetPanel .btn{min-height:44px;padding-block:8px}
+}
 .social-log{max-height:min(28dvh,180px);overflow:auto;overscroll-behavior:contain}
 #nearbyPlacesModal .ui-sheet-body{display:flex;flex-direction:column;gap:12px;min-height:0;overflow:auto;overscroll-behavior:contain}
 #nearbyPlacesModal .ui-sheet-foot{display:block;flex:none}
@@ -1460,7 +1497,7 @@ body:has(#zkTodayPanel:not([hidden])) #hud #feed{visibility:hidden}
 <script src="js/police-ride.js"></script>
 <script src="js/ambulance-ride.js"></script>
 <template id="zkLater"><script src="js/folk3.js"></script></template>
-<script src="js/faces.js?v=9"></script><script src="js/sky-slot.js"></script><script src="js/main.js?v=30"></script><script src="js/statue-showcase.js?v=3"></script><script src="js/statues.js?v=3"></script><script src="js/guards.js?v=1"></script><script src="js/errands.js"></script><script src="js/errand-run.js"></script><script src="js/guests.js"></script><script src="js/onboarding.js"></script><script src="js/territories.js"></script><script src="js/yard-story.js"></script><script src="js/objectives.js?v=1"></script><script src="js/first-neighbor.js?v=1"></script><script src="js/courtyard-data.js"></script><script src="js/courtyard.js?v=2"></script><script src="js/entrance-story.js"></script><script src="js/yard-photo.js"></script><script src="js/realworld.js?v=2"></script><script src="js/shared-events.js"></script><script src="js/shared-layer.js"></script><script src="js/barista.js"></script><script src="js/taxi-players.js"></script><script src="js/fame.js?v=1"></script><script src="js/court-life.js"></script><script src="js/ui.js?v=8"></script><script src="js/park-life.js"></script><script src="js/city-bits.js?v=2"></script><script src="js/guests-play.js?v=4"></script><script src="js/taxi-talk.js?v=4"></script><script src="js/ride-frame.js"></script><script src="js/scene-look.js?v=2"></script><script src="js/street-look.js?v=3"></script><script src="js/hotels.js?v=7"></script><script src="js/counter.js?v=7"></script><script src="js/baths.js?v=3"></script><script src="js/bars.js?v=3"></script><script src="js/eats.js?v=2"></script><script src="js/bites.js?v=1"></script><script src="js/cafes.js?v=1"></script><script src="js/chains.js?v=2"></script><script src="js/dealers.js?v=2"></script>
+<script src="js/faces.js?v=9"></script><script src="js/sky-slot.js"></script><script src="js/main.js?v=30"></script><script src="js/statue-showcase.js?v=3"></script><script src="js/statues.js?v=3"></script><script src="js/guards.js?v=1"></script><script src="js/errands.js"></script><script src="js/errand-run.js"></script><script src="js/guests.js"></script><script src="js/onboarding.js"></script><script src="js/territories.js"></script><script src="js/yard-story.js"></script><script src="js/objectives.js?v=1"></script><script src="js/first-neighbor.js?v=1"></script><script src="js/courtyard-data.js"></script><script src="js/courtyard.js?v=2"></script><script src="js/entrance-story.js"></script><script src="js/yard-photo.js"></script><script src="js/realworld.js?v=2"></script><script src="js/shared-events.js"></script><script src="js/shared-layer.js"></script><script src="js/barista.js"></script><script src="js/taxi-players.js"></script><script src="js/fame.js?v=1"></script><script src="js/court-life.js"></script><script src="js/ui.js?v=9"></script><script src="js/park-life.js"></script><script src="js/city-bits.js?v=2"></script><script src="js/guests-play.js?v=4"></script><script src="js/taxi-talk.js?v=4"></script><script src="js/ride-frame.js"></script><script src="js/scene-look.js?v=2"></script><script src="js/street-look.js?v=3"></script><script src="js/hotels.js?v=7"></script><script src="js/counter.js?v=7"></script><script src="js/baths.js?v=3"></script><script src="js/bars.js?v=3"></script><script src="js/eats.js?v=2"></script><script src="js/bites.js?v=1"></script><script src="js/cafes.js?v=1"></script><script src="js/chains.js?v=2"></script><script src="js/dealers.js?v=2"></script>
 <script src="js/resident-notes.js"></script>
 <script src="js/resident-meet.js"></script>
 <script src="js/resident-life.js"></script>
@@ -1480,4 +1517,4 @@ body:has(#zkTodayPanel:not([hidden])) #hud #feed{visibility:hidden}
 <script src="js/cafe-stories-data.js"></script><script src="js/cafe-stories-rules.js"></script><script src="js/cafe-stories.js"></script>
 <script src="js/night-life.js"></script>
 <script src="js/local-goal.js"></script>
-<script src="js/nearby-places.js?v=4"></script><script src="js/club-beat.js"></script><script src="js/social-evenings.js"></script><script src="js/evening-match.js"></script>
+<script src="js/nearby-places.js?v=4"></script><script src="js/club-beat.js"></script><script src="js/bar-duet.js?v=1"></script><script src="js/social-evenings.js?v=2"></script><script src="js/evening-match.js"></script>
