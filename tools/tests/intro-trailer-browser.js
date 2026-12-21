@@ -199,6 +199,71 @@ const {chromium}=require('playwright');
     assert.ok(!await page.isVisible(club),'Выбор клуба на карте не заменяет вход в зал');
     await page.keyboard.press('Escape');
 
+    // У подъезда своего дома сцену можно пройти и без загрузки ролика.
+    const chairman='#entranceStoryModal .city-trailer[data-film="16"]';
+    const choices=page.locator('#entranceStoryModal [data-entrance-choice]:visible');
+    const savedChoice=()=>page.evaluate(()=>JSON.parse(localStorage.getItem(PROG_KEY)||'{}').entranceStory);
+    async function entrance(hour,far=false){
+      await page.tap('#menuBtn');
+      await page.evaluate(({hour,far})=>{
+        zkSetTime(Math.floor(clock.minutes/1440)*1440+hour*60);
+        const door=homeDoorOf(player.home);
+        Object.assign(player,{x:door.x+(far?500:0),y:door.y,waypoints:null});
+      },{hour,far});
+      await page.tap('#entranceStoryBtn');
+      await page.waitForSelector('#entranceStoryModal');
+    }
+    for(const [hour,far] of [[17,false],[20,true],[0,false]]){
+      await entrance(hour,far);
+      assert.ok(await page.isVisible('#entranceStoryHint'));
+      assert.ok(!await page.isVisible(chairman));
+      assert.equal(await choices.count(),0,'До вечера и вдали от дома история недоступна');
+      if(far){
+        await page.tap('#entranceStoryRoute');
+        await page.waitForSelector('#routeModal');
+        assert.match(await page.innerText('#routeModal'),/Лавка у подъезда/i);
+        assert.equal(await page.evaluate(()=>!!player.goingHome),false,'Маршрут к лавке не заводит в квартиру');
+        await page.tap('#rtClose');
+      }else await page.tap('#entranceStoryClose');
+    }
+    await entrance(23);
+    await page.evaluate(()=>zkSetTime((Math.floor(clock.minutes/1440)+1)*1440));
+    await page.tap(chairman);
+    await page.waitForSelector('#entranceStoryHint');
+    await page.tap('#entranceStoryClose');
+    await entrance(18);
+    const wallet=await page.evaluate(()=>player.money);
+    await page.tap('#entranceStorySkip');
+    assert.equal(await choices.count(),3);
+    await page.keyboard.press('Escape');
+    assert.ok(!await savedChoice(),'Выход без выбора не завершает историю');
+    await entrance(20);
+    assert.ok(!media.some(url=>url.includes('intro-16.')),'Вход и пропуск не загружают видео и титры');
+    await page.tap(chairman);
+    await playing('16');
+    assert.equal(await page.textContent('#cityTrailerTitle'),'Председатель');
+    await finish();
+    await closed();
+    assert.equal(await page.evaluate(()=>player.busy),true,'После ролика открыт диалог у подъезда');
+    for(const [choice,word,reply] of [['vote',/Единогласно/i,/секретарь/i],['bag',/недвижимость/i,/приём по записи/i],['owner',/субординация/i,/Ринат Маратович/i]]){
+      assert.equal(await choices.count(),3);
+      await page.tap('[data-entrance-choice="'+choice+'"]');
+      assert.match(await page.innerText('#entranceStoryResult'),word);
+      assert.equal(await savedChoice(),choice);
+      await page.tap('#entranceStoryClose');
+      assert.equal(await page.evaluate(()=>player.busy),false);
+      await entrance(20);
+      assert.match(await page.innerText('#entranceStoryMemory'),reply);
+      if(choice!=='owner')await page.tap('#entranceStoryReplay');
+    }
+    await page.tap(chairman);
+    await playing('16');
+    await page.keyboard.press('Escape');
+    await closed();
+    assert.equal(await savedChoice(),'owner','Повторный просмотр не сбрасывает выбор');
+    assert.equal(await page.evaluate(()=>player.money),wallet,'Все варианты бесплатны');
+    await page.tap('#entranceStoryClose');
+
     // Учитываем только действующие работы в ответе сервера, в том числе после отката.
     const yard='#courtyardContent .city-trailer[data-film="15"]',photo='#courtyardPhoto';
     const done={},helper={name:'Ильдар',count:3,mine:false},writes=[];
@@ -265,6 +330,6 @@ const {chromium}=require('playwright');
     assert.deepEqual(writes,[],'Просмотр не меняет общее состояние двора');
     assert.deepEqual(orders,[],'Просмотр не создаёт заказ');
     assert.deepEqual(errors,[]);
-    console.log('OK: шесть роликов по запросу, повтор, звук, субтитры, четыре экрана, Esc, Назад, встречи, примерка, Дом чая, клуб и общий двор');
+    console.log('OK: семь роликов по запросу, повтор, звук, субтитры, четыре экрана, Esc, Назад, встречи, примерка, Дом чая, клуб, общий двор и три финала у подъезда');
   }finally{await browser.close();}
 })().catch(err=>{console.error(err);process.exitCode=1;});
