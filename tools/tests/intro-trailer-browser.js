@@ -197,8 +197,74 @@ const {chromium}=require('playwright');
     });
     await page.waitForSelector(evening);
     assert.ok(!await page.isVisible(club),'Выбор клуба на карте не заменяет вход в зал');
+    await page.keyboard.press('Escape');
+
+    // Учитываем только действующие работы в ответе сервера, в том числе после отката.
+    const yard='#courtyardContent .city-trailer[data-film="15"]',photo='#courtyardPhoto';
+    const done={},helper={name:'Ильдар',count:3,mine:false},writes=[];
+    for(const step of ['bench','light','mural'])for(let i=0;i<3;i++)done[step+':'+i]={at:1};
+    let rev=1;
+    await page.route('**/api.php',route=>{
+      const req=route.request(),b=req.postDataJSON();
+      if(b?.a!=='courtyard')return route.fallback();
+      if(b.op!=='status')writes.push(b.op);
+      return route.fulfill({json:{ok:1,state:{version:1,rev,epochs:[0,0,0],done,busy:[],
+        contributors:[helper,{name:'Алсу',count:3},{name:'Карим',count:3}],
+        me:{work:null,today:0,starts:0,limit:3},now:Date.now()}}});
+    });
+    await page.evaluate(()=>{
+      acct={token:'test-helper'};Net.syncReady=true;
+      Object.assign(player,cityCourtyard.point());cityCourtyard.open();
+    });
+    const updated=()=>page.waitForFunction(n=>cityCourtyard.snapshot()?.rev===n,rev,{timeout:6000});
+    const refresh=async()=>{rev++;await page.evaluate(()=>cityCourtyard.refresh());await updated();};
+    const locked=async reason=>{
+      assert.ok(!await page.isVisible(yard)&&!await page.isVisible(photo),reason);
+    };
+    await updated();
+    await locked('Помощь других игроков не открывает сцену прохожему');
+    helper.mine=true;
+    await page.evaluate(()=>{player.x+=30;});
+    await refresh();
+    await locked('Нужно вернуться во двор пешком');
+    await page.evaluate(()=>{Object.assign(player,cityCourtyard.point());});
+    await refresh();
+    await page.waitForSelector(yard);
+    assert.ok(!media.some(url=>url.includes('intro-15.')),'Готовый двор не загружает видео и титры до нажатия');
+    await page.tap(yard);
+    await playing('15');
+    assert.equal(await page.textContent('#cityTrailerTitle'),'Мы тебя ждём');
+    await finish();
+    await closed();
+    assert.ok(await page.isVisible(photo),'После просмотра можно сделать фото по своему желанию');
+    assert.ok(!await page.isVisible('#yardPhotoModal'),'Снимок не создаётся автоматически');
+    await page.tap(photo);
+    await page.waitForSelector('#yardPhotoModal[open] #yardPhotoPreview');
+    await page.waitForFunction(()=>document.getElementById('yardPhotoPreview')?.naturalWidth>0);
+    const [download]=await Promise.all([page.waitForEvent('download'),page.tap('#yardPhotoSave')]);
+    assert.match(download.suggestedFilename(),/\.jpe?g$/i);
+    assert.equal(await download.failure(),null);
+    for(const [width,height] of [[844,390],[1280,800]]){
+      await page.setViewportSize({width,height});
+      for(const id of ['#yardPhotoClose','#yardPhotoSave']){
+        const box=await page.locator(id).boundingBox();
+        assert.ok(box&&box.x>=0&&box.y>=0&&box.x+box.width<=width&&box.y+box.height<=height,id+' видна при ширине '+width);
+      }
+    }
+    await page.tap('#yardPhotoClose');
+    await page.setViewportSize({width:390,height:844});
+    assert.ok(await page.isVisible(yard),'Закрытие фото возвращает в журнал двора');
+    await page.tap(yard);
+    await playing('15');
+    delete done['mural:2'];helper.count--;rev++;
+    await updated(); // Проверка состояния должна продолжаться даже во время просмотра.
+    await closed();
+    await locked('После отката сцена и фото недоступны');
+    assert.ok(await page.isVisible('#courtyardModal'),'Журнал двора остаётся открыт');
+    await page.tap('#courtyardClose');
+    assert.deepEqual(writes,[],'Просмотр не меняет общее состояние двора');
     assert.deepEqual(orders,[],'Просмотр не создаёт заказ');
     assert.deepEqual(errors,[]);
-    console.log('OK: пять роликов по запросу, повтор, звук, субтитры, четыре экрана, Esc, Назад, встречи, примерка, Дом чая и клуб');
+    console.log('OK: шесть роликов по запросу, повтор, звук, субтитры, четыре экрана, Esc, Назад, встречи, примерка, Дом чая, клуб и общий двор');
   }finally{await browser.close();}
 })().catch(err=>{console.error(err);process.exitCode=1;});
