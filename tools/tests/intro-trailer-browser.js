@@ -102,8 +102,48 @@ const {chromium}=require('playwright');
     assert.ok(await page.isVisible('#statueOwn'),'После ролика снова доступна кнопка на примере');
     await page.tap('#statueOwn');
     assert.ok(await page.isVisible(statue));
+    await page.tap('#statueClose');
+
+    const phone='#cafeStoryBody .city-trailer[data-film="04"]';
+    assert.equal(await page.evaluate(()=>{
+      enterInterior({kind:'cafe',name:'Дом чая',key:'test:phone'});
+      return !cityCafeStories.openSolo('wedding')&&cityCafeStories.openSolo(interior.storyProp.story);
+    }),true);
+    await page.waitForSelector(phone);
+    assert.ok(!media.some(url=>url.includes('intro-04.')),'Вход в кафе не загружает сцену');
+    await page.tap(phone);
+    await playing('04');
+    assert.equal(await page.textContent('#cityTrailerTitle'),'Звонок из 1996-го');
+    await finish();
+    await closed();
+    assert.ok(await page.isVisible(phone),'Просмотр не расходует ход');
+    await page.tap('#cafeStoryBody [data-cafe-action="clue-tickets"]');
+    assert.equal(await page.locator(phone).count(),0,'После улики вступление исчезает');
+    await page.tap('#cafeStoryClose');
+
+    // Проверяем отрисовку стола без сервера. При открытом чате скрывается
+    // ролик лобби, но не вступление текущей истории.
+    assert.deepEqual(await page.evaluate(()=>{
+      const list=document.getElementById('socialList'),form=document.getElementById('socialForm');
+      const card=document.createElement('section'),before=form.hidden;
+      const table={id:'test',name:'Дом чая',kind:'cafe',story:CafeStoryRules.start('phone')};
+      function visible(){
+        card.replaceChildren();
+        cityCafeStories.renderTable(card,table,()=>{throw Error('Неожиданный ход за столом');});
+        const intro=card.querySelector('[data-film="04"]');
+        return !!intro&&getComputedStyle(intro).display!=='none';
+      }
+      list.append(card);form.hidden=false;
+      try{
+        const results=[0,1].map(role=>{table.storyRole=role;return visible();});
+        table.story=CafeStoryRules.step(table.story,'clue','tickets',0);
+        results.push(visible());
+        table.name='Сказка';table.story=CafeStoryRules.start('wedding');
+        return [...results,visible()];
+      }finally{card.remove();form.hidden=before;}
+    }),[true,true,false,false]);
     assert.deepEqual(orders,[],'Просмотр не создаёт заказ');
     assert.deepEqual(errors,[]);
-    console.log('OK: три ролика по запросу, повтор, звук, субтитры, четыре экрана, Esc, Назад, встречи и примерка без покупки');
+    console.log('OK: четыре ролика по запросу, повтор, звук, субтитры, четыре экрана, Esc, Назад, встречи, примерка и Дом чая');
   }finally{await browser.close();}
 })().catch(err=>{console.error(err);process.exitCode=1;});
