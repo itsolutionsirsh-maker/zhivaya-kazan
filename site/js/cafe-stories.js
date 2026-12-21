@@ -85,6 +85,10 @@
       if(ending)showEnding(parent,ending,day);
       return;
     }
+    if(state.id==='phone'&&!state.clues.length&&inVenue('phone')){
+      const intro=window.cityStoryTrailer?.('04');
+      if(intro){intro.dataset.cafeAction='intro';parent.append(intro);}
+    }
     const latest=story.clues.find(c=>c.id===state.clues.at(-1));
     let passage;
     if(latest&&(role===null||latest.role===role)){
