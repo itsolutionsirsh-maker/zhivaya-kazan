@@ -121,7 +121,7 @@ function uiFeedRemaining(at,now){return Math.max(0,5500-(now-at));}
     const stage=document.getElementById('cityTrailerStage'),status=document.getElementById('cityTrailerStatus');
     const retry=document.getElementById('cityTrailerRetry'),message=status.querySelector('span');
     const title=document.getElementById('cityTrailerTitle');
-    const films={'01':'Сейчас зайду','02':'Здесь занято?','03':'А шапка где?','04':'Звонок из 1996-го','12':'Закрытая вечеринка','15':'Мы тебя ждём'};
+    const films={'01':'Сейчас зайду','02':'Здесь занято?','03':'А шапка где?','04':'Звонок из 1996-го','12':'Закрытая вечеринка','15':'Мы тебя ждём','16':'Председатель'};
     let selected='01';
     window.cityTrailerOpen=id=>trailer.open&&(!id||selected===id);
     function stopFilm(){
@@ -182,7 +182,7 @@ function uiFeedRemaining(at,now){return Math.max(0,5500-(now-at));}
   }
 
   // Анкету и конфликт двух устройств закрывает только их штатное действие: иначе прогресс можно потерять.
-  const closes={cafeStoryModal:'cafeStoryClose',eveningMatchModal:'eveningMatchClose',socialModal:'socialClose',nearbyPlacesModal:'nearbyPlacesClose',errandsModal:'errandsClose',courtModal:'courtClose',courtyardModal:'courtyardClose',yardModal:'yardClose',territoryModal:'territoryClose',territoryMeeting:'territoryMeetingClose',howtoModal:'howtoClose',rallyModal:'rallyCancel',speechModal:'speechClose',questModal:'qClose',seasonModal:'seasonClose',routeModal:'rtClose',hotelModal:'hotelClose',orderModal:'orderClose',jobsModal:'jobsClose',bankModal:'bankClose',logModal:'logClose',chatModal:'chatClose',menuModal:'menuClose',shopModal:'shopClose',loginModal:'loginClose',inviteModal:'inviteClose',postcardModal:'postcardClose',tgIntro:'tgIntroSkip',adminModal:'adminClose'};
+  const closes={entranceStoryModal:'entranceStoryClose',cafeStoryModal:'cafeStoryClose',eveningMatchModal:'eveningMatchClose',socialModal:'socialClose',nearbyPlacesModal:'nearbyPlacesClose',errandsModal:'errandsClose',courtModal:'courtClose',courtyardModal:'courtyardClose',yardModal:'yardClose',territoryModal:'territoryClose',territoryMeeting:'territoryMeetingClose',howtoModal:'howtoClose',rallyModal:'rallyCancel',speechModal:'speechClose',questModal:'qClose',seasonModal:'seasonClose',routeModal:'rtClose',hotelModal:'hotelClose',orderModal:'orderClose',jobsModal:'jobsClose',bankModal:'bankClose',logModal:'logClose',chatModal:'chatClose',menuModal:'menuClose',shopModal:'shopClose',loginModal:'loginClose',inviteModal:'inviteClose',postcardModal:'postcardClose',tgIntro:'tgIntroSkip',adminModal:'adminClose'};
   closes.sceneLook='sceneLookClose';
   const modals=[...document.querySelectorAll('.modal')];
   for(const modal of modals){
