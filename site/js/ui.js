@@ -121,15 +121,16 @@ function uiFeedRemaining(at,now){return Math.max(0,5500-(now-at));}
     const stage=document.getElementById('cityTrailerStage'),status=document.getElementById('cityTrailerStatus');
     const retry=document.getElementById('cityTrailerRetry'),message=status.querySelector('span');
     const title=document.getElementById('cityTrailerTitle');
-    const films={'01':'Сейчас зайду','02':'Здесь занято?','03':'А шапка где?','04':'Звонок из 1996-го','12':'Закрытая вечеринка'};
+    const films={'01':'Сейчас зайду','02':'Здесь занято?','03':'А шапка где?','04':'Звонок из 1996-го','12':'Закрытая вечеринка','15':'Мы тебя ждём'};
     let selected='01';
-    window.cityTrailerOpen=()=>trailer.open;
+    window.cityTrailerOpen=id=>trailer.open&&(!id||selected===id);
     function stopFilm(){
       const video=stage.querySelector('video');
       if(!video)return;
       video.pause();video.remove();video.removeAttribute('src');video.load();
     }
     function playFilm(){
+      if(selected==='15'&&!window.cityCourtyard?.canCelebrate()){trailer.close();return;}
       stopFilm();
       // Пока игрок не нажал кнопку, шаблон не загружает ни MP4, ни субтитры.
       const video=stage.querySelector('template').content.querySelector('video').cloneNode(true);
