@@ -563,6 +563,22 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
 #cityTrailerModal::backdrop{background:#030908eb}
 #cityTrailerModal header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 5px 4px 16px}
 #cityTrailerTitle{margin:0;font:500 15px/1.2 var(--font-display)}
+#yardPhotoModal{--photo-space:calc(var(--ui-visible-height) - var(--ui-top) - var(--ui-bottom) - 16px);inset:calc(var(--ui-visible-top) + var(--ui-top)) var(--ui-right) var(--ui-bottom) var(--ui-left);margin:auto;box-sizing:border-box;width:min(428px,calc(100vw - var(--ui-left) - var(--ui-right) - 16px));max-width:none;max-height:var(--photo-space);border:0;border-radius:16px;background:#10221c;color:#fff7e2;padding:0 12px 12px;overscroll-behavior:contain}
+#yardPhotoModal::backdrop{background:#030908eb}
+#yardPhotoModal header{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:4px 0}
+#yardPhotoModal h2{font-size:17px;margin:0}
+#yardPhotoClose{display:grid;place-items:center;flex:none;padding:0;width:44px;height:44px;border:0;border-radius:12px;background:transparent;color:inherit;font-size:23px;cursor:pointer}
+#yardPhotoPreview{display:block;width:auto;max-width:100%;height:auto;max-height:max(110px,calc(var(--photo-space) - 182px));margin:auto;border-radius:5px;-webkit-touch-callout:default;user-select:auto}
+#yardPhotoPreview[hidden]{display:none}
+#yardPhotoStatus{padding:10px 0;color:#d2dfd5;font:14px/1.35 var(--font-ui);text-align:center}
+#yardPhotoSave,#courtyardPhoto{min-height:44px;width:100%;border-radius:12px;text-align:center;background:#8ce8bf;border:0;color:#112a21;font-weight:650}
+#yardPhotoSave:disabled{opacity:.55}
+#courtyardPhoto{background:#efe3c9}
+@media(max-height:460px) and (min-width:520px){
+  #yardPhotoModal[open]{display:grid;grid-template-columns:45% 1fr;width:min(590px,90vw);gap:0 12px;padding:10px;align-items:center}
+  #yardPhotoPreview{grid-row:1/4;max-height:calc(var(--photo-space) - 22px)}
+  #yardPhotoModal header,#yardPhotoStatus,#yardPhotoSave{grid-column:2}
+}
 #cityTrailerClose{width:44px;height:44px;padding:0;font-size:23px;border:0;border-radius:12px;background:transparent;color:inherit;cursor:pointer}
 #cityTrailerStage{position:relative;display:grid;place-items:center;width:100%;aspect-ratio:9/16;max-height:calc(var(--film-height) - 52px);background:#060d0c}
 #cityTrailerStage video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
@@ -1358,6 +1374,12 @@ body:has(#zkTodayPanel:not([hidden])) #hud #feed{visibility:hidden}
 <script src="js/rally.js?v=4"></script>
 <script src="js/modcore.js"></script>
 <script src="js/moderation.js"></script>
+<dialog id="yardPhotoModal" aria-labelledby="yardPhotoTitle">
+  <header><h2 id="yardPhotoTitle">Фото с соседями</h2><button id="yardPhotoClose" class="ui-sheet-close" type="button" aria-label="Закрыть фото">×</button></header>
+  <img id="yardPhotoPreview" hidden alt="Ваш игровой аватар и соседи у готового панно во дворе у Некрасова">
+  <div id="yardPhotoStatus" role="status"></div>
+  <button id="yardPhotoSave" class="btn" type="button" disabled>Сохранить фото</button>
+</dialog>
 <dialog id="cityTrailerModal" aria-labelledby="cityTrailerTitle">
   <header><h2 id="cityTrailerTitle">Сейчас зайду</h2><button id="cityTrailerClose" type="button" aria-label="Закрыть трейлер" autofocus>×</button></header>
   <div id="cityTrailerStage">
@@ -1408,7 +1430,7 @@ body:has(#zkTodayPanel:not([hidden])) #hud #feed{visibility:hidden}
 <script src="js/police-ride.js"></script>
 <script src="js/ambulance-ride.js"></script>
 <template id="zkLater"><script src="js/folk3.js"></script></template>
-<script src="js/faces.js?v=9"></script><script src="js/sky-slot.js"></script><script src="js/main.js?v=30"></script><script src="js/statue-showcase.js?v=3"></script><script src="js/statues.js?v=3"></script><script src="js/guards.js?v=1"></script><script src="js/errands.js"></script><script src="js/errand-run.js"></script><script src="js/guests.js"></script><script src="js/onboarding.js"></script><script src="js/territories.js"></script><script src="js/yard-story.js"></script><script src="js/objectives.js?v=1"></script><script src="js/first-neighbor.js?v=1"></script><script src="js/courtyard-data.js"></script><script src="js/courtyard.js"></script><script src="js/realworld.js?v=2"></script><script src="js/shared-events.js"></script><script src="js/shared-layer.js"></script><script src="js/barista.js"></script><script src="js/taxi-players.js"></script><script src="js/fame.js?v=1"></script><script src="js/court-life.js"></script><script src="js/ui.js?v=6"></script><script src="js/park-life.js"></script><script src="js/city-bits.js?v=2"></script><script src="js/guests-play.js?v=4"></script><script src="js/taxi-talk.js?v=4"></script><script src="js/ride-frame.js"></script><script src="js/scene-look.js?v=2"></script><script src="js/street-look.js?v=3"></script><script src="js/hotels.js?v=7"></script><script src="js/counter.js?v=7"></script><script src="js/baths.js?v=3"></script><script src="js/bars.js?v=3"></script><script src="js/eats.js?v=2"></script><script src="js/bites.js?v=1"></script><script src="js/cafes.js?v=1"></script><script src="js/chains.js?v=2"></script><script src="js/dealers.js?v=2"></script>
+<script src="js/faces.js?v=9"></script><script src="js/sky-slot.js"></script><script src="js/main.js?v=30"></script><script src="js/statue-showcase.js?v=3"></script><script src="js/statues.js?v=3"></script><script src="js/guards.js?v=1"></script><script src="js/errands.js"></script><script src="js/errand-run.js"></script><script src="js/guests.js"></script><script src="js/onboarding.js"></script><script src="js/territories.js"></script><script src="js/yard-story.js"></script><script src="js/objectives.js?v=1"></script><script src="js/first-neighbor.js?v=1"></script><script src="js/courtyard-data.js"></script><script src="js/courtyard.js?v=2"></script><script src="js/yard-photo.js"></script><script src="js/realworld.js?v=2"></script><script src="js/shared-events.js"></script><script src="js/shared-layer.js"></script><script src="js/barista.js"></script><script src="js/taxi-players.js"></script><script src="js/fame.js?v=1"></script><script src="js/court-life.js"></script><script src="js/ui.js?v=7"></script><script src="js/park-life.js"></script><script src="js/city-bits.js?v=2"></script><script src="js/guests-play.js?v=4"></script><script src="js/taxi-talk.js?v=4"></script><script src="js/ride-frame.js"></script><script src="js/scene-look.js?v=2"></script><script src="js/street-look.js?v=3"></script><script src="js/hotels.js?v=7"></script><script src="js/counter.js?v=7"></script><script src="js/baths.js?v=3"></script><script src="js/bars.js?v=3"></script><script src="js/eats.js?v=2"></script><script src="js/bites.js?v=1"></script><script src="js/cafes.js?v=1"></script><script src="js/chains.js?v=2"></script><script src="js/dealers.js?v=2"></script>
 <script src="js/resident-notes.js"></script>
 <script src="js/resident-meet.js"></script>
 <script src="js/resident-life.js"></script>
