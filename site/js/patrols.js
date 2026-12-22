@@ -263,7 +263,8 @@
     vid.style.cssText='position:fixed;inset:0;width:100%;height:100%;object-fit:cover;z-index:50;background:#000';
     document.body.appendChild(vid);
     player.busy=true;
-    const done=()=>{vid.remove();player.busy=false;
+    let finished=false,guard=0;
+    const done=()=>{if(finished)return;finished=true;clearTimeout(guard);vid.pause();vid.removeAttribute('src');vid.load();vid.remove();player.busy=false;
       // Телепорт чуть подальше по направлению бегства
       const ang=Math.random()*Math.PI*2,dist=80+Math.random()*40;
       player.x+=Math.cos(ang)*dist;player.y+=Math.sin(ang)*dist;
@@ -271,8 +272,9 @@
       addEvent('Убежали. Сердце колотится, но вы на свободе.','say');
       setHint('Можно продолжать. Только не гоните сразу.');
     };
-    vid.onended=done;vid.onerror=done;
-    setTimeout(done,6000);
+    vid.onended=done;vid.onerror=done;vid.onclick=done;
+    vid.play().catch(()=>{});
+    guard=setTimeout(done,6000);
   }
   function patrolAction(){
     if(!booted||scene!=='city'||player.inside||player.busy)return null;
