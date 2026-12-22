@@ -45,6 +45,7 @@ defSit('quarrel',{title:'Ссора',auto:true,cool:420,get weight(){return (pla
   start(s){const w=s.w||findWalker(1,7);if(!w)return false;takeActor(s,w);s.w=w;faceTo(w,player.x,player.y);
     say(w,pick(s.bump?['Э, смотри куда прёшь!','Глаза разуй, а?','Ты чё толкаешься?!']:['Чё встал посреди дороги?!','Подвинься, а?','Ходят тут…']),5);
     sitCard({s,icon:'😠',tone:'alert',title:`${w.p.name} ${heShe(w,'недоволен','недовольна')}`,text:s.bump?'Вы толкнули прохожего на бегу.':`${w.p.name} задел${heShe(w,'','а')} вас плечом — и ещё возмущается.`,ttl:12,
+      film:'18',filmLabel:'Ссора на Баумана',
       choices:[{t:s.bump?'Извиниться':'Спокойно ответить',primary:true,run:()=>{player.say={t:s.bump?'Извините, пожалуйста!':'Бывает, без проблем.',ttl:3};setTimeout(()=>{say(w,pick(['Ладно, бывает. Смотри под ноги.','Ну хорошо, проехали.','Ладно, и вы извините.']));sitRep(1);s.endIn=3;},900);}},
         {t:'Поговорить',run:()=>{s.talk=true;openChat(w);}},
         {t:'Ответить грубо',run:()=>qEscalate(s)}],
