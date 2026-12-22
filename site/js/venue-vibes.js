@@ -25,12 +25,12 @@ function showVibe(kind,extra){
   const v=VIBES[kind];if(!v)return;
   if(!vibeEl){vibeEl=document.createElement('div');vibeEl.id='vibeShot';vibeEl.style.cssText='position:fixed;inset:0;z-index:40;background:#000 center/cover no-repeat;display:flex;align-items:flex-end;justify-content:center;padding:40px;box-sizing:border-box;cursor:pointer;';
     vibeEl.addEventListener('click',hideVibe);document.body.appendChild(vibeEl);}
-  if(v.clip){vibeEl.style.backgroundImage='none';vibeEl.innerHTML=`<video src="${v.clip}" autoplay muted loop playsinline style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"></video><div style="position:relative;background:rgba(0,0,0,.65);color:#fff;padding:12px 18px;border-radius:10px;font:15px system-ui;max-width:480px;text-align:center">${extra||v.text}<br><small style="opacity:.7">клик — дальше</small></div>`;}
+  if(v.clip){vibeEl.style.backgroundImage='none';vibeEl.innerHTML=`<video src="${v.clip}" autoplay muted loop playsinline webkit-playsinline style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"></video><div style="position:relative;background:rgba(0,0,0,.65);color:#fff;padding:12px 18px;border-radius:10px;font:15px system-ui;max-width:480px;text-align:center">${extra||v.text}<br><small style="opacity:.7">клик — дальше</small></div>`;}
   else{vibeEl.style.backgroundImage=`url(${v.img})`;vibeEl.innerHTML=`<div style="background:rgba(0,0,0,.65);color:#fff;padding:12px 18px;border-radius:10px;font:15px system-ui;max-width:480px;text-align:center">${extra||v.text}<br><small style="opacity:.7">клик — дальше</small></div>`;}
   vibeEl.hidden=false;
   clearTimeout(vibeTimer);vibeTimer=setTimeout(hideVibe,4500);
 }
-function hideVibe(){if(vibeEl)vibeEl.hidden=true;clearTimeout(vibeTimer);}
+function hideVibe(){if(vibeEl){vibeEl.hidden=true;const v=vibeEl.querySelector('video');if(v){v.pause();v.removeAttribute('src');v.load();v.remove();}}clearTimeout(vibeTimer);}
 function maybeBrawl(it){
   if(!it||it.kind!=='bar'||Math.random()>BRAWL_CHANCE)return false;
   showVibe('bar','Дебош. Стулья уже не на месте, кто-то кричит. Охрана идёт.');
