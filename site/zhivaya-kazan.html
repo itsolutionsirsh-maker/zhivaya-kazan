@@ -554,6 +554,16 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
 .city-trailer small{margin-left:auto;color:#b9dfcd;font-size:13px;font-weight:500;white-space:nowrap}
 .city-trailer:hover{border-color:#9bd8b5}
 .city-trailer:focus-visible{outline-offset:-3px}
+#menuModal #actionFilmsBtn{display:flex;width:100%;gap:8px;align-items:center;margin:8px 0;min-height:47px;border:1px solid #6c6045;border-radius:12px;padding:10px 13px;background:linear-gradient(105deg,#372f22,#242b25);color:#fff3dc;font:600 16px/1.3 var(--font-ui)}
+#actionFilmsBtn small{margin-left:auto;color:#f3ca86;font:500 13px/1.3 var(--font-ui)}
+#actionFilmsBtn::after{content:'';width:8px;height:8px;border-right:2px solid #ffdc88;border-bottom:2px solid #ffdc88;transform:rotate(45deg);margin:0 3px 4px 5px}
+#actionFilmsBtn[aria-expanded=true]::after{transform:rotate(225deg);margin-bottom:-4px}
+#actionFilmsList{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:7px;margin:9px 0 15px}
+#actionFilmsList .city-trailer{position:relative;text-align:left;overflow:hidden;padding:7px 10px 7px 62px;min-height:60px;font-size:15px;line-height:1.2;background:#182e29}
+#actionFilmsList .city-trailer small{display:none}
+#actionFilmsList .city-trailer img{position:absolute;inset:0 auto 0 0;width:52px;height:100%;object-fit:cover}
+#actionFilmsList .city-trailer::before{order:1;margin-left:auto}
+body:has(#menuModal:not([hidden]) #actionFilmsList:not([hidden])) #vibeShot{display:none!important}
 #profileIntro .city-trailer,#statuePanel .city-trailer{margin-top:10px}
 #socialModal:has(#socialForm:not([hidden])) .city-trailer[data-film="02"],
 #statuePanel:has(#statueClose:disabled) .city-trailer,
@@ -921,6 +931,13 @@ body:has(#zkTodayPanel:not([hidden])) #hud #feed{visibility:hidden}
 @media (pointer:coarse) and (orientation:landscape) and (max-height:500px){
   #hud #feed{align-self:flex-start;width:calc(100% - 370px);position:absolute;left:0;top:0}
   #hud #nextGoal{width:min(46%,350px)}
+}
+@media (max-height:450px){
+ #actionFilmsList .city-trailer{min-height:51px}
+ #actionFilmsList{margin-top:0}
+}
+@media (pointer:coarse) and (max-height:500px) and (min-width:641px){
+ #hud #sitCard:not(.first-neighbor-card){position:absolute;left:50%;translate:-50% 0;width:min(440px,calc(100vw - 16px));overflow-y:auto;z-index:25}
 }
 </style>
 
@@ -1475,8 +1492,8 @@ body:has(#zkTodayPanel:not([hidden])) #hud #feed{visibility:hidden}
 <script src="js/rhythm.js?v=3"></script>
 <script src="js/folk.js?v=4"></script>
 <script src="js/drunk.js"></script>
-<script src="js/situations.js?v=1"></script>
-<script src="js/sit-street.js"></script>
+<script src="js/situations.js?v=2"></script>
+<script src="js/sit-street.js?v=1"></script>
 <script src="js/sit-scam.js"></script>
 <script src="js/sit-transport.js?v=1"></script>
 <script src="js/sit-life.js?v=2"></script>
@@ -1494,10 +1511,10 @@ body:has(#zkTodayPanel:not([hidden])) #hud #feed{visibility:hidden}
 <script src="js/city-people.js"></script><script src="js/city-texts.js"></script><script src="js/prosecutor.js"></script><script src="js/folk-acts.js?v=4"></script><script src="js/neighbour-story.js"></script><script src="js/flats.js"></script><script src="js/housing.js"></script><script src="js/paper.js"></script><script src="js/gossip.js"></script><script src="js/weather-lines.js"></script><script src="js/gangs.js"></script><script src="js/realworld-lines.js"></script><script src="js/citymemory.js"></script><script src="js/fans.js"></script><script src="js/matchday.js"></script>
 <script src="js/stories.js"></script>
 <script src="js/story.js"></script>
-<script src="js/police-ride.js"></script>
-<script src="js/ambulance-ride.js"></script>
+<script src="js/police-ride.js?v=1"></script>
+<script src="js/ambulance-ride.js?v=1"></script>
 <template id="zkLater"><script src="js/folk3.js"></script></template>
-<script src="js/faces.js?v=9"></script><script src="js/sky-slot.js"></script><script src="js/main.js?v=30"></script><script src="js/statue-showcase.js?v=3"></script><script src="js/statues.js?v=3"></script><script src="js/guards.js?v=1"></script><script src="js/errands.js"></script><script src="js/errand-run.js"></script><script src="js/guests.js"></script><script src="js/onboarding.js"></script><script src="js/territories.js"></script><script src="js/yard-story.js"></script><script src="js/objectives.js?v=1"></script><script src="js/first-neighbor.js?v=1"></script><script src="js/courtyard-data.js"></script><script src="js/courtyard.js?v=2"></script><script src="js/entrance-story.js"></script><script src="js/yard-photo.js"></script><script src="js/realworld.js?v=2"></script><script src="js/shared-events.js"></script><script src="js/shared-layer.js"></script><script src="js/barista.js"></script><script src="js/taxi-players.js"></script><script src="js/fame.js?v=1"></script><script src="js/court-life.js"></script><script src="js/ui.js?v=9"></script><script src="js/park-life.js"></script><script src="js/city-bits.js?v=2"></script><script src="js/guests-play.js?v=4"></script><script src="js/taxi-talk.js?v=4"></script><script src="js/ride-frame.js"></script><script src="js/scene-look.js?v=2"></script><script src="js/street-look.js?v=3"></script><script src="js/hotels.js?v=7"></script><script src="js/counter.js?v=7"></script><script src="js/baths.js?v=3"></script><script src="js/bars.js?v=3"></script><script src="js/eats.js?v=2"></script><script src="js/bites.js?v=1"></script><script src="js/cafes.js?v=1"></script><script src="js/chains.js?v=2"></script><script src="js/dealers.js?v=2"></script>
+<script src="js/faces.js?v=9"></script><script src="js/sky-slot.js"></script><script src="js/main.js?v=30"></script><script src="js/statue-showcase.js?v=3"></script><script src="js/statues.js?v=3"></script><script src="js/guards.js?v=1"></script><script src="js/errands.js"></script><script src="js/errand-run.js"></script><script src="js/guests.js"></script><script src="js/onboarding.js"></script><script src="js/territories.js?v=1"></script><script src="js/yard-story.js"></script><script src="js/objectives.js?v=1"></script><script src="js/first-neighbor.js?v=1"></script><script src="js/courtyard-data.js"></script><script src="js/courtyard.js?v=2"></script><script src="js/entrance-story.js"></script><script src="js/yard-photo.js"></script><script src="js/realworld.js?v=2"></script><script src="js/shared-events.js"></script><script src="js/shared-layer.js"></script><script src="js/barista.js"></script><script src="js/taxi-players.js"></script><script src="js/fame.js?v=1"></script><script src="js/court-life.js"></script><script src="js/ui.js?v=10"></script><script src="js/park-life.js"></script><script src="js/city-bits.js?v=2"></script><script src="js/guests-play.js?v=4"></script><script src="js/taxi-talk.js?v=4"></script><script src="js/ride-frame.js"></script><script src="js/scene-look.js?v=2"></script><script src="js/street-look.js?v=3"></script><script src="js/hotels.js?v=7"></script><script src="js/counter.js?v=7"></script><script src="js/baths.js?v=3"></script><script src="js/bars.js?v=3"></script><script src="js/eats.js?v=2"></script><script src="js/bites.js?v=1"></script><script src="js/cafes.js?v=1"></script><script src="js/chains.js?v=2"></script><script src="js/dealers.js?v=2"></script>
 <script src="js/resident-notes.js"></script>
 <script src="js/resident-meet.js"></script>
 <script src="js/resident-life.js"></script>

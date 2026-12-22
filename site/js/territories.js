@@ -89,7 +89,17 @@
   function renderMeeting(){
     const e=state&&state.active,choices=$id('territoryChoices');choices.replaceChildren();
     $id('territoryMeetingClose').textContent=e?'Уйти без конфликта':'Продолжить прогулку';
-    if(!e){const h=state&&state.history[0];$id('territoryMeetingText').textContent=h?ending(h):'Встреча завершена.';$id('territoryPower').textContent='';renderButtons();return;}
+    if(!e){
+      const h=state&&state.history[0];
+      $id('territoryMeetingText').textContent=h?ending(h):'Встреча завершена.';
+      $id('territoryPower').textContent='';
+      // Исход спарринга уже зафиксирован сервером. Просмотр его не меняет.
+      if(h?.training&&h.id===meetingId&&(h.result==='won'||h.result==='lost')){
+        const film=window.cityStoryTrailer?.('19');
+        if(film)choices.append(film);
+      }
+      renderButtons();return;
+    }
     $id('territoryMeetingTitle').textContent=(e.training?'Спарринг дома · ':'Чужой двор · ')+R.get(e.district).name;
     $id('territoryMeetingText').textContent=e.training?'Во дворе согласились на учебный спарринг с двумя гостями из «'+R.factions[e.opponent].name+'». '+(gLine('spar',e.id)?'«'+gLine('spar',e.id)+'» ':'')+'Здесь вы лучше знаете место: сила +20%. Это тренировка, без потери вещей и уважения.':e.phase==='greeting'?'Двое местных заметили, что вы из «'+R.factions[e.member].name+'». '+gNames(e.id)[0]+' останавливается: «'+(gGreet(e.district,e.id)||'Ты к кому? Здесь наши дворы.')+'»':'«'+(gLine('talk',e.id)||'Если по делу — скажи спокойно. Или хочешь что-то доказать?')+'» '+gNames(e.id)[1]+' молча ждёт вашего ответа.';
     $id('territoryPower').textContent='Ваша сила: '+e.power.player+' · двое соперников: '+e.power.locals+(e.training?' (домашний бонус +20% у вас).':' (домашний бонус +20% у местных).')+' Шанс выстоять: '+Math.round(e.power.chance*100)+'%. Бонус закреплён до конца встречи.';

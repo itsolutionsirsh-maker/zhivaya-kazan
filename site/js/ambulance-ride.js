@@ -9,27 +9,42 @@
     row.append(b);log.append(row);log.scrollTop=log.scrollHeight;
   }
   function scene(o,done){
-    const root=el('section','position:fixed;inset:0;z-index:160;background:#10161a;display:flex;align-items:center;justify-content:center;padding:16px');
-    const box=el('div','width:min(460px,100%);max-height:min(92vh,760px);display:flex;flex-direction:column;background:#17211d;border-radius:16px;overflow:hidden;box-shadow:0 16px 40px rgba(0,0,0,.45)');
-    const pic=el('img','width:100%;height:210px;object-fit:cover;object-position:center 30%;display:block');
+    const root=el('section','position:fixed;inset:0;z-index:160;background:#10161a;display:flex;align-items:center;justify-content:center;padding:calc(10px + var(--ui-top,0px)) 12px calc(10px + var(--ui-bottom,0px));box-sizing:border-box');
+    const box=el('div','width:min(460px,100%);max-height:min(100%,760px);display:flex;flex-direction:column;background:#17211d;border-radius:16px;overflow:auto;overscroll-behavior:contain;box-shadow:0 16px 40px rgba(0,0,0,.45)');
+    const pic=el('img','width:100%;height:210px;max-height:clamp(0px,calc(200dvh - 940px),210px);min-height:0;object-fit:cover;object-position:center 30%;display:block');
     pic.src=o.gif||o.pic;pic.alt='';
     const head=el('div','padding:10px 14px 0');
     head.append(el('div','font:600 11px "IBM Plex Sans",system-ui;letter-spacing:.12em;color:#9bb0a6','ЖИВАЯ КАЗАНЬ · СКОРАЯ'));
     head.append(el('h2','margin:4px 0 8px;font:600 18px/1.3 "IBM Plex Sans",system-ui;color:#f4f1e8',o.title));
-    const log=el('div','flex:1;overflow:auto;padding:4px 14px 8px;min-height:140px');
+    const log=el('div','flex:1;overflow:auto;padding:4px 14px 8px;min-height:clamp(86px,calc(100dvh - 320px),140px)');
     const foot=el('div','display:flex;flex-direction:column;gap:8px;padding:10px 14px 14px');
     box.append(pic,head,log,foot);root.append(box);document.body.append(root);
     if(typeof player!=='undefined')player.busy=true;
     let i=0;
     function ask(){
       foot.innerHTML='';
-      if(i>=o.steps.length){const b=el('button','padding:10px 12px;border:0;border-radius:10px;background:#2F9E6B;color:#fff;font:600 14px "IBM Plex Sans",system-ui;cursor:pointer',o.done||'Дальше');b.type='button';b.onclick=()=>{root.remove();done&&done();};foot.append(b);return;}
+      if(i>=o.steps.length){const b=el('button','min-height:44px;padding:10px 12px;border:0;border-radius:10px;background:#2F9E6B;color:#fff;font:600 14px "IBM Plex Sans",system-ui;cursor:pointer',o.done||'Дальше');b.type='button';b.onclick=()=>{root.remove();done&&done();};foot.append(b);return;}
       const step=o.steps[i];
-      setTimeout(()=>{bubble(log,false,step.who,step.q);step.replies.forEach(r=>{
-        const b=el('button','text-align:left;padding:10px 12px;border:0;border-radius:10px;background:#2a3a34;color:#f4f1e8;font:14px "IBM Plex Sans",system-ui;cursor:pointer',r.t);
-        b.type='button';b.onclick=()=>{foot.innerHTML='';bubble(log,true,'',r.say);if(r.then)setTimeout(()=>bubble(log,false,step.who,r.then),500);i++;setTimeout(ask,r.then?900:400);};
-        foot.append(b);
-      });},280);
+      setTimeout(()=>{
+        bubble(log,false,step.who,step.q);
+        // Пока ждём первый ответ, таймеров диалога нет. Просмотр добровольный.
+        const film=i===0&&o.ride&&window.cityStoryTrailer?.('21');
+        if(film){
+          if(o.ride==='ped')foot.append(el('small','color:#b4d2c4','Глазами пострадавшего'));
+          foot.append(film);
+        }
+        step.replies.forEach(r=>{
+          const b=el('button','min-height:44px;text-align:left;padding:10px 12px;border:0;border-radius:10px;background:#2a3a34;color:#f4f1e8;font:14px "IBM Plex Sans",system-ui;cursor:pointer',r.t);
+          b.type='button';
+          b.onclick=()=>{
+            if(window.cityTrailerOpen?.())return;
+            foot.replaceChildren();bubble(log,true,'',r.say);
+            if(r.then)setTimeout(()=>bubble(log,false,step.who,r.then),500);
+            i++;setTimeout(ask,r.then?900:400);
+          };
+          foot.append(b);
+        });
+      },280);
     }
     ask();
   }
@@ -102,7 +117,7 @@
   }
   function ambulanceRide(o,onDone){
     const p=pack(o||{});
-    scene(p.ride,()=>scene(p.ward,onDone));
+    scene({...p.ride,ride:o?.mode||'self'},()=>scene(p.ward,onDone));
   }
   window.ambulanceRide=ambulanceRide;
 })();

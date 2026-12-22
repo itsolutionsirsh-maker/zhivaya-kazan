@@ -121,7 +121,7 @@ function uiFeedRemaining(at,now){return Math.max(0,5500-(now-at));}
     const stage=document.getElementById('cityTrailerStage'),status=document.getElementById('cityTrailerStatus');
     const retry=document.getElementById('cityTrailerRetry'),message=status.querySelector('span');
     const title=document.getElementById('cityTrailerTitle');
-    const films={'01':'Сейчас зайду','02':'Здесь занято?','03':'А шапка где?','04':'Звонок из 1996-го','12':'Закрытая вечеринка','15':'Мы тебя ждём','16':'Председатель','17':'Подыграй мне'};
+    const films={'01':'Сейчас зайду','02':'Здесь занято?','03':'А шапка где?','04':'Звонок из 1996-го','12':'Закрытая вечеринка','15':'Мы тебя ждём','16':'Председатель','17':'Подыграй мне','18':'Разнимай!','19':'Свои во дворе','20':'Погоня на Булаке','21':'Скорая уже в пути'};
     let selected='01';
     window.cityTrailerOpen=id=>trailer.open&&(!id||selected===id);
     function stopFilm(){
@@ -164,16 +164,42 @@ function uiFeedRemaining(at,now){return Math.max(0,5500-(now-at));}
       button.onclick=()=>openFilm(id);
     }
     // Сюжетные кнопки создаются заново при обновлении общего стола.
-    window.cityStoryTrailer=id=>{
+    window.cityStoryTrailer=(id,label)=>{
       if(!Object.hasOwn(films,id))return null;
       const button=document.createElement('button'),duration=document.createElement('small');
       button.type='button';button.className='city-trailer';button.dataset.film=id;
       button.setAttribute('aria-haspopup','dialog');button.setAttribute('aria-controls',trailer.id);
       duration.textContent='Сцена · 10 с';
-      button.append(films[id]+' ',duration);
+      button.append((label||films[id])+' ',duration);
       button.onclick=()=>openFilm(id);
       return button;
     };
+    // Короткие сцены с улиц города доступны отдельно от сюжетных условий.
+    const filmMenu=document.querySelector('#menuModal .city-trailer');
+    if(filmMenu){
+      const toggle=document.createElement('button'),list=document.createElement('div');
+      toggle.id='actionFilmsBtn';toggle.type='button';toggle.className='btn';
+      toggle.textContent='Городское кино';
+      toggle.setAttribute('aria-controls','actionFilmsList');toggle.setAttribute('aria-expanded','false');
+      list.id='actionFilmsList';list.hidden=true;
+      const clips=['18','19','20','21'].filter(id=>Object.hasOwn(films,id));
+      const count=document.createElement('small');count.textContent=clips.length+' × 10 с';toggle.append(count);
+      if(clips.length)filmMenu.after(toggle,list);
+      toggle.onclick=()=>{
+        list.hidden=!list.hidden;
+        toggle.setAttribute('aria-expanded',String(!list.hidden));
+        if(list.hidden)return;
+        // Не скачиваем даже обложки, пока раздел закрыт.
+        if(!list.childElementCount)for(const id of clips){
+          const button=window.cityStoryTrailer(id);
+          const poster=document.createElement('img');poster.alt='';poster.loading='lazy';
+          poster.src='img/video/scene-'+id+'.jpg';
+          poster.onerror=()=>poster.remove();
+          button.prepend(poster);list.append(button);
+        }
+        toggle.scrollIntoView({block:'start'});
+      };
+    }
     retry.onclick=playFilm;
     document.getElementById('cityTrailerClose').onclick=()=>trailer.close();
     trailer.addEventListener('close',()=>{if(!trailer.open)stopFilm();});
@@ -274,6 +300,7 @@ function uiFeedRemaining(at,now){return Math.max(0,5500-(now-at));}
         if(e.repeat||window.uiCloseDialog()){e.preventDefault();e.stopImmediatePropagation();}
         return;
       }
+      if(window.cityTrailerOpen?.()){e.stopPropagation();return;}
       if(e.key!=='Tab'||!active||document.querySelector('dialog[open]'))return;
       const controls=focusable(active),first=controls[0],last=controls[controls.length-1];
       if(!first){e.preventDefault();return;}
