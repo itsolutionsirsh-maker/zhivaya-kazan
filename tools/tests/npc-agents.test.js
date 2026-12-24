@@ -53,7 +53,8 @@ test('двойная отправка одного вопроса делает �
   const second=g.npcReply(w,'Когда концерт?');assert.equal(pending.length,2);assert.equal(pending[0].signal.aborted,true);
   pending[1].resolve({reply:'В семь вечера.',action:'none'});await second;
   pending[0].resolve({reply:'Идём!',action:'follow'});await first;
-  assert.deepEqual(spoken,[['Лена','В семь вечера.']]);assert.deepEqual(actions,['none']);assert.equal(w.p.memory.length,3);
+  assert.deepEqual(spoken,[['Лена','В семь вечера.']]);assert.deepEqual(actions,['none']);
+  assert.deepEqual(w.p.memory.map(m=>m.content),['Когда концерт?','В семь вечера.']);
 });
 test('разговор, начало сцены, уход из кафе или из радиуса слышимости отменяют запоздавшие слова и действие',async()=>{
   for(const mode of ['chat','story','card','room','distance']){
@@ -65,7 +66,61 @@ test('разговор, начало сцены, уход из кафе или �
     g.updateSay(.016);assert.equal(signal.aborted,true,mode);
     late.resolve({action:'follow',reply:'Пошли.'});await turn;
     assert.deepEqual(spoken,[],mode);assert.deepEqual(actions,[],mode);assert.equal(w.say,null,mode);
+    assert.deepEqual(w.p.memory,[],mode);
   }
+});
+test('просроченный уличный ответ убирает только свой вопрос и не засчитывает знакомство',async()=>{
+  for(const mode of ['timeout','bubble','memory','person','distance']){
+    const {g,timers,spoken,actions}=fixture(),w=resident('Алия'),late=deferred();
+    w.folk='caliya';g.walkers.push(w);
+    const memory=w.p.memory,prior={role:'user',content:'Алия, как твои голуби?'},other={role:'assistant',content:'Новое сообщение'};
+    memory.push(prior);
+    const saved=[];g.residentLife={quickReply(){return '';},onTurn(){saved.push('turn');}};
+    g.folkOnChat=()=>saved.push('met');g.npcThink=()=>late.promise;
+    const turn=g.npcReply(w,prior.content);
+    if(mode==='timeout')[...timers.values()].find(t=>t.ms===6500).f();
+    if(mode==='bubble')w.say={t:'Другая фраза'};
+    if(mode==='memory')memory.push(other);
+    if(mode==='person')w.p=resident('Лена').p;
+    if(mode==='distance')w.x=30;
+    late.resolve({reply:'Идём!',action:'follow'});await turn;
+    assert.deepEqual(memory,mode==='memory'?[prior,other]:[prior],mode);
+    assert.equal(memory[0],prior,mode);assert.deepEqual(saved,[],mode);
+    assert.deepEqual(actions,[],mode);assert.deepEqual(spoken,[],mode);
+    if(mode==='bubble')assert.equal(w.say.t,'Другая фраза');
+  }
+});
+test('прямая просьба на улице отключает письма Алии без модели и остановки на маршруте',async()=>{
+  for(const line of ['Алия, не пиши мне','АЛИЯ не пиши мне']){
+    const {g,run,calls}=fixture(),w=resident('Алия'),seen=[];
+    g.clock={day:2};g.residentMeet={};g.folkOnChat=who=>seen.push(who);
+    for(const n of ['resident-notes','resident-life'])run(fs.readFileSync(path.join(__dirname,'../../site/js',n+'.js'),'utf8'));
+    if(line.includes(','))w.folk='caliya';else w.p.folk='caliya';
+    w.state='walk';w.path=[1,2];g.walkers.push(w);
+    g.sayAloud(line);await flush();
+    assert.equal(g.residentLife.current('caliya').muted,true);
+    assert.equal(w.say.t,'Хорошо, больше писать не буду.');assert.equal(calls.length,0);
+    assert.deepEqual(w.path,[1,2]);assert.equal(w.state,'walk');assert.deepEqual(seen,[w]);
+  }
+});
+test('личная реплика достаётся адресату в начале фразы, без сюжетной развилки',async()=>{
+  const {g}=fixture(),near=resident('Лена',1),w=resident('Алия',3),called=[];
+  near.folk='lena';w.folk='caliya';g.walkers.push(near,w);
+  g.npcThink=async()=>({reply:'У галереи.',action:'none',beat:'a'});
+  g.residentLife={quickReply:(who,txt)=>{called.push([who,txt]);return '';},onTurn:(...args)=>called.push(args)};
+  g.sayAloud('Алия, где Лена?');await flush();
+  assert.deepEqual(called,[[w,'где Лена?'],[w,'где Лена?','У галереи.']]);
+  assert.equal(near.say,undefined);
+});
+test('упоминание жителя, обрывок обращения и разговор с прохожим не запускают личные действия',async()=>{
+  const {g}=fixture(),w=resident('Алия'),saved=[];
+  w.folk='caliya';g.walkers.push(w);
+  g.residentLife={quickReply(){saved.push('quick');},onTurn(){saved.push('turn');}};
+  g.folkOnChat=()=>saved.push('met');
+  for(const line of ['Как думаешь, Алия любит кофе?','Алия любит кофе','Алия, ...','Алия?!','Алияна, не пиши мне','не пиши мне']){
+    g.sayAloud(line);await flush();assert.deepEqual(saved,[],line);
+  }
+  delete w.folk;g.sayAloud('Алия, не пиши мне');await flush();assert.deepEqual(saved,[]);
 });
 test('сценарная реплика с ценой появляется сразу и не обращается к модели',async()=>{
   const f=fixture(),s=f.meeting('offer_ride');await f.g.faSay(s,'','До вокзала за 150 ₽.');

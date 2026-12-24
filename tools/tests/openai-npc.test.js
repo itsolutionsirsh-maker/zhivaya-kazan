@@ -39,6 +39,30 @@ test('OpenAI preserves NPC context, response format and usage without storing re
   assert.equal(result.incomplete,false);
 });
 
+test('only opted-in dialogue adds the required beat enum, including on the legacy model',async()=>{
+  const {LEGACY}=require('../../server/node/openai-npc.js');
+  for(const model of [MODEL,LEGACY]){
+    for(const episodes of [true,false,undefined,'true']){
+      let calls=0;
+      const story=episodes===true;
+      const answer={reply:'Помню этот вечер.',action:'none',place:'',...(story?{beat:'b'}:{})};
+      const result=await complete({...request,model,kind:'dialogue',episodes,json:true,fetchImpl:async(_url,opts)=>{
+        calls++;
+        const {response_format:format}=JSON.parse(opts.body);
+        assert.equal(format.type,'json_schema');
+        assert.equal(format.json_schema.strict,true);
+        const {schema}=format.json_schema;
+        assert.equal(schema.additionalProperties,false);
+        assert.deepEqual(schema.required,Object.keys(answer));
+        assert.deepEqual(Object.keys(schema.properties),Object.keys(answer));
+        if(story)assert.deepEqual(schema.properties.beat,{type:'string',enum:['none','a','b']});
+        return respond(JSON.stringify(answer));
+      }});
+      assert.equal(calls,1);
+      assert.deepEqual(JSON.parse(result.text),answer);
+    }
+  }
+});
 test('plain text requests do not ask for JSON',async()=>{
   const result=await complete({...request,json:false,fetchImpl:async(_url,options)=>{
     const body=JSON.parse(options.body);

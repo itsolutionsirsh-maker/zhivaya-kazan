@@ -17,7 +17,7 @@ function city(){
     enter(it){w.residentMeet='host';it.npcs=[w];return {ok:true,host:w};},
     leave(it){calls.leave++;it.npcs=[];},addFriend(it){calls.friend++;it.npcs.push(friend);return friend;}
   };
-  for(const name of ['resident-notes','resident-life'])vm.runInContext(read(name),c,{filename:name+'.js'});
+  for(const name of ['resident-notes','resident-episodes','resident-life'])vm.runInContext(read(name),c,{filename:name+'.js'});
   const api=c.residentLife;
   function turn(text,person=w,override){
     const mem=person.p.memory;mem.push({role:'user',content:text});
@@ -116,4 +116,74 @@ test('earlier saves keep unloaded residents and can start with one recent conver
   const folk=read('folk');vm.runInContext(folk.slice(folk.indexOf('function folkDump('),folk.indexOf('function folkPersona(')),c);
   assert.ok(c.folkDump().caliya);api.tick();assert.equal(api.current(w.folk).phase,'invite');
   assert.equal(api.current(w.folk).topic,'birds');
+});
+test('each resident has two shared stories with distinct choices, continuations and outcomes',()=>{
+  const {c}=city(),stories=new Set();
+  const ids=c.residentNotes.ids;
+  assert.deepEqual(Object.keys(c.residentEpisodes).sort(),[...ids].sort());
+  for(const id of ids){
+    const rows=c.residentEpisodes[id],other=c.residentNotes.get(id).friend;
+    assert.equal(rows,c.residentEpisodes[other]);assert.equal(rows.length,2);
+    for(const e of rows){
+      stories.add(e.title);
+      assert.ok(e.hint&&e.guest&&e.ask.endsWith('?'),e.title);
+      assert.equal(e.choices.length,2);
+      for(const key of ['label','reply','invite','meet','after']){
+        const [a,b]=e.choices;assert.ok(a[key]&&b[key]&&a[key]!==b[key],e.title+' '+key);
+      }
+    }
+  }
+  assert.equal(stories.size,16);
+});
+test('advice changes the next days, introduction and followup after a reload, without a second choice',()=>{
+  for(const key of ['a','b'])for(const i of [1,2]){
+    const {api,c,turn,w,cafe,friend,next,restore,calls,phase}=city(),id=w.folk;
+    const e=c.residentEpisodes[id][key==='a'?0:1],advice=e.choices[i-1];
+    assert.equal(api.offers(w,'Расскажи историю')[key],e.hint);
+    api.onTurn(w,'Расскажи историю','Ох, как раз нужна помощь.',key);
+    assert.equal(w.p.memory.at(-1).content,e.ask);restore();next(3);
+    assert.equal(calls.pick,0);assert.equal(api.decisions(id).length,3);
+    assert.equal(api.typedChoice(w,'да'),false);assert.equal(api.typedChoice(w,'что дальше?'),false);
+    assert.equal(api.offers(w,'Ещё историю'),null);assert.ok(!api.context(w).includes(advice.meet));
+    if(i===1)assert.ok(api.typedChoice(w,key==='a'?'1':advice.label));
+    else assert.ok(api.reply(id,'story2'));
+    assert.equal(api.reply(id,'story1'),false);restore();
+    assert.equal(api.message(id),advice.reply);assert.ok(api.context(w).includes(advice.label));
+    assert.ok(api.quickReply(w,'Алия, помнишь, что я тебе посоветовал?').includes(advice.label));
+    assert.equal(api.offers({...friend,residentMeet:null},'Расскажи что-нибудь')[key],undefined);
+    next();assert.equal(phase(),'invite');assert.ok(api.message(id).includes(advice.invite));
+    assert.ok(api.reply(id,'accept'));restore();
+    c.interior={...cafe};api.onEnter(c.interior,{});api.onChat(w);
+    assert.ok(w.p.memory.some(m=>m.content===advice.meet));assert.equal(calls.friend,0);
+    turn('да');assert.equal(calls.friend,1);assert.ok(friend.p.memory.at(-1).content.includes(e.guest));
+    api.leave(c.interior);restore();next();assert.equal(phase(),'done');
+    assert.equal(api.message(id),advice.after);assert.equal(api.message(friend.folk),e.guest);
+    assert.ok(api.context(friend).includes(e.title));assert.equal(c.player.money,300);
+    assert.ok(api.reply(id,'invite'));restore();
+    assert.ok(api.quickReply(w,'Помнишь мой совет?').includes(advice.label));
+    assert.ok(api.context(w).includes(advice.after));assert.equal(api.current(id).arc,undefined);
+  }
+});
+test('stories are optional, constrained to the current resident and safe with older clients and offline play',()=>{
+  const {api,w,c,next,restore,turn,calls}=city(),id=w.folk;
+  const prompt='Расскажешь, что у тебя случилось?',local={action:'none',reply:'Я слушаю.',sure:false};
+  const old={action:'none',reply:'Слушаю.'};
+  for(const s of ['Не хочу','Не пиши мне','Заткнись','Извини'])assert.equal(api.offers(w,s),null);
+  assert.equal(api.fallback(w,'Где театр?',local),local);
+  assert.equal(api.fallback(w,prompt,local,old).beat,'a');
+  assert.equal(api.fallback(w,prompt,{...local,sure:true}).beat,undefined);
+  assert.equal(api.offers({...w,companion:true},prompt),null);
+  assert.equal(api.offers({...w,folk:'stranger'},prompt),null);
+  api.onTurn(w,prompt,local.reply,'c');assert.equal(api.decisions(id).length,0);
+  api.onTurn(w,prompt,local.reply,'a');assert.equal(api.reply(id,'pass'),true);
+  restore();next(4);assert.equal(calls.pick,0);
+  assert.equal(api.offers(w,prompt).a,undefined);assert.equal(api.fallback(w,prompt,local).beat,'b');
+  api.onTurn(w,prompt,local.reply,'a');assert.equal(api.decisions(id).length,0);
+  api.onTurn(w,prompt,local.reply,'b');assert.ok(api.decisions(id).length);
+  turn('Алия, больше не пиши мне');restore();next(3);
+  assert.equal(api.reply(id,'story2'),false);assert.equal(api.offers(w,prompt),null);
+  assert.equal(calls.pick,0);assert.equal(api.current(id).muted,true);
+  api.load({v:1,people:{[id]:{phase:'waiting',arc:{key:'bogus',choice:22},told:17}}});
+  assert.equal(api.current(id).arc,undefined);assert.ok(api.offers(w,prompt).a);
+  c.zkNoSave=true;assert.equal(api.offers(w,prompt),null);
 });
