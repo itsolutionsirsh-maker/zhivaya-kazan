@@ -77,7 +77,13 @@
     g.fillText('КАЗАНЬ',0,0);g.restore();
     const left=64, max=W-128;
     g.textAlign='left';g.textBaseline='alphabetic';g.fillStyle='#8C3A32';
-    g.font='600 18px "IBM Plex Sans", sans-serif';g.fillText('ОТКРЫТКА',left,820);
+    g.font='600 18px "IBM Plex Sans", sans-serif';g.fillText('ОТКРЫТКА  /  ТАТАРСТАН',left,820);
+    // Используем уже загруженную местную графику. Отсутствие файла не блокирует отправку.
+    const rt=document.getElementById('rtFlag'),city=document.getElementById('kazanFlag');
+    if(rt?.naturalWidth&&city?.naturalWidth){
+      g.drawImage(rt,W-left-150,788,80,40);
+      g.drawImage(city,W-left-60,788,60,40);
+    }
     g.fillStyle='#1c241f';g.font='700 58px Unbounded, "IBM Plex Sans", serif';
     g.fillText(fit(g,meta.brand,max),left,892);
     g.fillStyle='#3d5c4a';g.font='500 32px "IBM Plex Sans", sans-serif';
