@@ -41,11 +41,14 @@
     const wrap=doc.getElementById('welcomeBg');
     if(!modal||!v||!wrap)return;
     const pick=pickWelcomeVideo(new Date(),isMobileViewport(root));
-    let done=false;
+    const trailer=doc.getElementById('cityTrailerModal');
+    const rev=pick.kind==='night'?'?v=rt1':'';
+    let done=false,shown=false;
     wrap.dataset.kind=pick.kind;
     wrap.dataset.mobile=pick.mobile?'1':'0';
-    wrap.style.backgroundImage='url("'+pick.poster+'")';
-    v.poster=pick.poster;
+    wrap.hidden=true;
+    // Не запускаем видео повторно через autoplay, пока открыта другая сцена.
+    v.autoplay=false;
     const reduce=root.matchMedia&&root.matchMedia('(prefers-reduced-motion: reduce)').matches;
     function markReady(){v.classList.add('is-ready');}
     v.addEventListener('loadeddata',markReady,{once:true});
@@ -58,22 +61,32 @@
       try{v.load();}catch(e){}
       wrap.hidden=true;
       obs.disconnect();
+      doc.removeEventListener('visibilitychange',sync);
     }
     function sync(){
       if(done)return;
       if(modal.hidden){
-        if(v.dataset.started)stop();
+        if(shown)stop();
         return;
       }
-      wrap.hidden=false;
+      if(!shown){
+        shown=true;
+        wrap.style.backgroundImage='url("'+pick.poster+rev+'")';
+        wrap.hidden=false;
+      }
       if(reduce)return;
-      if(!v.getAttribute('src')){v.src=pick.src;}
-      v.dataset.started='1';
+      if(doc.hidden||trailer?.open){
+        v.pause();
+        return;
+      }
+      if(!v.getAttribute('src'))v.src=pick.src+rev;
       const p=v.play();
       if(p&&p.catch)p.catch(function(){});
     }
     const obs=new MutationObserver(sync);
     obs.observe(modal,{attributes:true,attributeFilter:['hidden']});
+    if(trailer)obs.observe(trailer,{attributes:true,attributeFilter:['open']});
+    doc.addEventListener('visibilitychange',sync);
     api.stop=stop;
     sync();
   }

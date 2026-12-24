@@ -392,7 +392,8 @@ function drawBuilding(b,z,night){const p=b.p;const n=p.length;let detailedWalls=
   ctx.fillStyle=b.roof;ctx.beginPath();ctx.moveTo(p[0]+ex,p[1]+ey);for(let i=2;i<n;i+=2)ctx.lineTo(p[i]+ex,p[i+1]+ey);ctx.closePath();ctx.fill();if(seasonRoofSnow()){ctx.fillStyle='rgba(246,250,252,.55)';ctx.fill();}ctx.strokeStyle='rgba(50,40,30,.4)';ctx.lineWidth=0.25;ctx.stroke();
   if(z>4.8){ctx.strokeStyle='rgba(255,255,255,.22)';ctx.lineWidth=0.18;ctx.stroke();}
   if(z>4.2&&b.area>=48)drawRoofMesh(b);
-  if(z>4.5&&b.n&&b.area>400){ctx.save();ctx.font='500 1.6px "IBM Plex Sans",system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='rgba(40,30,20,.6)';ctx.fillText(b.n,b.cx+ex,b.cy+ey);ctx.restore();}}
+  if(z>1.75&&(b.n==='Дворец раиса'||b.n==='Казанская Ратуша'))drawCivicFlag(b,z,ex,ey);
+  if(z>4.5&&b.n&&b.area>400&&b.minarets!==4){ctx.save();ctx.font='500 1.6px "IBM Plex Sans",system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='rgba(40,30,20,.6)';ctx.fillText(b.n,b.cx+ex,b.cy+ey);ctx.restore();}}
 function drawFacadeDetail(ax,ay,bx,by,ex,ey,kind){
   // Четыре отделки, не больше 12 отрезков и одного stroke на стену.
   // Геометрия в плоскости стены: не превращает крышу или проход в новое препятствие.
@@ -762,6 +763,40 @@ function drawRollingWheels(L,Wd,t,roll,hi){
   if(!hi){ctx.fillStyle='#1A1A1A';ctx.beginPath();for(const sx of [-L*0.32,L*0.32])for(const sy of [-1,1]){const wy=sy*(Wd/2-0.02);ctx.moveTo(sx+rad,wy);ctx.arc(sx,wy,rad,0,TAU);}ctx.fill();}
   if(!spin)return;ctx.fillStyle='#E6E6E6';ctx.beginPath();
   for(const sx of [-L*0.32,L*0.32])for(const sy of [-1,1]){const wy=sy*(hi?Wd/2-0.1:Wd/2-0.02),px=sx+Math.cos(ang)*0.12,py=wy+Math.sin(ang)*0.07;ctx.moveTo(px+0.05,py);ctx.arc(px,py,0.05,0,TAU);}ctx.fill();
+}
+// Сложный рисунок Зиланта растеризуем один раз. Кэш общий для всех масштабов.
+const civicFlagCache={};
+function civicFlagImage(id){
+  if(civicFlagCache[id])return civicFlagCache[id];
+  const img=document.getElementById(id);
+  if(!img?.complete||!img.naturalWidth)return null;
+  const c=document.createElement('canvas');
+  c.height=144;c.width=id==='kazanFlag'?216:288;
+  const g=c.getContext('2d');
+  if(!g)return img;
+  g.drawImage(img,0,0,c.width,c.height);
+  return civicFlagCache[id]=c;
+}
+function drawCivicFlag(b,z,ex,ey){
+  const city=b.n==='Казанская Ратуша';
+  const image=civicFlagImage(city?'kazanFlag':'rtFlag');
+  if(!image)return;
+  const [left,top,right,bottom]=b.bb;
+  const x=left+(right-left)*(city ? .47 : .64)+ex,y=top+(bottom-top)*(city ? .31 : .77)+ey;
+  const h=clamp(3.6*z,16,44),w=h*(city?1.5:2),pole=h*1.9;
+  const gust=reduceMotion?0:Math.sin(cityAnimT*2.4+x)*.036;
+  ctx.save();ctx.translate(x,y);ctx.scale(1/z,1/z);
+  ctx.fillStyle='rgba(20,27,31,.29)';ctx.beginPath();ctx.ellipse(1,0,h*.16,h*.067,0,0,TAU);ctx.fill();
+  ctx.lineCap='round';ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(0,-pole-1);
+  ctx.lineWidth=Math.max(2,h*.11);ctx.strokeStyle='#485455';ctx.stroke();
+  ctx.lineWidth=Math.max(1,h*.055);ctx.strokeStyle='#f8ecd3';ctx.stroke();
+  ctx.translate(0,-pole);ctx.fillStyle='#f4c356';ctx.beginPath();ctx.arc(0,-1.8,h*.077,0,TAU);ctx.fill();
+  // Меняем только наклон полотнища. Белая полоса флага РТ остаётся 1/15 высоты.
+  ctx.transform(1,gust,0,1,1,0);
+  ctx.fillStyle='rgba(24,32,37,.23)';ctx.fillRect(1,1.5,w,h);
+  ctx.drawImage(image,0,0,w,h);
+  ctx.lineWidth=.7;ctx.strokeStyle='rgba(20,36,42,.5)';ctx.strokeRect(0,0,w,h);
+  ctx.restore();
 }
 const TATAR_FLAG_SPOTS=[
   {id:'kremlin',name:'Казанский Кремль',ll:[55.7986,49.1058],s:1.35,kremlin:true},

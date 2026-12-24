@@ -2,13 +2,13 @@
 // Гость заходит в ту же комнату и видит тот же кадр кухни.
 const HOME_LOOKS={
   '01':{line:'Высокий этаж у Казанки: кухня и диван, в окне река и Кремль.'},
-  '02':{line:'Высокий этаж на Большой Красной: в окне Кул-Шариф.'},
+  '02':{pic:'02-kazan',line:'Высокий этаж на Большой Красной: в окне Кул-Шариф.'},
   '03':{line:'Высокий этаж на Ямашева: в окне чаша Казань Арены.'},
   '04':{line:'Верхний этаж у Горок: кухня светлая, за окном кромка леса.'},
   '05':{line:'Вечерний этаж на Чистопольской: Кремль зажигается на юге.'},
   '06':{line:'Дом 1959 года у Кремля: паркет, деревянный стол, крыши напротив.'},
   '07':{line:'Обычная хорошая квартира: белая кухня, за окном парк.'},
-  '08':{line:'Средний этаж: кухня и диван, Кремль далеко над крышами.'},
+  '08':{pic:'08-kazan',line:'Средний этаж: кухня и диван, Кремль далеко над крышами.'},
   '09':{line:'Квартира у арены: стадион виден через деревья.'},
   '10':{line:'У старого русла: за окном узкая вода между домами.'},
   '11':{line:'У Кабана: кухня светлая, озеро на том берегу.'},
@@ -74,10 +74,16 @@ function homePaint(it){
   if(!it||it.kind!=='home')return;
   const at=it.venueAt||(player.home?homeAtOf(player.home):null);
   const id=homeLookId(it.key,at);it.homeLook=id;it.venueAt=at||it.venueAt;
-  const im=HOME_IMG[id];
+  // Загружаем один нужный фон, даже если игрок попал домой сразу при входе.
+  let im=HOME_IMG[id];
+  if(!im){
+    im=HOME_IMG[id]=new Image();
+    im.addEventListener('error',()=>{if(HOME_IMG[id]===im)delete HOME_IMG[id];},{once:true});
+    im.src='img/homes/'+(HOME_LOOKS[id]?.pic||id)+'.jpg';
+  }
   const apply=()=>{if(!im||!im.naturalWidth)return;it.photoImg=im;if(typeof placeChatLook==='function')placeChatLook();};
   if(im&&im.complete&&im.naturalWidth)apply();
-  else if(im)im.addEventListener('load',()=>{if(interior===it)apply();},{once:true});
+  else if(im)im.addEventListener('load',()=>{if(interior===it&&it.homeLook===id)apply();},{once:true});
 }
 function homeSeat(it,right){
   if(!it)return;
@@ -291,8 +297,5 @@ if(typeof currentAction==='function'){const homeAct0=currentAction;currentAction
 if(typeof defWatch==='function')defWatch(dt=>{homeTryArrive(dt);homeSitWithGuest();});
 const homeCancel=document.getElementById('tripCancel');
 if(homeCancel)homeCancel.addEventListener('click',()=>{player.goingHome=false;});
-(function homePics(){const L=document.getElementById('loading');if(L&&!L.hidden){setTimeout(homePics,800);return;}
-  setTimeout(()=>{for(const id of Object.keys(HOME_LOOKS)){const im=new Image();im.src='img/homes/'+id+'.jpg';HOME_IMG[id]=im;}},600);
-})();
 mountHomeButton();
 setTimeout(mountHomeButton,1600);

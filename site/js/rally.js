@@ -128,12 +128,45 @@ function drawWalls(z,vx0,vy0,vx1,vy1){if(!world.walls)return;
     if(z>2.5){ctx.strokeStyle='#D8CFBE';ctx.lineWidth=0.8;ctx.setLineDash([0.7,0.7]);ctx.stroke();ctx.setLineDash([]);}
     ctx.lineCap='round';}}
 function drawKremlinGround(vx0,vy0,vx1,vy1){const k=world.kremlin;if(!k||!k.hull||k.hull.length<3)return;ctx.fillStyle='#ECE5D6';ctx.beginPath();ctx.moveTo(k.hull[0][0],k.hull[0][1]);for(const p of k.hull)ctx.lineTo(p[0],p[1]);ctx.closePath();ctx.fill();}
+// Кул-Шариф. Кольцо основания, бирюзовые рёбра и позолоченный шпиль.
+function drawKazanDome(cx,cy,r,z){
+  ctx.save();ctx.translate(cx,cy);ctx.scale(r,r);
+  function disc(x,y,r,fill){ctx.beginPath();ctx.arc(x,y,r,0,TAU);ctx.fillStyle=fill;ctx.fill();}
+  disc(.16,.15,1.14,'rgba(26,56,67,.21)');disc(0,0,1.13,'#657d88');disc(0,0,1.09,'#fff5de');
+  const sky=ctx.createRadialGradient(-.33,-.48,.04,-.15,-.18,1.17);
+  sky.addColorStop(0,'#94eee5');sky.addColorStop(.51,'#38b7c9');sky.addColorStop(1,'#106485');
+  disc(0,0,.98,sky);
+  if(z>1.8){
+    ctx.beginPath();
+    for(let i=0;i<12;i++){
+      const a=TAU*i/12;ctx.moveTo(.12,-.27);ctx.lineTo(Math.cos(a)*.97,Math.sin(a)*.97);
+    }
+    ctx.lineWidth=.036;ctx.strokeStyle='#c9fbf3ab';ctx.stroke();
+  }
+  disc(.12,-.27,.15,'#256074');disc(.12,-.27,.105,'#fbce70');
+  ctx.strokeStyle='#ddac48';ctx.lineWidth=.055;ctx.beginPath();ctx.moveTo(.12,-.27);ctx.lineTo(.22,-.52);ctx.stroke();
+  ctx.restore();
+}
 function drawLandmarks(bvis,z){const ex0=EXT[0],ey0=EXT[1];
   for(const b of bvis){if(!b.dome&&!b.minarets&&!b.spire)continue;const ex=ex0*b.hm,ey=ey0*b.hm;const cx=b.cx+ex,cy=b.cy+ey;
-    if(b.dome){const rr=clamp(Math.sqrt(b.area)*0.2,1.2,9);ctx.fillStyle='rgba(0,0,0,.15)';ctx.beginPath();ctx.arc(cx+rr*0.25,cy+rr*0.2,rr,0,TAU);ctx.fill();ctx.fillStyle=b.dome;ctx.beginPath();ctx.arc(cx,cy,rr,0,TAU);ctx.fill();ctx.fillStyle='rgba(255,255,255,.35)';ctx.beginPath();ctx.arc(cx-rr*0.32,cy-rr*0.32,rr*0.45,0,TAU);ctx.fill();ctx.strokeStyle='rgba(0,0,0,.25)';ctx.lineWidth=0.2;ctx.beginPath();ctx.arc(cx,cy,rr,0,TAU);ctx.stroke();ctx.fillStyle='#E8C25A';ctx.beginPath();ctx.arc(cx,cy,Math.max(0.35,rr*0.12),0,TAU);ctx.fill();}
+    if(b.minarets===4){
+      drawKazanDome(cx,cy,clamp(Math.sqrt(b.area)*.23,2,10),z);
+    }else if(b.dome){const rr=clamp(Math.sqrt(b.area)*0.2,1.2,9);ctx.fillStyle='rgba(0,0,0,.15)';ctx.beginPath();ctx.arc(cx+rr*0.25,cy+rr*0.2,rr,0,TAU);ctx.fill();ctx.fillStyle=b.dome;ctx.beginPath();ctx.arc(cx,cy,rr,0,TAU);ctx.fill();ctx.fillStyle='rgba(255,255,255,.35)';ctx.beginPath();ctx.arc(cx-rr*0.32,cy-rr*0.32,rr*0.45,0,TAU);ctx.fill();ctx.strokeStyle='rgba(0,0,0,.25)';ctx.lineWidth=0.2;ctx.beginPath();ctx.arc(cx,cy,rr,0,TAU);ctx.stroke();ctx.fillStyle='#E8C25A';ctx.beginPath();ctx.arc(cx,cy,Math.max(0.35,rr*0.12),0,TAU);ctx.fill();}
     if(b.spire){const rr=clamp(Math.sqrt(b.area)*0.32,1,5);const ax=cx+ex0*rr*1.6,ay=cy+ey0*rr*1.6;ctx.fillStyle=b.spire;ctx.beginPath();ctx.moveTo(cx-rr,cy);ctx.lineTo(ax,ay);ctx.lineTo(cx+rr,cy);ctx.lineTo(cx+rr*0.2,cy+rr*0.9);ctx.closePath();ctx.fill();ctx.fillStyle=shade(b.spire,1.25);ctx.beginPath();ctx.moveTo(cx-rr,cy);ctx.lineTo(ax,ay);ctx.lineTo(cx-rr*0.1,cy+rr*0.8);ctx.closePath();ctx.fill();ctx.fillStyle='#E8C25A';ctx.beginPath();ctx.arc(ax,ay,0.4,0,TAU);ctx.fill();}
     if(b.minarets){const p=b.p;const pts=[];const dirs=b.minarets===4?[[1,1],[1,-1],[-1,1],[-1,-1]]:[[1,-1]];for(const d of dirs){let bi=0,bv=-1e9;for(let i=0;i<p.length;i+=2){const v=p[i]*d[0]+p[i+1]*d[1];if(v>bv){bv=v;bi=i;}}pts.push([p[bi],p[bi+1]]);}
       const mh=(b.minarets===4?57:28)*K_H,mx=ex0*mh,my=ey0*mh;for(const q of pts){ctx.strokeStyle='rgba(0,0,0,.18)';ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(q[0],q[1]);ctx.lineTo(q[0]+0.4*mh,q[1]+0.3*mh);ctx.stroke();ctx.lineCap='round';ctx.strokeStyle='#E9E6DD';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(q[0],q[1]);ctx.lineTo(q[0]+mx,q[1]+my);ctx.stroke();ctx.strokeStyle='#FFFFFF';ctx.lineWidth=0.8;ctx.stroke();
+        if(b.minarets===4){
+          ctx.save();ctx.translate(q[0]+mx,q[1]+my);ctx.rotate(Math.atan2(my,mx)+Math.PI/2);
+          if(z>2.5)for(const y of [2.55,5.45]){
+            ctx.fillStyle='#548b99';ctx.fillRect(-1.2,y,2.4,.46);
+            ctx.fillStyle='#fff5cf';ctx.fillRect(-1.4,y-.29,2.8,.4);
+          }
+          ctx.fillStyle='#358f9e';ctx.beginPath();ctx.moveTo(-1.23,2);ctx.lineTo(0,-3.8);ctx.lineTo(1.23,2);ctx.fill();
+          ctx.fillStyle='#75d9da';ctx.beginPath();ctx.moveTo(-1.23,2);ctx.lineTo(0,-3.8);ctx.lineTo(0,2);ctx.fill();
+          ctx.fillStyle='#d79c46';ctx.fillRect(-1.38,1.8,2.76,.4);ctx.fillRect(-.13,-4.4,.26,1);
+          ctx.beginPath();ctx.arc(0,-4.35,.32,0,TAU);ctx.fill();ctx.restore();
+          continue;
+        }
         ctx.fillStyle=b.dome||'#2B9CB4';ctx.beginPath();ctx.arc(q[0]+mx,q[1]+my,0.95,0,TAU);ctx.fill();ctx.fillStyle='#E8C25A';ctx.beginPath();ctx.arc(q[0]+mx*1.03,q[1]+my*1.03,0.3,0,TAU);ctx.fill();}}}}
 function drawRallyWorld(z,t){for(const r of rallies){const sq=r.sq;
   if(r.kind==='concert'){ctx.fillStyle='rgba(0,0,0,.25)';ctx.fillRect(sq.x-6+0.6,sq.y-4+0.6,12,4.5);ctx.fillStyle='#2B2B2B';ctx.fillRect(sq.x-6,sq.y-4,12,4.5);ctx.fillStyle='#E07B39';ctx.fillRect(sq.x-6,sq.y-4,12,0.6);
