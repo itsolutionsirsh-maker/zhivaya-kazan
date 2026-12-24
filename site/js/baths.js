@@ -102,9 +102,9 @@ function bathReply(w,text){const raw=text!=null?text:(function(){const mem=w&&w.
     return npcSays('В «'+b.n+'» вход стоит '+fmtMoney(b.price)+'. Если согласен, нажми «В баню».');
   }
   return npcSays('Можем в «'+b.n+'», вход '+fmtMoney(b.price)+'. Подойди ко мне, выберем дорогу.');}
-function bathSync(){const btn=document.getElementById('chatBath');if(!btn)return;const w=typeof chatNpc!=='undefined'?chatNpc:null;const who=w&&(w.companionOf||w);
-  btn.bathChoice=null;
-  btn.hidden=!(who&&who.p&&!bathBlock(who)&&bathNearest(player.x,player.y));}
+function bathSync(){const btn=document.getElementById('chatBath');if(!btn)return;
+  // Показываем подтверждение только после явного приглашения в bathReply.
+  btn.bathChoice=null;btn.hidden=true;}
 function bathMount(){if(typeof world==='undefined'||!world||!world.meta||!world.pois||bathMount.done)return;bathMount.done=true;
   for(const b of BATHS){const xy=llToXY(b.ll);let near=null;
     for(const p of world.pois){if(Math.hypot(p.x-xy[0],p.y-xy[1])<90&&bathByName(p.n)===b)near=p;}

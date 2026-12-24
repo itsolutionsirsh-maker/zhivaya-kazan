@@ -25,8 +25,20 @@ function npcShortLine(value,limit){
 }
 function streetWords(text){return text.toLowerCase().replace(/ё/g,'е').match(/[\p{L}\p{N}]+/gu)||[];}
 function streetNamed(words,w){
-  const name=streetWords(w.p.name).join(' ');
+  const name=streetWords(w.p.name||'').join(' ');
   return !!name&&(' '+words.join(' ')+' ').includes(' '+name+' ');
+}
+// «Алия, где Лена?» относится к Алие. Упоминание имени само по себе не знакомит с жителем.
+function streetDirect(w,text){
+  const name=(w.p.name||'').trim(),head=text.slice(0,name.length);
+  if(!name||head.toLowerCase().replace(/ё/g,'е')!==name.toLowerCase().replace(/ё/g,'е'))return '';
+  const tail=text.slice(name.length);
+  if(!/^[,!:?\s]/.test(tail))return '';
+  const direct=tail.replace(/^[,!:?\s]+/,'');
+  if(!/[\p{L}\p{N}]/u.test(direct))return '';
+  // Разговорная запись без запятой, но не «Алия любит кофе» или «Алия сказала ...».
+  if(!/^\s*[,!:?]/.test(tail)&&!/^(?:(?:пожалуйста )?(?:больше )?не пиши|привет|здравствуй|салам|ты|помнишь|как дела|что у тебя|расскажи|скажи|подскажи|прости|извини)(?:[,.!?\s]|$)/i.test(direct))return '';
+  return direct;
 }
 function streetCanHear(w,room){
   if(document.hidden||player.busy||chatNpc||SIT.card||player.talkTarget===w||player.bus||w.bus||w.rally||w.sitBy||w.state==='hurt'||w.state==='onbus')return false;
@@ -35,7 +47,10 @@ function streetCanHear(w,room){
 }
 function cancelStreetTurn(){
   if(!streetTurn)return;
-  const {w,bubble,request}=streetTurn;streetTurn=null;
+  const {w,bubble,request,memory,heard}=streetTurn;streetTurn=null;
+  // Не трогаем более свежую реплику и память того, кто сменил собеседника за стойкой.
+  const i=memory.indexOf(heard);
+  if(i!==-1)memory.splice(i,1);
   if(bubble&&w.say===bubble)w.say=null;
   request.abort();
 }
@@ -44,11 +59,11 @@ function sayAloud(text){const txt=drunkify(modClean(String(text||'').trim()).sli
   player.say={t:txt,ttl:6};saySent={t:txt,i:++sayCounter,room:sharedRoomId()};nearLine(player.name,txt,true);pushPresence();
   // жители рядом слышат и один из них отвечает
   const room=scene==='interior'?interior:null,words=streetWords(txt);
-  let npc=null,bd=Infinity,named=false;
+  let npc=null,bd=Infinity,priority=-1;
   for(const w of room?room.npcs:walkers){
     const d=dist(w.x,w.y,room?player.ix:player.x,room?player.iy:player.y);if(d>=(room?3:7)||!streetCanHear(w,room))continue;
-    const addressed=streetNamed(words,w);
-    if((addressed&&!named)||(addressed===named&&d<bd)){npc=w;bd=d;named=addressed;}
+    const rank=streetDirect(w,txt)?2:streetNamed(words,w)?1:0;
+    if(rank>priority||rank===priority&&d<bd){npc=w;bd=d;priority=rank;}
   }
   if(streetTurn&&(streetTurn.w!==npc||streetTurn.txt!==txt))cancelStreetTurn();
   if(npc)npcReply(npc,txt);
@@ -58,29 +73,39 @@ async function npcReply(w,txt){
   if(!streetCanHear(w,room)||(streetTurn?.w===w&&streetTurn.txt===txt))return;
   const words=streetWords(txt);
   const asked=streetNamed(words,w)||txt.includes('?')||/^(кто|что|как|где|куда|когда|почему|зачем|сколько|подскажи|подскажите)$/.test(words[0]);
-  const heard={role:'user',content:txt};w.p.memory.push(heard);
-  const local=typeof scriptedThink==='function'?scriptedThink(w,txt):null;
+  cancelStreetTurn();
+  const person=w.p,memory=person.memory,heard={role:'user',content:txt};
+  memory.push(heard);
+  const direct=(w.folk||person.folk)&&streetDirect(w,txt);
+  const personal=direct&&globalThis.residentLife?.quickReply(w,direct);
+  const local=personal?{reply:personal,action:'none'}:typeof scriptedThink==='function'?scriptedThink(w,txt):null;
   const handled=!!local&&local.sure!==false;
   if(!asked&&!handled){w.p.memory.pop();return;}
-  cancelStreetTurn();
-  if(!room&&!w.companion&&!w.folk&&(w.state==='idle'||w.state==='walk')){
+  if(!room&&!w.companion&&!w.folk&&!person.folk&&(w.state==='idle'||w.state==='walk')){
     w.state='idle';w.ttl=Math.max(w.ttl||0,12);w.path=null;const dx=player.x-w.x,dy=player.y-w.y,L=Math.hypot(dx,dy)||1;w.hx=dx/L;w.hy=dy/L;
   }
   let act=local;
   if(asked&&!handled&&sampleFn?.json){
     const request=new AbortController(),bubble={t:'…',ttl:8};w.say=bubble;
-    const turn={w,room,txt,request,bubble};streetTurn=turn;
+    const turn={w,room,txt,request,bubble,memory,heard};streetTurn=turn;
     const answer=await npcSampleWithin(request,6500,()=>npcThink(w,'Собеседник обратился вслух. Ответь одной короткой фразой на его слова.',request.signal));
     if(streetTurn!==turn)return;
-    streetTurn=null;if(w.say&&w.say!==bubble)return;
-    if(w.say===bubble)w.say=null;
-    if(!streetCanHear(w,room)||w.p.memory.at(-1)!==heard)return;
+    if(request.signal.aborted||(w.say&&w.say!==bubble)||w.p!==person||person.memory!==memory||
+       memory.at(-1)!==heard||!streetCanHear(w,room)){
+      cancelStreetTurn();
+      return;
+    }
+    streetTurn=null;if(w.say===bubble)w.say=null;
     if(answer?.reply)act=answer;
   }
   if(typeof npcTurnAction==='function'&&act)act=npcTurnAction(w,txt,act);
   const reply=act?.reply||pick(w.p.lines?.length?w.p.lines:SCRIPTED[w.role]||SCRIPTED.resident);
   if(act){const note=applyNpcAction(w,act);if(note){addEvent(note,'say');nearLine('·',note,false);}}
-  w.p.memory.push({role:'assistant',content:reply});if(w.p.memory.length>16)w.p.memory.splice(0,w.p.memory.length-16);
+  memory.push({role:'assistant',content:reply});if(memory.length>16)memory.splice(0,memory.length-16);
+  if(direct){
+    if(typeof folkOnChat==='function')folkOnChat(w);
+    globalThis.residentLife?.onTurn(w,direct,reply);
+  }
   w.say={t:reply.length>90?reply.slice(0,88)+'…':reply,ttl:7};nearLine(w.p.name,reply,false);}
 // фразы других игроков (приходят через presence)
 function onPeerSay(pr,s){if(!s||typeof s.t!=='string'||s.i===pr.sayI)return;pr.sayI=s.i;if(modIgnored(pr.key)||!sharedCanHear(pr,s))return;const t=modClean(s.t.slice(0,140));pr.say={t,ttl:6};nearLine(pr.name,t,false,pr.key);}

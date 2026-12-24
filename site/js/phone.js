@@ -88,7 +88,8 @@
       if(wasNew.includes(id))title.append(item('span','life-dot','Новое'));
       identity.append(title,item('span','life-job',who?.job||who?.p?.job||'Житель Казани'));
       head.append(face,identity);
-      const state=item('span','life-status',p.muted?'Сообщения выключены':statuses[p.phase]);
+      const advice=api.decisions?.(id)||[];
+      const state=item('span','life-status',p.muted?'Сообщения выключены':advice.length?'Ждёт совета':statuses[p.phase]);
       card.append(head,state);
       const text=api.message(id);
       if(text&&!p.muted)card.append(item('p','life-speech',text));
@@ -119,6 +120,7 @@
       }
       if(p.muted)button('unmute','Включить сообщения');
       else{
+        for(const [key,caption] of advice)button(key,caption,key!=='pass');
         if(p.phase==='invite'||p.phase==='accepted'){
           if(p.phase==='invite'&&!api.active())button('accept','Давай встретимся',true);
           if(p.phase==='accepted')button('route',api.atTable(id)?'К столику':'Как добраться',true);

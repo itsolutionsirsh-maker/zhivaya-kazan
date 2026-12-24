@@ -73,3 +73,17 @@ html body #zkTodayPanel[data-tab="people"] {
     background:#d3f6db!important;color:#153426!important;
   }
 }
+
+#chatLog .episode-options{
+  align-self:stretch;display:flex;gap:7px;flex-wrap:wrap;align-items:center;
+  font:500 15px/1.4 var(--font-ui,system-ui);padding:2px 0 4px;
+}
+#chatLog .episode-options span{width:100%;color:#fbf5e7;padding:5px 0}
+#chatLog .episode-options .btn{
+  flex:1 1 125px;white-space:normal;min-height:44px;line-height:1.2;padding:9px 12px;
+  border:1px solid #62bc96;border-radius:13px;color:#f1fff8;background:#184735;
+  font-size:14px;text-align:left;touch-action:manipulation;
+}
+#chatLog .episode-options .btn:is(:hover,:focus-visible){background:#225f4b;border-color:#ffe29a}
+#chatLog .episode-options [data-reply=pass]{flex:1 1 100%;text-align:center;border-color:transparent;background:#0a191990;color:#d4e7de}
+#chatLog .episode-options [data-reply=episode]{flex:0 1 auto;border-radius:22px}
