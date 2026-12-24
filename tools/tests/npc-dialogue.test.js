@@ -34,6 +34,34 @@ test('a dialogue has a strict response contract and one measured completion',asy
   assert.equal(JSON.parse(service.validated(result,request,clean).text).place,'Сказка');
   assert.deepEqual(service.usageOf({input_tokens:15,output_tokens:4,cache_creation_input_tokens:10,cache_read_input_tokens:20}),{tin:45,tout:4,cached:20});
 });
+test('episodes are opt-in on dialogue turns only and keep the old shape for other clients',()=>{
+  const basic=service.prepare(turn,clean,'');
+  const story=service.prepare({...turn,episodes:true},clean,'');
+  assert.equal(story.episodes,true);
+  assert.match(story.system,/"beat":"none"/);
+  assert.match(story.system,/episodes/);
+  assert.deepEqual(story.messages,basic.messages);
+  for(const episodes of [undefined,false,'true',1,{}]){
+    assert.deepEqual(service.prepare({...turn,episodes},clean,''),basic);
+  }
+  for(const kind of ['ambient','other']){
+    const normal={...turn,kind,json:true};
+    assert.deepEqual(service.prepare({...normal,episodes:true},clean,''),service.prepare(normal,clean,''));
+  }
+  const raw={reply:'У меня есть такая история.',action:'none',place:''};
+  const parse=(request,fields)=>JSON.parse(service.validated({text:JSON.stringify({...raw,...fields})},request,clean).text);
+  for(const beat of ['a','b']){
+    assert.deepEqual(parse(story,{beat,extra:'ignored'}),{...raw,beat});
+    assert.deepEqual(parse(basic,{beat}),raw);
+  }
+  for(const beat of ['none','A','x',['a'],{},null,undefined])assert.deepEqual(parse(story,{beat}),raw);
+  for(const action of ['go','follow','stop','home','invalid',null,undefined]){
+    // A go without a destination becomes none, but must still not turn into an episode.
+    assert.deepEqual(parse(story,{beat:'a',action}),parse(basic,{action}));
+  }
+  const go={...raw,action:'go',place:'Дом чая'};
+  assert.deepEqual(parse(story,{...go,beat:'b'}),go);
+});
 test('missing model falls back once and retains the working model; no retry on timeout or throttling',async()=>{
   const client=api.client(),seen=[];
   const opts={...turn,system:'json',maxTokens:180,fetchImpl:async(_url,request)=>{
@@ -118,4 +146,24 @@ test('bath entry and its fee require the explicit button, never a delayed side e
   assert.match(say('Пойдём в баню?').reply,/В баню/);
   assert.equal(nodes.chatBath.bathChoice.price,2800);
   assert.equal(run('companion'),null);
+});
+test('only a personal conversation may start a story and the model cannot pick an unavailable branch',async()=>{
+  const {c,say,run,nodes}=play();
+  run('bathSync()');assert.equal(nodes.chatBath.hidden,true);
+  c.residentLife={boundary:()=>'',offers:()=>({b:'Открытка'})};
+  const prompt='Расскажешь, что у тебя случилось?';
+  assert.equal(say(prompt).sure,false);
+  let beat='a',calls=0;
+  c.sampleFn={json:async(turns,opts)=>{
+    if(++calls<=2){
+      assert.equal(opts.episodes,true);
+      assert.match(turns.at(-1).content,/Открытка/);
+    }else assert.equal(opts.episodes,undefined);
+    return {reply:'Есть одна история.',action:'none',place:'',beat};
+  }};
+  assert.equal((await c.npcThink(c.w)).beat,undefined);
+  beat='b';assert.equal((await c.npcThink(c.w)).beat,'b');
+  assert.equal((await c.npcThink(c.w,'Вслух')).beat,undefined);
+  say('Алия, пойдём в кафе?');
+  assert.equal((await c.npcThink(c.w)).beat,undefined);assert.equal(calls,4);
 });

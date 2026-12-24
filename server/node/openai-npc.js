@@ -3,14 +3,18 @@
 const MODEL='gpt-6-luna';
 const LEGACY='gpt-4o-mini';
 const URL='https://api.openai.com/v1/chat/completions';
-const dialogueFormat={type:'json_schema',json_schema:{
-  name:'resident_reply',strict:true,schema:{
-    type:'object',additionalProperties:false,required:['reply','action','place'],
-    properties:{reply:{type:'string'},action:{type:'string',enum:['none','go','follow','stop','home']},place:{type:'string'}}
-  }
-}};
+function dialogueFormat(episodes){
+  const properties={
+    reply:{type:'string'},action:{type:'string',enum:['none','go','follow','stop','home']},place:{type:'string'}
+  };
+  if(episodes)properties.beat={type:'string',enum:['none','a','b']};
+  return {type:'json_schema',json_schema:{
+    name:episodes?'resident_episode':'resident_reply',strict:true,
+    schema:{type:'object',additionalProperties:false,required:Object.keys(properties),properties}
+  }};
+}
 
-async function complete({key,system,messages,json,maxTokens,kind,model=MODEL,signal,fetchImpl=fetch}){
+async function complete({key,system,messages,json,maxTokens,kind,episodes,model=MODEL,signal,fetchImpl=fetch}){
   const dialogue=kind==='dialogue';
   const instruction=json&&!dialogue
     ?system+'\nЕсли запрошен JSON-массив, верни JSON-объект с одним полем "items", в котором лежит массив.'
@@ -26,7 +30,7 @@ async function complete({key,system,messages,json,maxTokens,kind,model=MODEL,sig
       max_completion_tokens:maxTokens,
       ...(model===MODEL?{reasoning_effort:'none'}:{}),
       store:false,
-      ...(dialogue?{response_format:dialogueFormat}:json?{response_format:{type:'json_object'}}:{})
+      ...(dialogue?{response_format:dialogueFormat(episodes===true)}:json?{response_format:{type:'json_object'}}:{})
     })
   });
   if(!response.ok){

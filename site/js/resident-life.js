@@ -13,6 +13,137 @@
   const current=id=>people[id]||null;
   const label=id=>notes.get(id)?.name||'';
   const live=id=>typeof FOLK!=='undefined'&&FOLK.list.find(f=>f.id===id);
+  // Ветка принадлежит конкретному человеку. Пара делит две истории и не повторяет рассказ от другого лица.
+  const bits={a:1,b:2};
+  function episode(id,key){
+    const rows=notes.get(id)&&root.residentEpisodes?.[id];
+    return Array.isArray(rows)&&(key==='a'||key==='b')?rows[key==='a'?0:1]:null;
+  }
+  function arcOf(id,arc=current(id)?.arc){
+    const e=episode(id,arc?.key);
+    return e?{e,choice:e.choices[arc.choice-1]}:null;
+  }
+  function restoreArc(id,p,s){
+    if(Number.isInteger(s.told)&&s.told>0&&s.told<=3)p.told=s.told;
+    if(episode(id,s.lastArc?.key)&&[1,2].includes(s.lastArc.choice)){
+      p.lastArc={key:s.lastArc.key,choice:s.lastArc.choice};
+      p.told=(p.told||0)|bits[p.lastArc.key];
+    }
+    const key=s.arc?.key,choice=s.arc?.choice;
+    if(!episode(id,key)||![0,1,2].includes(choice))return;
+    if(p.muted||!['waiting','later','invite','accepted','met','done'].includes(p.phase))return;
+    if(!choice&&p.phase!=='waiting')return;
+    p.told=(p.told||0)|bits[key];
+    p.arc={key,choice};
+  }
+  function available(w){
+    const id=idOf(w),card=notes.get(id),p=current(id);
+    if(!card||root.zkNoSave||w.residentMeet||w.isInterior||w.companion||w.sitBy||w.rally||p?.muted||p?.arc&&p.phase!=='done')return null;
+    if(p&&p.phase!=='waiting'&&!(p.phase==='done'&&day()-p.day>=3)&&p.phase!=='friendly')return null;
+    const used=(p?.told||0)|(current(card.friend)?.told||0);
+    const choices={};
+    for(const key of ['a','b']){
+      const e=episode(id,key);
+      if(e&&!(used&bits[key]))choices[key]=e.hint;
+    }
+    return Object.keys(choices).length?choices:null;
+  }
+  const opener='Расскажешь, что у тебя случилось?';
+  function askedForStory(text){
+    return text===opener||/^(?:а |ну |слушай,? )?(?:расскаж(?:и|ешь),? (?:мне )?(?:историю|что-нибудь|что у тебя|про себя)|что (?:у тебя )?(?:случилось|интересного|новенького|нового)|есть (?:какая-нибудь )?история)(?:[ ,.!?]|$)/i.test(text.trim());
+  }
+  function offers(w,text){
+    if(!meaningful(text)||reaction(text)||/^(?:не |хватит|откаж|нет|никак|закончи|пока|до свидания)/i.test(text.trim()))return null;
+    return available(w);
+  }
+  function fallback(w,text,local,answer=local){
+    // При прямой просьбе история доступна и со старым сервером, который ещё не присылает beat.
+    if(answer?.beat||answer?.action!=='none'||local?.sure!==false||local.action!=='none'||(answer!==local&&text!==opener))return answer;
+    const topics=offers(w,text);
+    if(!topics||!askedForStory(text)&&!notes.topic(idOf(w),text))return answer;
+    return {action:'none',reply:'Тут как раз нужен твой совет.',beat:Object.keys(topics)[0]};
+  }
+  function storyLine(id,kind){
+    const p=current(id),arc=arcOf(id);
+    if(!arc?.choice)return '';
+    const {choice,e}=arc;
+    if(kind==='invite'){
+      const cafe=p.venue.name.replace(/^кафе\s+/i,'').replace(/^[«"]|[»"]$/g,'');
+      return choice.invite+' '+(cafe&&cafe.length<=52?'Встретимся в кафе «'+cafe+'»?':'Встретимся в кафе?');
+    }
+    if(kind==='meet')return choice.meet;
+    if(kind==='followup')return choice.after;
+    if(kind==='intro')return 'А ещё об этом знает '+label(notes.get(id).friend)+'. Позвать к нам?';
+    if(kind==='friend')return 'Привет! Я '+label(notes.get(id).friend)+'. '+e.guest;
+    return '';
+  }
+  // Явный выбор доступен и за пределами чата. Любое постороннее «да» остаётся обычным ответом.
+  function decisions(id){
+    const p=current(id),arc=arcOf(id);
+    if(p?.phase!=='waiting'||p.muted||!arc||arc.choice)return [];
+    return [['story1',arc.e.choices[0].label],['story2',arc.e.choices[1].label],['pass','Не сейчас']];
+  }
+  function typedChoice(w,text){
+    if(w.residentMeet)return false;
+    const id=idOf(w),options=decisions(id);
+    if(!options.length)return false;
+    const norm=s=>s.toLowerCase().replace(/ё/g,'е').replace(/[.!\s]+$/,'').trim();
+    const key=norm(text);
+    const choice=options.find(([,label])=>norm(label)===key)?.[0]||
+      (/^(1|первое|первый вариант)$/.test(key)?'story1':/^(2|второе|второй вариант)$/.test(key)?'story2':'');
+    return !!choice&&decide(id,choice,w);
+  }
+  function decide(id,action,w){
+    const choice=decisions(id).find(([k])=>k===action);
+    if(!choice||root.zkNoSave)return false;
+    const p=current(id);
+    let answer;
+    if(action==='pass'){
+      delete p.arc;setPhase(p,'friendly');answer='Хорошо, поговорим о другом.';
+    }else{
+      p.arc.choice=action==='story1'?1:2;
+      setPhase(p,'waiting');p.first=day();answer=arcOf(id).choice.reply;
+    }
+    const person=w?.p||live(id)?.p;
+    if(person)remember(person,choice[1],answer);
+    if(w){
+      if(typeof document!=='undefined')document.getElementById('chatLog')?.querySelector('.episode-options')?.remove();
+      appendMsg('me',choice[1]);appendMsg('npc',answer);
+      if(action!=='pass')appendMsg('sys','Продолжение придёт в «Сегодня» → «Люди» в один из следующих дней.');
+    }
+    save();return true;
+  }
+  function paintStory(w){
+    if(typeof document==='undefined'||typeof chatNpc==='undefined'||chatNpc!==w||w.residentMeet)return;
+    const log=document.getElementById('chatLog');if(!log)return;
+    log.querySelector('.episode-options')?.remove();
+    const id=idOf(w),items=decisions(id),pending=items.length>0;
+    if(!pending&&!available(w))return;
+    const box=document.createElement('div');box.className='episode-options';
+    const add=(key,text,fn)=>{
+      const b=document.createElement('button');b.className='btn';b.type='button';b.textContent=text;b.dataset.reply=key;
+      b.onclick=()=>{
+        if(!box.isConnected||chatNpc!==w||chatRequest)return;
+        fn();
+      };
+      box.append(b);
+    };
+    if(pending){
+      const arc=arcOf(id);
+      if(w.p.memory.at(-1)?.content!==arc.e.ask){
+        const title=document.createElement('span');title.textContent=arc.e.ask;box.append(title);
+      }
+      for(const [key,caption] of items)add(key,caption,()=>{
+        box.remove();decide(id,key,w);
+      });
+    }else add('episode','Что у тебя случилось?',()=>{
+      const input=document.getElementById('chatInput');
+      if(input.value.trim()){input.focus();return;}
+      input.value=opener;sendChat();
+    });
+    log.append(box);log.scrollTop=log.scrollHeight;
+  }
+
   function cleanVenue(v){
     if(!v||v.kind!=='cafe'||typeof v.name!=='string'||!v.name.trim()||v.name.length>160||
        !Number.isFinite(v.x)||!Number.isFinite(v.y)||Math.max(Math.abs(v.x),Math.abs(v.y))>100000||
@@ -37,14 +168,17 @@
         p.muted=s.muted===true;p.unread=s.unread===true&&!p.muted;
         p.again=s.again===true;p.introduced=s.introduced===true;p.metAt=Math.min(day(),date(s.metAt));
         if(p.metAt&&typeof s.metPlace==='string')p.metPlace=s.metPlace.slice(0,160);
-        if(s.through===notes.get(id).friend){p.through=s.through;p.throughAgain=s.throughAgain===true;}
+        if(s.through===notes.get(id).friend){
+          p.through=s.through;p.throughAgain=s.throughAgain===true;
+          if(episode(s.through,s.throughKey))p.throughKey=s.throughKey;
+        }
         p.apologized=s.apologized===true;
         if(p.phase==='invite'||p.phase==='accepted'){
           p.venue=cleanVenue(s.venue);
           if(!p.venue||p.muted){p.phase='friendly';p.unread=false;delete p.venue;}
           else if(p.phase==='accepted'&&active())p.phase='invite';
         }
-        people[id]=p;
+        restoreArc(id,p,s);people[id]=p;
       }
     }
     root.cityPhone?.refreshPeople?.();
@@ -58,17 +192,21 @@
   }
   function hint(t){if(typeof setHint==='function')setHint(t,6);}
   function setPhase(p,phase){
+    if(p.phase==='done'&&p.arc?.choice&&phase!=='done')p.lastArc=p.arc;
+    if(p.arc&&(!p.arc.choice&&phase!=='waiting'||p.phase==='done'&&phase!=='done'||phase==='hurt'||phase==='declined'))delete p.arc;
     p.phase=phase;p.day=day();p.unread=false;
     if(phase!=='accepted'&&phase!=='invite')delete p.venue;
     if(phase!=='friendly')delete p.apologized;
   }
   function line(id,kind){
     const p=current(id);
-    return notes.line(id,kind,{again:!!p?.again,topic:p?.topic||'',place:p?.venue?.name||p?.metPlace||'',days:Math.max(0,(p?.day||day())-(p?.first||day()))});
+    return storyLine(id,kind)||notes.line(id,kind,{again:!!p?.again,topic:p?.topic||'',place:p?.venue?.name||p?.metPlace||'',days:Math.max(0,(p?.day||day())-(p?.first||day()))});
   }
   function message(id){
     const p=current(id);if(!p)return '';
+    const arc=arcOf(id);
     switch(p.phase){
+      case 'waiting': return arc?(arc.choice?arc.choice.reply:arc.e.ask):'';
       case 'invite': return line(id,'invite');
       case 'accepted': return 'Договорились! Встретимся в кафе «'+p.venue.name+'». Ищи меня за столиком.';
       case 'later': return 'Хорошо, спишемся завтра.';
@@ -76,7 +214,10 @@
       case 'hurt': return line(id,'hurt');
       case 'met': return line(id,'meet');
       case 'done': return line(id,'followup');
-      case 'friendly': return p.apologized?line(id,'apology'):p.through?notes.line(p.through,'friend',{again:p.throughAgain}):'';
+      case 'friendly':
+        if(p.apologized)return line(id,'apology');
+        if(p.throughKey)return episode(p.through,p.throughKey).guest;
+        return p.through?notes.line(p.through,'friend',{again:p.throughAgain}):'';
       default: return '';
     }
   }
@@ -101,8 +242,14 @@
     if(/^(?:нет|нет спасибо|не надо|не сейчас|лучше вдвоем|давай вдвоем|в другой раз)$/.test(answer))return 'no';
     return '';
   }
+  function addressed(w,text){
+    const name=w.p?.name||'';
+    return name&&text.toLowerCase().startsWith(name.toLowerCase())&&/^[,\s!]/.test(text.slice(name.length))?
+      text.slice(name.length).replace(/^[,\s!]+/,''):text;
+  }
   function quickReply(w,text){
     const id=idOf(w);if(!notes.get(id))return '';
+    text=addressed(w,text);
     const p=current(id),r=reaction(text);
     const intro=w.residentMeet?introAnswer(w,text):'';
     if(intro==='yes')return 'Сейчас позову!';
@@ -111,15 +258,19 @@
     if(r==='hurt')return line(id,'hurt');
     if(r==='apology'&&p?.phase==='hurt')return line(id,'apology');
     if(p?.phase==='hurt'&&/^(?:привет|салам|как дела|пойдем|пойдём|давай|пошли|идём|идем)(?:[\s!,.?]|$)/i.test(text.trim()))return line(id,'hurt');
+    if((p?.arc?.choice||p?.lastArc)&&/^(?:ты )?помнишь,? (?:мой совет|что я (?:тебе )?(?:по)?советовал[аи]?|что я (?:тебе )?предложил[аи]?)[?!. ]*$/i.test(text.trim())){
+      const remembered=arcOf(id,p.arc?.choice?p.arc:p.lastArc);
+      return 'Помню! Твой совет — «'+remembered.choice.label+'».';
+    }
     if(p?.metAt&&/^(?:ты )?помнишь,? где мы (?:были|сидели|встречались|виделись)(?: вчера)?[?!. ]*$/i.test(text.trim())){
       return 'Конечно. Мы с тобой сидели в «'+p.metPlace+'».'+(p.introduced?' Помнишь, кто к нам подсел? '+label(notes.get(id).friend)+'!':'');
     }
     return '';
   }
-  function onTurn(w,text,reply){
+  function onTurn(w,text,reply,beat){
     const id=idOf(w);
     if(!notes.get(id)||!reply||!text||root.zkNoSave)return;
-    const r=reaction(text);let p=current(id);
+    const r=reaction(addressed(w,text));let p=current(id);
     if(!p&&!r&&!meaningful(text))return;
     if(!p)p=people[id]=record('waiting');
     if(r==='mute'){
@@ -132,7 +283,15 @@
       if((p.phase==='done'&&day()-p.day>=3||p.phase==='friendly'&&(!w.residentMeet||w.residentMeet==='friend'))&&meaningful(text)){
         setPhase(p,'waiting');p.first=day();
       }
-      if(p.phase==='waiting')p.topic=notes.topic(id,text)||p.topic;
+      if(p.phase==='waiting'){
+        p.topic=notes.topic(id,text)||p.topic;
+        if((beat==='a'||beat==='b')&&offers(w,text)?.[beat]){
+          p.arc={key:beat,choice:0};p.told=(p.told||0)|bits[beat];
+          const ask=arcOf(id).e.ask;
+          remember(w.p,null,ask);
+          if(typeof chatNpc!=='undefined'&&chatNpc===w)appendMsg('npc',ask);
+        }
+      }
     }
     if(w.residentMeet&&meeting?.host===w&&meeting.offer){
       const recent=w.p.memory.slice(-3);
@@ -168,7 +327,7 @@
   function queue(){
     return Object.keys(people).filter(id=>{
       const p=current(id);
-      return !p.muted&&p.day<day()&&['met','later','waiting'].includes(p.phase);
+      return !p.muted&&(!p.arc||p.arc.choice)&&p.day<day()&&['met','later','waiting'].includes(p.phase);
     }).sort((a,b)=>{
       const x=current(a),y=current(b),rank=p=>p.phase==='later'?0:p.phase==='met'?1:2;
       return rank(x)-rank(y)||x.day-y.day;
@@ -210,11 +369,12 @@
     });
   }
   function reply(id,action){
+    if(['story1','story2','pass'].includes(action))return decide(id,action);
     const p=current(id);if(!p||root.zkNoSave)return false;
     const pending=['invite','accepted'].includes(p.phase);
     if(action==='unmute'&&p.muted){p.muted=false;}
     else if(action==='mute'&&!p.muted){
-      p.muted=true;p.unread=false;if(pending||p.phase==='later')setPhase(p,'declined');
+      p.muted=true;p.unread=false;if(pending||p.phase==='later'||p.arc)setPhase(p,'declined');
     }else if(action==='accept'&&p.phase==='invite'&&!active()&&!p.muted){
       setPhase(p,'accepted');
     }else if(action==='later'&&pending)setPhase(p,'later');
@@ -272,8 +432,9 @@
     const first=!p.introduced;p.introduced=true;
     const f=people[other]||(people[other]=record('friendly'));
     if(!f.through){f.through=m.id;f.throughAgain=!!p.again;}
+    if(p.arc?.choice)f.throughKey=p.arc.key;
     if(typeof folkOnChat==='function')folkOnChat(friend);
-    const hello=first?line(m.id,'friend'):'Привет! Вот мы и в сборе.';
+    const hello=first||p.arc?.choice?line(m.id,'friend'):'Привет! Вот мы и в сборе.';
     remember(friend.p,'[За общим столом. Общий знакомый — '+label(m.id)+'.]',hello);
     remember(w.p,'[К столику подходит '+label(other)+'.]','Давайте посидим вместе!');
     appendMsg('sys',label(other)+' теперь за вашим столиком.');
@@ -308,6 +469,7 @@
     if(opts.childNodes.length){log.append(opts);log.scrollTop=log.scrollHeight;}
   }
   function onChat(w){
+    paintStory(w);
     if(!meeting||w!==meeting.host&&w!==meeting.friend)return;
     const m=meeting,p=current(m.id);
     if(w===m.host&&!m.started&&p.phase==='accepted'){
@@ -327,12 +489,27 @@
     const id=idOf(w),p=current(id);
     if(!p)return '';
     const out=[];
+    const arc=arcOf(id);
+    if(arc){
+      const result=arc.choice;
+      out.push('Общая история «'+arc.e.title+'». '+(result?
+        'Совет игрока — «'+result.label+'». '+(p.phase==='done'?result.after:p.phase==='met'?result.meet:result.reply+' Развязка пока неизвестна, не придумывай её.'):
+        'Твой вопрос — «'+arc.e.ask+'». Не решай за игрока. Игрок может нажать кнопку или написать номер варианта.'));
+    }
+    if(p.lastArc&&!p.arc&&!p.muted){
+      const last=arcOf(id,p.lastArc);
+      out.push('Раньше в истории «'+last.e.title+'» игрок подсказал «'+last.choice.label+'». Итог — '+last.choice.after);
+    }
     if(p.phase==='hurt')out.push('Тебя задела резкость собеседника. Держи дистанцию, не зови гулять, спокойно прими извинение.');
     if(p.muted)out.push('Не предлагай переписку.');
     if(p.phase==='declined')out.push('Встречу отменили без обид.');
     if(p.phase==='invite'||p.phase==='accepted')out.push((p.phase==='accepted'?'Вы договорились встретиться':'Ты предлагаешь встречу')+' в кафе «'+p.venue.name+'».');
     if(p.metAt)out.push('У вас была встреча в «'+p.metPlace+'»'+(p.metAt===day()?' сегодня':p.metAt===day()-1?' вчера':'')+'.');
     if(p.through)out.push('Ваш общий знакомый — '+label(p.through)+'.');
+    if(p.throughKey){
+      const e=episode(p.through,p.throughKey);
+      out.push('За столиком вы познакомились на истории «'+e.title+'». Твои слова о ней — «'+e.guest+'».');
+    }
     if(p.introduced)out.push('Вы знакомы за общим столом. Общий знакомый — '+label(notes.get(id).friend)+'.');
     if(meeting&&(meeting.host===w||meeting.friend===w)){
       out.push('Вы за столом в кафе, '+(meeting.friend?'с вами '+(w===meeting.host?meeting.friend:meeting.host).p.name:'пока вдвоём')+'.');
@@ -352,7 +529,7 @@
       text:'Подойдите к столику. Изменить договорённость можно в «Сегодня» → «Люди».',
       label:'К месту встречи',run:()=>reply(id,'route')};
   }
-  root.residentLife={load,dump,read,tick,onTurn,onChat,onEnter,leave,quickReply,context,boundary,reply,list,current,message,active,label,
+  root.residentLife={offers,fallback,decisions,typedChoice,paintStory,load,dump,read,tick,onTurn,onChat,onEnter,leave,quickReply,context,boundary,reply,list,current,message,active,label,
     atTable:id=>meeting?.id===id,unread:()=>list().filter(id=>current(id).unread)};
   root.cityObjectives?.register({priority:105,read:goal});
 })(window);

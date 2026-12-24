@@ -263,7 +263,7 @@ function openChat(w){cancelEntryPrompt();cancelChatReply();if(typeof cancelStree
 function cancelChatReply(){
   if(!chatRequest)return;
   const current=chatRequest;chatRequest=null;
-  current.abort();chatPending(false);
+  current.abort();current.undo?.();chatPending(false);
 }
 function chatPending(busy){
   const send=$('#chatSend'),cancel=$('#chatCancelReply');
@@ -274,6 +274,7 @@ function editChatReply(){
   const current=chatRequest;
   cancelChatReply();
   current?.edit?.();
+  if(chatNpc)globalThis.residentLife?.paintStory?.(chatNpc);
 }
 function closeChat(){cancelChatReply();if(!chatNpc)return;if(!chatNpc.isInterior&&!chatNpc.companion)chatNpc.ttl=rnd(2,6);chatNpc=null;player.busy=false;$('#chatModal').hidden=true;if(typeof placeChatLook==='function')placeChatLook();}
 function placeChatLook(){const box=$('#chatModal')&&$('#chatModal').querySelector('.box');if(!box)return;
@@ -287,8 +288,10 @@ function appendMsg(cls,text){const log=$('#chatLog');const d=document.createElem
 async function sendChat(){
   const input=$('#chatInput'),text=input.value.trim(),w=chatNpc;
   if(!text||chatRequest||!w)return;
+  if(globalThis.residentLife?.typedChoice?.(w,text)){input.value='';return;}
   const request=new AbortController();
   chatRequest=request;input.value='';
+  $('#chatLog')?.querySelector?.('.episode-options')?.remove();
   const active=()=>chatRequest===request&&chatNpc===w&&!$('#chatModal').hidden;
   const timeout=setTimeout(()=>request.abort(),8000);
   let bubble=null;
@@ -301,9 +304,11 @@ async function sendChat(){
     if(sampleFn&&(!local||local.sure===false)){
       bubble=appendMsg('npc',w.p.name+' отвечает…');
       chatPending(true);
+      request.undo=()=>{
+        const i=w.p.memory.indexOf(turn);if(i!==-1)w.p.memory.splice(i,1);
+      };
       request.edit=()=>{
         outgoing.remove();bubble.remove();
-        const i=w.p.memory.indexOf(turn);if(i!==-1)w.p.memory.splice(i,1);
         if(!input.value)input.value=text;
         input.focus();
       };
@@ -315,6 +320,7 @@ async function sendChat(){
       catch(e){if(!active())return;if(e?.code==='not_granted')sampleFn=null;}
     }
     if(!active())return;
+    reply=globalThis.residentLife?.fallback?.(w,text,local,reply)||reply;
     if(!reply?.reply)reply={reply:pick(w.p.lines?.length?w.p.lines:SCRIPTED[w.role]||SCRIPTED.resident),action:'none'};
     if(typeof npcTurnAction==='function')reply=npcTurnAction(w,text,reply);
     if(bubble){bubble.textContent=reply.reply;const log=$('#chatLog');if(log)log.scrollTop=log.scrollHeight;}
@@ -324,7 +330,8 @@ async function sendChat(){
     w.p.memory.push({role:'assistant',content:reply.reply});
     if(w.p.memory.length>16)w.p.memory.splice(0,w.p.memory.length-16);
     if(typeof noteHomeOffer==='function')noteHomeOffer(w,reply.reply,reply);
-    globalThis.residentLife?.onTurn(w,text,reply.reply);
+    globalThis.residentLife?.onTurn(w,text,reply.reply,reply.action==='none'?reply.beat:undefined);
+    globalThis.residentLife?.paintStory?.(w);
   }finally{
     clearTimeout(timeout);
     if(chatRequest===request){chatRequest=null;chatPending(false);}
