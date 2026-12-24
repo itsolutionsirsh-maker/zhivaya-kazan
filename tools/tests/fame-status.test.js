@@ -123,7 +123,7 @@ test('a new phone keeps the first goal open, then it can fold',()=>{
   assert.equal(goalOpen({narrow:true,step:0,ended:false,minutes:0,choice:true}),false);
   assert.equal(goalOpen({narrow:true,step:8,ended:true,minutes:40,choice:false}),true);
   const html=read('site/zhivaya-kazan.html');
-  assert.match(html,/id="profileIntro">Живой центр Казани:/);
+  assert.match(html,/id="profileIntro"><span>Выберите район, познакомьтесь с соседями или встретьтесь с друзьями на Баумана/);
   assert.match(html,/#nextGoal\{[^}]*max-height:min\(168px/);
   assert.match(html,/objectives\.js\?v=/);
   assert.match(html,/fame\.js\?v=/);

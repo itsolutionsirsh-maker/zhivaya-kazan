@@ -36,6 +36,7 @@ const {chromium}=require('playwright');
         v.textTracks[0]?.language==='ru'&&v.textTracks[0].cues?.length>0;
     },id,{timeout:15000});
     const finish=()=>page.evaluate(()=>{const v=document.querySelector('#cityTrailerStage video');v.currentTime=v.duration-0.25;});
+    await page.waitForFunction(()=>['rtFlag','kazanFlag'].every(id=>document.getElementById(id)?.naturalWidth>0));
     await page.fill('#pName','Ильдар');
     await page.route('**/intro-01.mp4',route=>route.fulfill({status:404}));
     await page.tap('#profileIntro .city-trailer');
@@ -43,6 +44,7 @@ const {chromium}=require('playwright');
     await page.unroute('**/intro-01.mp4');
     await page.tap('#cityTrailerRetry');
     await playing();
+    assert.ok(await page.locator('#welcomeBgVideo').evaluate(v=>v.paused),'Видеофон должен замереть на время трейлера');
     for(const [width,height] of [[360,640],[390,844],[844,390],[1280,800]]){
       await page.setViewportSize({width,height});
       await page.waitForFunction(()=>['#cityTrailerClose','#cityTrailerStage video'].every(s=>{
@@ -55,6 +57,11 @@ const {chromium}=require('playwright');
     await closed();
     assert.equal(await page.inputValue('#pName'),'Ильдар');
     await page.click('#startBtn');
+    await page.waitForSelector('#arrivalIntroModal');
+    if(await page.isVisible('#arrivalSkipBtn'))await page.click('#arrivalSkipBtn');
+    await page.click('#arrivalRoutesClose');
+    await page.waitForSelector('#arrivalIntroModal',{state:'hidden'});
+    assert.equal(await page.locator('#arrivalIntroVideo').getAttribute('src'),null);
     await page.click('#menuBtn');
     await page.click('#menuModal .city-trailer');
     await playing();
