@@ -27,6 +27,16 @@ if os.path.exists(os.path.join(SITE, 'mod.html')):
     shutil.copy(os.path.join(SITE, 'mod.html'), OUT)   # страница модератора
 if os.path.isdir(os.path.join(SITE, 'img')):
     shutil.copytree(os.path.join(SITE, 'img'), os.path.join(OUT, 'img'))
+    import base64
+    _vdir = os.path.join(OUT, 'img', 'video')
+    if os.path.isdir(_vdir):
+        for _fn in os.listdir(_vdir):
+            if _fn.endswith('.b64'):
+                _sp = os.path.join(_vdir, _fn)
+                _dp = _sp[:-4]
+                with open(_dp, 'wb') as _of:
+                    _of.write(base64.b64decode(open(_sp, 'r', encoding='ascii').read()))
+                os.remove(_sp)
 if os.path.isdir(os.path.join(SITE, 'fonts')):
     shutil.copytree(os.path.join(SITE, 'fonts'), os.path.join(OUT, 'fonts'))   # шрифты — свои, не с Google
 for f in ('privacy.html', 'terms.html', 'prices.html', 'pay.html', 'evening.html'):   # политика, соглашение, цены, оплата
