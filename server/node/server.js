@@ -917,6 +917,18 @@ async function handleReq(req,res){
     let body={};if(req.method==='POST'){try{body=await readBody(req,600000);}catch(e){return send(res,413,{err:'too_big'});}}
     const a=u.searchParams.get('a')||body.a||'';
     if(a==='ping')return send(res,200,{ok:1,llm:!!npcProvider,llmProvider:npcProvider,ws:true,acct:true,wallet:true,territories:true,yardStory:1,yardReunion:1,courtGame:1,roles:1,taxi:1,socialTables:1,contacts:1,peerPhotos:1,tg:!!TG_TOKEN,pay:platega.on(),online:players.size,now:Date.now()});
+  if(a==='pulse'){
+    const spots=new Map();
+    for(const p of players.values()){
+      const pr=p&&p.presence;
+      const nm=(pr&&pr.room&&String(pr.room).trim())||'Центр Казани';
+      const cur=spots.get(nm)||{name:nm,count:0,x:pr&&Number.isFinite(pr.x)?Math.round(pr.x):0,y:pr&&Number.isFinite(pr.y)?Math.round(pr.y):0};
+      cur.count++;spots.set(nm,cur);
+    }
+    const hotspots=[...spots.values()].sort((x,y)=>y.count-x.count).slice(0,4);
+    const evCount=typeof sev!=='undefined'&&sev&&typeof sev.snapshot==='function'?(sev.snapshot()||[]).length:0;
+    return send(res,200,{ok:1,online:players.size,hotspots,events:evCount});
+  }
     if(a==='peer_photo')return req.method==='POST'?send(res,200,apiPeerPhoto(body)):send(res,405,{err:'method'});
     if(a==='mapstatus')return send(res,200,mapStatus());
     if(a==='court')return send(res,req.method==='POST'?200:405,req.method==='POST'?apiCourt(body,ip):{err:'method'});

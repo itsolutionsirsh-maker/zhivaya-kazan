@@ -67,7 +67,7 @@
       const endDay=state().tutEndDay;
       return !!(tut().end&&endDay&&typeof clock!=='undefined'&&clock.day>=endDay+2);
     }
-    if(id==='yards')return seasonLvl()>=2||shifts()>=3;
+    if(id==='yards')return true;
     return true;
   }
   function branchClosed(id){
@@ -79,6 +79,7 @@
     return true;
   }
   function branchOpen(id){
+    if(id==='yards')return true;
     if(state().veteran)return true;
     if(!branchReady(id))return false;
     const order=['amina','quests','neighbour','season','yards'];

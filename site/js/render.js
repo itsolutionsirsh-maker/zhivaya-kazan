@@ -118,7 +118,7 @@ function render(){
   winDark.length=0;winLit.length=0;winLitB.length=0;facadeWallsLeft=16;
   for(const b of bvis)drawBuilding(b,z,night);
   if(z>1.1)drawLandmarks(bvis,z);
-  if(z>2)drawKremlinFlag();
+  if(z>0.55)drawCityFlags(z,vx0,vy0,vx1,vy1);
   // окна и тени — одним путём без closePath: fill() замыкает каждую фигуру сам, а closePath в длинном пути в Chrome стоит квадратично (на телефоне было ~10 кадров в секунду)
   if(winDark.length){ctx.fillStyle='rgba(40,52,75,.42)';fillWin(winDark);}
   if((winLit.length||winLitB.length)&&night<=0.3){ctx.fillStyle='rgba(40,52,75,.42)';fillWin(winLit);fillWin(winLitB);}
@@ -763,14 +763,81 @@ function drawRollingWheels(L,Wd,t,roll,hi){
   if(!spin)return;ctx.fillStyle='#E6E6E6';ctx.beginPath();
   for(const sx of [-L*0.32,L*0.32])for(const sy of [-1,1]){const wy=sy*(hi?Wd/2-0.1:Wd/2-0.02),px=sx+Math.cos(ang)*0.12,py=wy+Math.sin(ang)*0.07;ctx.moveTo(px+0.05,py);ctx.arc(px,py,0.05,0,TAU);}ctx.fill();
 }
-function drawKremlinFlag(){
-  const k=world.kremlin;if(!k)return;ctx.save();ctx.translate(k.x+16,k.y+8);
-  ctx.strokeStyle='#F4F0E8';ctx.lineWidth=0.12;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(0,-5.2);ctx.stroke();
-  ctx.fillStyle='#E8C25A';ctx.beginPath();ctx.arc(0,-5.2,0.18,0,TAU);ctx.fill();
-  const fly=!reduceMotion?Math.sin(cityAnimT*2.6)*0.35:0,stripes=['#1F8A4C','#F7F7F7','#D12B2B'];
-  for(let i=0;i<3;i++){const y0=-5.15+i*0.42;ctx.fillStyle=stripes[i];ctx.beginPath();ctx.moveTo(0.08,y0);ctx.lineTo(2.15,y0+fly*(i===1?1:0.7));ctx.lineTo(2.15,y0+0.42+fly);ctx.lineTo(0.08,y0+0.42);ctx.closePath();ctx.fill();}
+const TATAR_FLAG_SPOTS=[
+  {id:'kremlin',name:'Казанский Кремль',ll:[55.7986,49.1058],s:1.35,kremlin:true},
+  {id:'kul-sharif',name:'Кул-Шариф',ll:[55.7983,49.1052],s:1.15},
+  {id:'chasha',name:'Центр семьи «Казан»',ll:[55.8127,49.1084],s:1.3},
+  {id:'palace',name:'Дворец земледельцев',ll:[55.8005,49.1121],s:1.15},
+  {id:'bauman',name:'Улица Баумана',ll:[55.7916,49.1135],s:1.2},
+  {id:'tukay',name:'Площадь Тукая',ll:[55.7868,49.1221],s:1.15},
+  {id:'freedom',name:'Площадь Свободы',ll:[55.7972,49.1243],s:1.25},
+  {id:'millennium',name:'Мост Миллениум',ll:[55.8122,49.1388],s:1.25},
+  {id:'embankment',name:'Кремлёвская набережная',ll:[55.8027,49.1072],s:1.1},
+  {id:'akbars-arena',name:'Ак Барс Арена',ll:[55.8209,49.1609],s:1.3},
+  {id:'tatneft-arena',name:'Татнефть Арена',ll:[55.8178,49.1319],s:1.2},
+  {id:'kamal',name:'Театр им. Г. Камала',ll:[55.7834,49.1157],s:1.15},
+  {id:'circus',name:'Казанский цирк',ll:[55.7978,49.0984],s:1.1},
+  {id:'station',name:'Вокзал Казань-1',ll:[55.7885,49.1011],s:1.15},
+  {id:'river-port',name:'Речной порт',ll:[55.7745,49.0853],s:1.15},
+  {id:'gorky-park',name:'Парк им. Горького',ll:[55.7988,49.1502],s:1.1},
+  {id:'old-tatar',name:'Старо-Татарская слобода',ll:[55.7798,49.1165],s:1.15},
+  {id:'black-lake',name:'Парк «Чёрное озеро»',ll:[55.7962,49.1166],s:1.05},
+  {id:'victory-park',name:'Парк Победы',ll:[55.8295,49.1055],s:1.15},
+  {id:'uritsky',name:'Московский район',ll:[55.8290,49.0642],s:1.15}
+];
+function drawTatarFlag(x,y,scale,phase,z){
+  const zoomBoost=z?Math.min(2.6,Math.max(1,1.65/Math.max(z,0.55))):1;
+  const k=(scale||1)*zoomBoost;
+  const poleH=5.8*k,fw=3.1*k,fh=1.55*k;
+  const hGreen=fh*(7/15),hWhite=fh*(1/15),hRed=fh*(7/15);
+  const wave1=!reduceMotion?Math.sin(cityAnimT*2.8+(phase||0))*0.22*k:0;
+  const wave2=!reduceMotion?Math.sin(cityAnimT*2.8+(phase||0)-1.1)*0.34*k:0;
+  ctx.save();
+  ctx.translate(x,y);
+  // Тень и основание флагштока
+  ctx.fillStyle='rgba(0,0,0,.22)';
+  ctx.beginPath();ctx.ellipse(0.3*k,0.1*k,0.45*k,0.2*k,0,0,TAU);ctx.fill();
+  ctx.strokeStyle='#F4F0E8';ctx.lineWidth=Math.max(0.14,0.13*k);
+  ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(0,-poleH);ctx.stroke();
+  ctx.fillStyle='#E8C25A';ctx.beginPath();ctx.arc(0,-poleH,0.2*k,0,TAU);ctx.fill();
+  // Полотнище флага Республики Татарстан (точные пропорции 7:1:7)
+  const stripes=[['#009246',0,hGreen],['#FFFFFF',hGreen,hWhite],['#CE1126',hGreen+hWhite,hRed]];
+  const topY=-poleH+0.08*k;
+  const x0=0.08*k,x1=x0+fw*0.5,x2=x0+fw;
+  for(const [col,off,sh] of stripes){
+    const y0=topY+off;
+    ctx.fillStyle=col;
+    ctx.beginPath();
+    ctx.moveTo(x0,y0);
+    ctx.lineTo(x1,y0+wave1);
+    ctx.lineTo(x2,y0+wave2);
+    ctx.lineTo(x2,y0+sh+wave2);
+    ctx.lineTo(x1,y0+sh+wave1);
+    ctx.lineTo(x0,y0+sh);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.strokeStyle='rgba(0,0,0,.18)';ctx.lineWidth=Math.max(0.05,0.04*k);
+  ctx.beginPath();
+  ctx.moveTo(x0,topY);ctx.lineTo(x1,topY+wave1);ctx.lineTo(x2,topY+wave2);
+  ctx.lineTo(x2,topY+fh+wave2);ctx.lineTo(x1,topY+fh+wave1);ctx.lineTo(x0,topY+fh);
+  ctx.closePath();ctx.stroke();
   ctx.restore();
 }
+function drawCityFlags(z,vx0,vy0,vx1,vy1){
+  if(!world||!world.meta)return;
+  const pad=28/Math.max(z,0.5);
+  for(let i=0;i<TATAR_FLAG_SPOTS.length;i++){
+    const sp=TATAR_FLAG_SPOTS[i];
+    let fx,fy;
+    if(sp.kremlin&&world.kremlin){fx=world.kremlin.x+16;fy=world.kremlin.y+8;}
+    else if(typeof llToXY==='function'){const p=llToXY(sp.ll);fx=p[0];fy=p[1];}
+    else{const m=world.meta;fx=(sp.ll[1]-m.lon0)*m.mlon;fy=-(sp.ll[0]-m.lat0)*m.mlat;}
+    if(fx<vx0-pad||fx>vx1+pad||fy<vy0-pad||fy>vy1+pad)continue;
+    drawTatarFlag(fx,fy,sp.s,i*0.73,z);
+  }
+}
+if(typeof window!=='undefined'){window.TATAR_FLAG_SPOTS=TATAR_FLAG_SPOTS;window.drawTatarFlag=drawTatarFlag;window.drawCityFlags=drawCityFlags;}
 function drawSkyWash(night){if(night<0.08)return;const dusk=night<0.62,a=dusk?Math.min(0.42,night*0.85):Math.min(0.34,(night-0.28)*0.5);if(a<0.03)return;
   const g=ctx.createLinearGradient(0,0,0,H*0.62);if(dusk){g.addColorStop(0,`rgba(255,112,58,${a})`);g.addColorStop(0.42,`rgba(255,176,104,${a*0.55})`);g.addColorStop(1,'rgba(255,176,104,0)');}
   else{g.addColorStop(0,`rgba(12,20,48,${a})`);g.addColorStop(0.7,`rgba(18,28,62,${a*0.35})`);g.addColorStop(1,'rgba(12,20,48,0)');}

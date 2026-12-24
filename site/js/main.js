@@ -408,7 +408,8 @@ document.querySelectorAll('#clothes .sw').forEach(el=>el.addEventListener('click
 $('#startBtn').addEventListener('click',()=>{const nm0=$('#pName').value.trim();if(nm0&&window.ModCore&&ModCore.bad(nm0)){setHint('Такое имя не подойдёт: без мата и ссылок');$('#pName').focus();return;}const sw=document.querySelector('#clothes .sw.on');const prev=loadProfile();const first=!prev;const ds=$('#pDistrict');const p={name:(nm0||'Гость').slice(0,24),desc:modClean($('#pDesc').value.trim()).slice(0,160),role:$('#pRole').value,avatar:pendingAvatar,thumb:pendingThumb,mapPortrait:$('#pMapPortrait').checked&&!!pendingAvatar,clothes:sw?sw.dataset.c:'#2F9E6B',hasCar:$('#pCar').checked,carColor:$('#pCarColor').value,district:ds?ds.value:''};saveProfile(p);applyProfile(p);if(p.avatar!==prev?.avatar||p.mapPortrait||prev?.mapPortrait)acctSave();pushPresence();$('#profileModal').hidden=true;player.busy=false;
   const ready=()=>{
     settleHome();
-    if(first||!flags.howtoSeen)showWalkTip();
+    const introOpened=first&&window.CityPulse&&window.CityPulse.openIntro&&window.CityPulse.openIntro();
+    if(!introOpened&&(first||!flags.howtoSeen))showWalkTip();
     saveState();
   };
   // новый игрок из района или сменил район — переезжает во двор там (и обратно к Баумана, если выбрал центр)
