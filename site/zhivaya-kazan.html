@@ -559,10 +559,10 @@ body.story-open,body:has(#zkTodayPanel:not([hidden])){touch-action:pan-y}
 #actionFilmsBtn::after{content:'';width:8px;height:8px;border-right:2px solid #ffdc88;border-bottom:2px solid #ffdc88;transform:rotate(45deg);margin:0 3px 4px 5px}
 #actionFilmsBtn[aria-expanded=true]::after{transform:rotate(225deg);margin-bottom:-4px}
 #actionFilmsList{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:7px;margin:9px 0 15px}
-#actionFilmsList .city-trailer{position:relative;text-align:left;overflow:hidden;padding:7px 10px 7px 62px;min-height:60px;font-size:15px;line-height:1.2;background:#182e29}
-#actionFilmsList .city-trailer small{display:none}
-#actionFilmsList .city-trailer img{position:absolute;inset:0 auto 0 0;width:52px;height:100%;object-fit:cover}
-#actionFilmsList .city-trailer::before{order:1;margin-left:auto}
+#actionFilmsList .city-trailer{display:grid;grid-template-columns:1fr 12px;align-content:center;gap:3px 6px;position:relative;text-align:left;overflow:hidden;padding:8px 12px 8px clamp(71px,20vw,87px);min-height:76px;font-size:15px;line-height:1.15;background:linear-gradient(118deg,#244838,#142923)}
+#actionFilmsList .city-trailer small{grid-column:1;grid-row:2;margin:0;font-size:12px;color:#a8c9bd}
+#actionFilmsList .city-trailer img{position:absolute;inset:0 auto 0 0;width:clamp(61px,17vw,75px);height:100%;object-fit:cover}
+#actionFilmsList .city-trailer::before{grid-column:2;grid-row:1/3}
 body:has(#menuModal:not([hidden]) #actionFilmsList:not([hidden])) #vibeShot{display:none!important}
 #profileIntro .city-trailer,#statuePanel .city-trailer{margin-top:10px}
 #socialModal:has(#socialForm:not([hidden])) .city-trailer[data-film="02"],
@@ -933,7 +933,8 @@ body:has(#zkTodayPanel:not([hidden])) #hud #feed{visibility:hidden}
   #hud #nextGoal{width:min(46%,350px)}
 }
 @media (max-height:450px){
- #actionFilmsList .city-trailer{min-height:51px}
+ #actionFilmsList .city-trailer{min-height:54px}
+ #actionFilmsList .city-trailer small{display:none}
  #actionFilmsList{margin-top:0}
 }
 @media (pointer:coarse) and (max-height:500px) and (min-width:641px){
@@ -942,14 +943,30 @@ body:has(#zkTodayPanel:not([hidden])) #hud #feed{visibility:hidden}
 
 /* Флаг Татарстана (7:1:7), видеофон входа, интро-сюжет и «Пульс Казани» */
 .tt-flag-badge{display:inline-block;vertical-align:middle;border-radius:2px;box-shadow:0 1px 3px rgba(0,0,0,.35);flex:none}
-.card.brand{display:flex;align-items:center;gap:8px;flex-wrap:nowrap}
+.card.brand{min-height:32px;justify-content:center}
 .card.brand h1{display:inline-flex;align-items:center;gap:7px}
-.profile-brand-row{display:flex;align-items:center;gap:9px;margin-bottom:8px}#profileTitle{margin:0}
 #profileModal{overflow:hidden}
+#profileModal:has(#welcomeBg:not([hidden])){background:#081510}
 #welcomeBg{position:fixed;inset:0;z-index:0;overflow:hidden;background:#0a1813 center/cover no-repeat;pointer-events:none}
 #welcomeBgVideo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .55s ease}
 #welcomeBgVideo.is-ready{opacity:1}
 #welcomeBg::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(7,15,12,.48) 0%,rgba(7,15,12,.68) 60%,rgba(7,15,12,.82) 100%)}
+@media(min-width:1060px){
+  #profileModal:has(#welcomeBg:not([hidden])){justify-items:end;padding-right:clamp(24px,4vw,90px)}
+  #welcomeBg::after{background:linear-gradient(90deg,#05110c17 26%,#08171445 57%,#041512a8)}
+  #welcomeBg,#welcomeBgVideo{object-position:right center;background-position:right center}
+}
+@media(max-width:640px) and (orientation:portrait){
+  #welcomeBg{bottom:auto;height:53dvh;min-height:240px;background-position:50% 47%}
+  #welcomeBgVideo{object-position:50% 47%}
+  #welcomeBg::after{background:linear-gradient(180deg,#04141314 25%,#06191045 48%,#081510 97%)}
+}
+@media(max-width:640px),(pointer:coarse) and (max-height:500px){
+  #hud .clock #cityPulseBtn{grid-area:2/4/3/7;height:42px;max-width:100%;overflow:hidden;justify-content:center;align-self:center;justify-self:stretch}
+  #cityPulseLabel{overflow:hidden;text-overflow:ellipsis}
+  #profileModal #welcomePulse{margin:0;padding:6px 9px}
+  #profileModal .profile-intro{margin:4px 0;font-size:14px}
+}
 #profileModal .box{position:relative;z-index:1;background:rgba(14,28,23,.78);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(160,224,188,.22);box-shadow:0 18px 48px rgba(0,0,0,.5)}
 #welcomePulse{display:flex;align-items:center;gap:8px;margin:0 0 12px;padding:7px 11px;border-radius:10px;background:rgba(69,213,140,.13);border:1px solid rgba(69,213,140,.32);font-size:13px;line-height:1.35;color:#dff8ea}
 .pulse-dot{width:8px;height:8px;border-radius:50%;background:#45d58c;box-shadow:0 0 8px rgba(69,213,140,.85);flex:none}
@@ -974,7 +991,7 @@ body:has(#zkTodayPanel:not([hidden])) #hud #feed{visibility:hidden}
 .arrival-route-card b{font-size:15.5px;line-height:1.25;color:#fff}
 .arrival-route-card small{font-size:13px;line-height:1.35;color:#bde0ce}
 #arrivalRoutesClose{min-height:44px;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:transparent;color:#d6eee1;font:600 14px/1 var(--font-ui,system-ui);cursor:pointer}
-#nearbyPlayersModal .box{width:min(420px,calc(100vw - 20px));max-height:86dvh;overflow-y:auto;box-sizing:border-box;display:grid;gap:12px}
+#nearbyPlayersModal .box{padding-top:16px;width:min(420px,calc(100vw - 20px));max-height:86dvh;overflow-y:auto;box-sizing:border-box;display:grid;gap:12px}
 #nearbyPulseSummary{margin:0;padding:8px 11px;border-radius:10px;background:rgba(69,213,140,.12);border:1px solid rgba(69,213,140,.28);font-size:13.5px;color:#dff8ea}
 #nearbyPlayersList{display:grid;gap:8px}
 .nearby-peer-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 11px;border-radius:11px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1)}
@@ -988,6 +1005,55 @@ body:has(#zkTodayPanel:not([hidden])) #hud #feed{visibility:hidden}
   #profileModal .box{width:min(100%,calc(100vw - 20px));max-height:calc(100dvh - 20px);overflow-y:auto}
   #cityPulseBtn{padding:4px 8px;font-size:12px}
 }
+/* Казань и Татарстан. Общая панорама для заставки и входа, без загрузки фильма. */
+#loading .load-city{width:min(86vw,390px);margin:0 auto 12px}
+.city-origin{display:flex;align-items:center;justify-content:center;gap:9px;margin:0 0 14px;font:600 11px/1 var(--font-ui);letter-spacing:.14em;text-transform:uppercase;color:#d5eee4}
+.city-origin img{border-radius:1px;box-shadow:0 0 0 1px #ffffff42,0 2px 6px #031c2559}
+.city-origin i{width:5px;height:5px;background:#efc980;transform:rotate(45deg);margin:0 2px}
+#loading h1{font-family:var(--font-display);font-weight:700;font-size:clamp(24px,6.6vw,36px)}
+#loading .pr i{background:linear-gradient(90deg,#57d39e,#ffdf99)}
+#profileTitle,#menuTitle,.brand h1{display:flex;align-items:center;gap:10px}
+#profileTitle::after,#menuTitle::after{content:'';flex:none;width:76px;height:20px;background:url("img/tatarstan-flag.svg") left center / 40px 20px no-repeat,url("img/kazan-flag.svg") right center / 30px 20px no-repeat}
+#profileIntro .city-trailer,#menuModal .city-trailer.city-premiere{position:relative;display:grid;grid-template-columns:18px 1fr;grid-template-rows:auto auto;align-items:center;gap:2px 5px;isolation:isolate;overflow:hidden;min-height:74px;padding:12px 10px 12px 16px;text-align:left;color:#fff6de;font-size:16px;line-height:1.25;background:linear-gradient(105deg,#143d35,#215961);border-color:#588675}
+.city-premiere>svg{position:absolute;right:1%;bottom:0;width:min(49%,198px);height:auto;z-index:-1;pointer-events:none}
+.city-premiere::before{grid-row:1/3;justify-self:start}
+.city-premiere small{grid-column:2;margin:0;color:#c2e7da;font-size:12px}
+#profileIntro .city-premiere:hover,#menuModal .city-trailer.city-premiere:hover{border-color:#ffdb96}
+#menuModal .touch-guide{display:none}
+@media (pointer:coarse){
+  #menuModal .legend{display:none}
+  #menuModal .touch-guide{display:block;line-height:1.45}
+}
+@media (max-width:365px){
+  #profileTitle::after,#menuTitle::after{width:60px;height:16px;background-size:32px 16px,24px 16px}
+  .city-origin{font-size:10px;gap:6px}
+  .city-premiere>svg{width:45%}
+}
+@media (max-height:500px){
+  #loading .load-city{max-height:27vh;margin-bottom:4px}
+  .city-origin{margin:0 0 6px}
+  #loading h1{font-size:23px;margin-bottom:4px}
+  #loading .pr{margin-top:10px}
+  #profileIntro .city-trailer,#menuModal .city-trailer.city-premiere{min-height:52px;padding-block:6px}
+  .city-premiere>svg{max-width:134px}
+}
+@media(max-width:375px){
+  #hud .clock .money b{font-size:10px;margin-left:0}
+}
+@media(max-width:640px) and (max-height:740px), (max-height:500px){
+  #profileModal .ui-sheet-body{gap:8px}
+  #profileIntro>span{display:none}
+  #profileIntro .city-trailer{margin-top:0;min-height:54px}
+  #profileModal #welcomePulse{font-size:12px;line-height:1.25}
+  #profileModal .ui-sheet-head{padding:7px 0}
+}
+@media(min-width:641px) and (pointer:coarse) and (max-height:500px){
+  #hud .clock{width:100%;grid-template-columns:52px minmax(112px,1fr) repeat(4,44px) minmax(80px,112px) 44px 44px minmax(105px,132px)}
+  #hud .clock #cityPulseBtn{grid-area:1/10}
+  html body #hud .clock #zkToday{width:100%;min-width:0;overflow:hidden;text-overflow:ellipsis;display:block}
+  #profileModal:has(#welcomeBg:not([hidden])){justify-content:flex-end}
+  #profileModal .box{width:min(60vw,480px)}
+}
 </style>
 
 <canvas id="map"></canvas>
@@ -997,7 +1063,7 @@ body:has(#zkTodayPanel:not([hidden])) #hud #feed{visibility:hidden}
 <div id="alertBar" role="alert" hidden><b id="alertTitle"></b><button id="alertMin" type="button" aria-expanded="true">Свернуть</button><div id="alertText"></div><small id="alertSrc"></small></div>
 <div id="hud">
   <div class="top">
-    <div class="card brand"><h1><svg class="tt-flag-badge" viewBox="0 0 30 15" width="24" height="12" aria-label="Флаг Татарстана" role="img"><rect width="30" height="7" fill="#009246"/><rect y="7" width="30" height="1" fill="#FFFFFF"/><rect y="8" width="30" height="7" fill="#CE1126"/></svg>Живая Казань</h1><button type="button" id="cityPulseBtn" title="Пульс Казани и живые игроки рядом"><span class="pulse-dot" aria-hidden="true"></span><span id="cityPulseLabel">Кто рядом</span></button></div>
+    <div class="card brand"><h1><svg class="tt-flag-badge" viewBox="0 0 30 15" width="24" height="12" aria-label="Флаг Татарстана" role="img"><rect width="30" height="7" fill="#009246"/><rect y="7" width="30" height="1" fill="#FFFFFF"/><rect y="8" width="30" height="7" fill="#CE1126"/></svg>Живая Казань</h1></div>
     <div class="card hud-extra" hidden>
       <button class="btn primary" id="homeBtn" type="button" hidden>🏠 Домой</button>
       <button class="btn" id="analyticsBtn" type="button" hidden>Аналитика</button>
@@ -1009,6 +1075,7 @@ body:has(#zkTodayPanel:not([hidden])) #hud #feed{visibility:hidden}
       <button class="btn" id="routeBtn" title="Куда поехать">🧭</button>
       <button class="btn" id="nearbyPlacesBtn" type="button" aria-label="Места" title="Куда сходить" aria-controls="nearbyPlacesModal"><svg class="places-pin" viewBox="0 0 24 24" width="21" height="21" aria-hidden="true"><path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="10" r="2" fill="currentColor"/></svg><span class="places-text">Места</span></button>
       <button class="btn" id="questBtn" title="Задания на сегодня">🎯</button><button class="btn" id="errandBtn" title="Поручения">📦</button><button class="btn" id="jobsBtn" title="Работа и жильё">💼</button><button class="btn" id="zkToday" type="button">Сегодня</button><button class="btn" id="logBtn" title="Журнал событий">📰</button><button class="btn" id="menuBtn" title="Меню">☰</button>
+      <button type="button" id="cityPulseBtn" title="Пульс Казани и живые игроки рядом"><span class="pulse-dot" aria-hidden="true"></span><span id="cityPulseLabel">Кто рядом</span></button>
       <div id="hudVenueHost" hidden></div>
     </div>
     <div class="card needs" id="needsPanel">
@@ -1038,26 +1105,59 @@ body:has(#zkTodayPanel:not([hidden])) #hud #feed{visibility:hidden}
   </div>
 </div>
 
-<div id="loading"><div>
-  <svg class="load-city" viewBox="0 0 360 152" aria-hidden="true">
+<svg width="0" height="0" style="position:absolute;overflow:hidden" aria-hidden="true">
     <defs>
-      <linearGradient id="zkRoof" x2="0" y2="1"><stop stop-color="#7ce7cd"/><stop offset="1" stop-color="#37aaa8"/></linearGradient>
-      <g id="zkMinaret"><path d="M-3 0v-53l-2-4h10l-2 4V0" fill="#e1efe2"/><path d="M-5-58 0-88 5-58" fill="url(#zkRoof)"/><path d="M0-88v-6m-5 36h10" stroke="#ffdb92" stroke-width="1.5"/></g>
-    </defs>
-    <circle cx="235" cy="51" r="32" fill="#ffd288"/>
-    <g fill="#fadb99"><circle cx="94" cy="31" r="1.8"/><circle cx="59" cy="58" r="1"/><circle cx="276" cy="25" r="1.5"/><path d="m182 7 1.2 4 4 1.2-4 1-1.2 4-1-4-4-1 4-1.2z"/></g>
-    <path d="M5 118Q56 93 115 104L194 101Q264 64 355 118" fill="#357e79"/>
-    <g transform="translate(145 118)"><use href="#zkMinaret" x="-33"/><use href="#zkMinaret" x="33"/><use href="#zkMinaret" transform="translate(-23) scale(.8)"/><use href="#zkMinaret" transform="translate(23) scale(.8)"/>
-      <path d="M-26 0v-27l9-10h34l9 10V0" fill="#fff3d4"/><path d="M-18-36Q-19-52 0-65Q19-52 18-36Z" fill="url(#zkRoof)"/>
-      <path d="M0-65v-8m-19 38h38" stroke="#fdd592" stroke-width="2"/>
-      <path d="M-7 0v-14Q-7-21 0-25Q7-21 7-14V0m-26 0v-13q3-7 6 0V0m26 0v-13q3-7 6 0V0" fill="#215865"/>
+      <linearGradient id="zkRoof" x2=".82" y2=".55"><stop stop-color="#b2f9ee"/><stop offset=".6" stop-color="#50c6c9"/><stop offset="1" stop-color="#20878f"/></linearGradient>
+      <linearGradient id="zkMoon" x2="0" y2="1"><stop stop-color="#fff2b7"/><stop offset="1" stop-color="#f9a05a"/></linearGradient>
+      <radialGradient id="zkHalo"><stop stop-color="#ffb665" stop-opacity=".67"/><stop offset="1" stop-color="#f39857" stop-opacity="0"/></radialGradient>
+      <g id="zkMinaret">
+        <path d="M-3 0v-45l-2-5h2v-13l-1-4h8l-1 4v13h2l-2 5V0Z" fill="#ffefd0"/>
+        <path d="M0 0v-65h3v15h2l-2 5V0" fill="#92cfcb"/>
+        <path d="M-4-67 0-94 4-67Z" fill="url(#zkRoof)"/>
+        <path d="M0-94v-6m-4 34h8M-5-50H5" stroke="#fcc679" stroke-width="1.5"/>
+        <path d="M-1-63v9M0-43v13" stroke="#16536b" stroke-width="1.5"/>
+        <circle cy="-99" r="1.6" fill="#ffe5a0"/>
+      </g>
+      <path id="zkArch" d="M-3 0v-6q0-3 3-6 3 3 3 6v6" fill="#155365"/>
+      <g id="zkWallTower">
+        <path fill="#f7e3bf" d="M-8 0v-17H8V0"/><path fill="#90b7ae" d="M0 0v-17h8V0"/>
+        <path fill="#398e82" d="M-11-17 0-34 11-17"/><path fill="#23635d" d="M0-34v17h11"/>
+        <path stroke="#c89855" stroke-width="1.3" d="M0-34v-4"/><use href="#zkArch" transform="translate(0 -5) scale(.44)"/>
+      </g>
+    <g id="zkSkyline">
+      <circle cx="231" cy="57" r="57" fill="url(#zkHalo)"/><circle cx="231" cy="57" r="34" fill="url(#zkMoon)"/>
+      <g fill="#ffe5a3"><circle cx="35" cy="68" r="1"/><circle cx="86" cy="39" r="1.2"/><circle cx="273" cy="32" r="1.3"/><circle cx="301" cy="53" r="1"/><path d="m145 3 1.3 4.3 4 1.2-4 1.3-1.3 4.3-1.3-4.3-4-1.3 4-1.2z"/></g>
+      <path d="M5 118Q56 92 115 100L194 99Q264 66 355 118" fill="#357e79"/>
+      <path d="M22 118v-9h10v-6h13v6h10v-14l7-7 6 7v10h20V92h9v7h107v-9h36V80h5v7h12v-7l5-5 5 5v5h9v13h16v-5h9v10h16v5h13v10" fill="#235f63"/>
+      <g transform="translate(140 116)">
+        <use href="#zkMinaret" transform="translate(-23) scale(.78)"/><use href="#zkMinaret" transform="translate(23) scale(.78)"/>
+        <path fill="#fff3d2" d="M-30 1v-24l11-13h38l11 13V1"/><path fill="#96ccca" d="M13-36h6l11 13V0H13"/>
+        <path d="M-19-35Q-21-54 0-66Q21-54 19-35Z" fill="url(#zkRoof)"/>
+        <path d="M-10-36Q-12-55 0-66Q12-55 10-36M0-66v30m-20 1h40" stroke="#ffdf9d" fill="none" stroke-width="1.3"/>
+        <path d="M0-66v-7m2-7a4 4 0 1 0 2 5 3.5 3.5 0 0 1-2-5" fill="#ffd789" stroke="#ffd789"/>
+        <path d="M-12 0v-17q0-7 12-14 12 7 12 14V0" fill="#38878c" stroke="#e0af66" stroke-width="1.6"/>
+        <use href="#zkArch" transform="scale(2.35 1.9)"/><use href="#zkArch" x="-20" y="-9"/><use href="#zkArch" x="20" y="-9"/>
+        <use href="#zkMinaret" x="-33"/><use href="#zkMinaret" x="33"/>
+      </g>
+      <g transform="translate(224 117)">
+        <path d="M-14 0v-23h4v-17h3v-12h3v-11h8v11h3v12h3v17h4V0" fill="#e28b57"/>
+        <path d="M2 0v-63h2v11h3v12h3v17h4V0" fill="#9c4d3e"/>
+        <path d="M-5-63 0-89 5-63M-8-52l3-5H5l3 5m-19 12 4-5H7l4 5m-18 17-8 0 5-6h20l5 6" fill="#276660"/>
+        <path d="M-11-39h22m-26 17h30m-23-29H8M0-89v-7" stroke="#ffc179" stroke-width="1.5"/>
+        <use href="#zkArch" transform="scale(1.6 1.35)"/><use href="#zkArch" transform="translate(-3 -30) scale(.42)"/><use href="#zkArch" transform="translate(3 -30) scale(.42)"/>
+      </g>
+      <path d="M38 118v-9h20v-4h52v13m62 0v-12h37v12m30 0v-11h68v3h14v8" fill="#b9dacf"/>
+      <path d="M59 105h46m76 1h29m30 1h66" fill="none" stroke="#ffe9bc" stroke-dasharray="4 3" stroke-width="4"/>
+      <use href="#zkWallTower" x="68" y="118"/><use href="#zkWallTower" x="286" y="118"/>
+      <path d="M14 119h332m-307 6h46m9 0h92m67 0h63m-237 8h28m13 0h36m105 0h26m-181 7h74m-52 6h26" stroke="#80d5c7" opacity=".68" stroke-linecap="round" stroke-width="2"/>
+      <path d="M198 123h53m-40 6h32m-41 5h18m6 0h8m-18 6h19m-12 6h5" stroke="#ffc36e" stroke-width="2.4" stroke-linecap="round"/>
     </g>
-    <path d="M220 118V97h4V83h4V70h8v13h4v14h4v21" fill="#ecaa78"/><path d="M226 70l6-33 6 33M217 98l6-6h18l6 6M221 84l5-5h12l5 5" fill="#296863"/>
-    <path d="M38 118v-9h19V94h14v15h27v-5h12v14m77 0v-11h19v-6h11v17m34 0v-15h25V90h13v17h24v11" fill="#acd5c7"/>
-    <path d="m54 94 10-17 10 17m199-4 9-16 10 16" fill="#65c8ae"/>
-    <path d="M14 119h332m-300 9h94m40 0h107m-191 9h116m12 0h34m-106 8h42" stroke="#87d4c3" opacity=".72" stroke-linecap="round" stroke-width="2"/>
-    <path d="M214 124h35m-30 8h18m-14 8h8" stroke="#ffcf83" stroke-width="2.5" stroke-linecap="round"/>
-  </svg>
+    </defs>
+</svg>
+<div id="loading"><div>
+  <svg class="load-city" viewBox="0 0 360 152" aria-hidden="true"><use href="#zkSkyline"/></svg>
+  <!-- Флаг Казани, AlexTref871, SpinnerLaserzthe2nd, https://commons.wikimedia.org/wiki/File:Flag_of_Kazan.svg -->
+  <div class="city-origin"><img id="rtFlag" width="40" height="20" src="img/tatarstan-flag.svg" alt="Флаг Татарстана"><span>Татарстан</span><i aria-hidden="true"></i><span lang="tt">Казан</span><img id="kazanFlag" width="30" height="20" src="img/kazan-flag.svg" alt="Флаг Казани" decoding="async"></div>
   <h1>Живая Казань</h1><p id="loadMsg" role="status">Загружаем карту города…</p>
   <div class="pr" aria-hidden="true"><i></i></div>
   <button id="loadRetry" class="btn primary" type="button" hidden>Попробовать снова</button>
@@ -1096,10 +1196,10 @@ body:has(#zkTodayPanel:not([hidden])) #hud #feed{visibility:hidden}
 <div class="modal" id="profileModal" hidden>
   <div id="welcomeBg" aria-hidden="true"><video id="welcomeBgVideo" autoplay muted loop playsinline webkit-playsinline preload="metadata"></video></div>
   <div class="box">
-    <div class="profile-brand-row"><svg class="tt-flag-badge" viewBox="0 0 30 15" width="24" height="12" aria-label="Флаг Татарстана" role="img"><rect width="30" height="7" fill="#009246"/><rect y="7" width="30" height="1" fill="#FFFFFF"/><rect y="8" width="30" height="7" fill="#CE1126"/></svg><h2 id="profileTitle">Живая Казань</h2></div>
+    <h2 id="profileTitle">Живая Казань</h2>
     <div id="welcomePulse" role="status"><span class="pulse-dot" aria-hidden="true"></span><span id="welcomePulseText">Казань на связи · Баумана, Кремль и дворы открыты</span></div>
-    <p class="profile-intro" id="profileIntro">Живой центр Казани: гуляйте по улицам, подрабатывайте, покупайте стиль и машины и общайтесь с другими игроками.
-      <button class="city-trailer" type="button" aria-haspopup="dialog" aria-controls="cityTrailerModal" hidden>Сейчас зайду <small>Трейлер · 10 с</small></button>
+    <p class="profile-intro" id="profileIntro"><span>Выберите район, познакомьтесь с соседями или встретьтесь с друзьями на Баумана.</span>
+      <button class="city-trailer city-premiere" type="button" aria-haspopup="dialog" aria-controls="cityTrailerModal" hidden>Сейчас зайду <small>Трейлер · 10 с</small><svg viewBox="0 0 360 152" aria-hidden="true"><use href="#zkSkyline"/></svg></button>
     </p>
     <div id="pTgRow" hidden>
       <button class="btn tgAction" type="button" id="pTgBtn">Войти через Telegram</button>
@@ -1399,8 +1499,9 @@ body:has(#zkTodayPanel:not([hidden])) #hud #feed{visibility:hidden}
   <div class="box">
     <h2 id="menuTitle">Живая Казань</h2>
     <button class="btn" type="button" id="menuLogin" aria-haspopup="dialog" aria-controls="loginModal" hidden>Войти в игру</button>
-    <p>Казань целиком: настоящие улицы, дома и маршруты, жители, транспорт и другие игроки. Не только центр. Истории и сезон — в «Сегодня».</p>
-    <button class="city-trailer" type="button" aria-haspopup="dialog" aria-controls="cityTrailerModal" hidden>Сейчас зайду <small>Трейлер · 10 с</small></button>
+    <p>Казань, Республика Татарстан. В «Местах» выберите, куда пойти, а в «Сегодня» найдёте встречи и дела.</p>
+    <button class="city-trailer city-premiere" type="button" aria-haspopup="dialog" aria-controls="cityTrailerModal" hidden>Сейчас зайду <small>Трейлер · 10 с</small><svg viewBox="0 0 360 152" aria-hidden="true"><use href="#zkSkyline"/></svg></button>
+    <p class="touch-guide">Коснитесь места на карте, чтобы пойти туда. Рядом с человеком или входом нажмите жёлтую кнопку действия.</p>
     <div class="legend">
       <kbd>WASD</kbd><span>идти (Shift — бежать), клик по карте — пойти туда</span>
       <kbd>E</kbd><span>действие: поговорить, зайти, взять самокат, сесть в автобус</span>
@@ -1506,7 +1607,7 @@ body:has(#zkTodayPanel:not([hidden])) #hud #feed{visibility:hidden}
 <script src="js/interior-look.js?v=6"></script>
 <script src="js/venue-room.js?v=4"></script><script src="js/shared-venues.js?v=4"></script>
 <script src="js/interior.js?v=20"></script>
-<script src="js/rally.js?v=4"></script>
+<script src="js/rally.js?v=5"></script>
 <script src="js/modcore.js"></script>
 <script src="js/moderation.js"></script>
 <dialog id="yardPhotoModal" aria-labelledby="yardPhotoTitle">
@@ -1557,8 +1658,8 @@ body:has(#zkTodayPanel:not([hidden])) #hud #feed{visibility:hidden}
 <script src="js/districts.js"></script><script src="js/district-bounds.js"></script><script src="js/territory-core.js"></script><script src="js/yard-story-data.js"></script>
 <script src="js/events.js?v=1"></script>
 <script src="js/people.js?v=2"></script>
-<script src="js/story-ui.js"></script><script src="js/postcard.js?v=1"></script><script src="js/phone.js?v=2"></script>
-<script src="js/fixtures.js"></script><script src="js/landmarks.js"></script><script src="js/roles.js"></script><script src="js/season.js"></script><script src="js/tutorial.js"></script><script src="js/folk2.js"></script><script src="js/folk-color.js?v=1"></script><script src="js/home-spots.js"></script><script src="js/engine.js?v=1"></script><script src="js/season-run.js?v=3"></script><script src="js/topup-pricing.js"></script><script src="js/spend-catalog.js?v=4"></script><script src="js/guard-rules.js?v=1"></script><script src="js/pay.js?v=13"></script><script src="js/render.js?v=14"></script><script src="js/ferz-life.js?v=1"></script><script src="js/ferz.js?v=7"></script><script src="js/venue-vibes.js?v=5"></script><script src="js/shop-plus.js?v=3"></script><script src="js/style-shop.js?v=1"></script>
+<script src="js/story-ui.js"></script><script src="js/postcard.js?v=2"></script><script src="js/phone.js?v=2"></script>
+<script src="js/fixtures.js"></script><script src="js/landmarks.js"></script><script src="js/roles.js"></script><script src="js/season.js"></script><script src="js/tutorial.js"></script><script src="js/folk2.js"></script><script src="js/folk-color.js?v=1"></script><script src="js/home-spots.js"></script><script src="js/engine.js?v=1"></script><script src="js/season-run.js?v=3"></script><script src="js/topup-pricing.js"></script><script src="js/spend-catalog.js?v=4"></script><script src="js/guard-rules.js?v=1"></script><script src="js/pay.js?v=13"></script><script src="js/render.js?v=15"></script><script src="js/ferz-life.js?v=1"></script><script src="js/ferz.js?v=7"></script><script src="js/venue-vibes.js?v=5"></script><script src="js/shop-plus.js?v=3"></script><script src="js/style-shop.js?v=1"></script>
 <script src="js/city-people.js"></script><script src="js/city-texts.js"></script><script src="js/prosecutor.js"></script><script src="js/folk-acts.js?v=4"></script><script src="js/neighbour-story.js"></script><script src="js/flats.js"></script><script src="js/housing.js"></script><script src="js/paper.js"></script><script src="js/gossip.js"></script><script src="js/weather-lines.js"></script><script src="js/gangs.js"></script><script src="js/realworld-lines.js"></script><script src="js/citymemory.js"></script><script src="js/fans.js"></script><script src="js/matchday.js"></script>
 <script src="js/stories.js"></script>
 <script src="js/story.js"></script>
@@ -1612,7 +1713,7 @@ body:has(#zkTodayPanel:not([hidden])) #hud #feed{visibility:hidden}
   </div>
 </div>
 
-<script src="js/welcome-bg.js"></script>
+<script src="js/welcome-bg.js?v=2"></script>
 <script src="js/city-pulse.js"></script>
 <script src="js/resident-notes.js"></script>
 <script src="js/resident-meet.js"></script>
@@ -1623,7 +1724,7 @@ body:has(#zkTodayPanel:not([hidden])) #hud #feed{visibility:hidden}
 <script src="js/city-plus.js?v=1"></script>
 <script src="js/halls.js?v=7"></script>
 <script src="js/alerts.js?v=12"></script>
-<script src="js/homes.js?v=4"></script>
+<script src="js/homes.js?v=5"></script>
 <script src="js/spas.js?v=3"></script>
 <script src="js/malls.js?v=2"></script>
 <script src="js/rally-mass.js?v=3"></script>
