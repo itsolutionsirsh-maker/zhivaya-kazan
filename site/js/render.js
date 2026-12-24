@@ -788,7 +788,7 @@ const TATAR_FLAG_SPOTS=[
 function drawTatarFlag(x,y,scale,phase,z){
   const zoomBoost=z?Math.min(2.6,Math.max(1,1.65/Math.max(z,0.55))):1;
   const k=(scale||1)*zoomBoost;
-  const poleH=5.8*k,fw=3.1*k,fh=1.55*k;
+  const poleH=6.6*k,fw=3.8*k,fh=1.9*k;
   const hGreen=fh*(7/15),hWhite=fh*(1/15),hRed=fh*(7/15);
   const wave1=!reduceMotion?Math.sin(cityAnimT*2.8+(phase||0))*0.22*k:0;
   const wave2=!reduceMotion?Math.sin(cityAnimT*2.8+(phase||0)-1.1)*0.34*k:0;
