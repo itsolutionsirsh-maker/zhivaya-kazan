@@ -972,7 +972,8 @@ body:has(#zkTodayPanel:not([hidden])) #hud #feed{visibility:hidden}
 #profileAccountDetails>summary::after,#profileDistrictDetails>summary::after{content:'▾';opacity:.8}
 #profileAccountDetails[open]>summary::after,#profileDistrictDetails[open]>summary::after{content:'▴'}
 #profileAccountDetails[open]>#pTgRow,#profileDistrictDetails[open]>.field{margin-top:8px}
-.arrival-top-actions{display:flex;align-items:center;gap:8px}
+.arrival-top-actions{position:fixed;top:max(14px,env(safe-area-inset-top,14px));right:14px;z-index:270;display:flex;align-items:center;gap:8px}
+.arrival-top-actions #arrivalSkipBtn,.arrival-top-actions #arrivalMuteBtn{position:static;top:auto;right:auto;z-index:auto;padding:8px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.35);background:rgba(8,20,16,.72);color:#fff;font:600 13px/1.2 var(--font-ui,system-ui);cursor:pointer;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 @media(max-width:640px),(pointer:coarse) and (max-height:500px){
   #hud .clock #cityPulseBtn{grid-area:2/4/3/7;height:42px;max-width:100%;overflow:hidden;justify-content:center;align-self:center;justify-self:stretch}
   #cityPulseLabel{overflow:hidden;text-overflow:ellipsis}
