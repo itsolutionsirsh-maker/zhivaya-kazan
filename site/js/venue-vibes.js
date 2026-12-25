@@ -20,7 +20,16 @@ const VIBES={
   kremlin:{img:'img/video/loc-kremlin.webp',clip:'img/video/loc-kremlin.mp4',text:'Казанский Кремль · флаг Татарстана над белыми стенами.'},
   kaban:{img:'img/video/loc-kaban.webp',clip:'img/video/loc-kaban.mp4',text:'Озеро Кабан · вечерние огни и поющие фонтаны.'},
   embankment:{img:'img/video/loc-embankment.webp',clip:'img/video/loc-embankment.mp4',text:'Кремлёвская набережная · закат над Казанкой.'},
-  bauman:{img:'img/video/loc-bauman.webp',clip:'img/video/loc-bauman.mp4',text:'Улица Баумана · огни, музыка и сердце Казани.'}
+  bauman:{img:'img/video/loc-bauman.webp',clip:'img/video/loc-bauman.mp4',text:'Улица Баумана · огни, музыка и сердце Казани.'},
+  // Вторая волна видео
+  baumanpov:{img:'img/video/loc-bauman-pov.webp',clip:'img/video/loc-bauman-pov.mp4',text:'Баумана от первого лица · витрины, музыка и прохожие.'},
+  embankfriends:{img:'img/video/loc-embankment-friends.webp',clip:'img/video/loc-embankment-friends.mp4',text:'Кремлёвская набережная · встреча друзей под гирляндами.'},
+  yardevening:{img:'img/video/loc-yard-evening.webp',clip:'img/video/loc-yard-evening.mp4',text:'Вечерний двор · гитара, чай и соседи под гирляндами.'},
+  oldtatartea:{img:'img/video/loc-oldtatar-tea.webp',clip:'img/video/loc-oldtatar-tea.mp4',text:'Чайхана Старо-Татарской слободы · самовар, чак-чак и деревянные дома.'},
+  metro:{img:'img/video/loc-metro.webp',clip:'img/video/loc-metro.mp4',text:'Казанское метро · мраморные своды и поезда.'},
+  akbars:{img:'img/video/loc-akbars.webp',clip:'img/video/loc-akbars.mp4',text:'Ак Барс Арена · вечер матча, трибуны и гол!'},
+  rink:{img:'img/video/loc-rink.webp',clip:'img/video/loc-rink.mp4',text:'Каток на Чёрном озере · зимний вечер и гирлянды.'},
+  bloggers:{img:'img/video/loc-bloggers.webp',clip:'img/video/loc-bloggers.mp4',text:'Набережная у Кул-Шарифа · скандал блогеров собрал толпу.'}
 };
 const BRAWL_CHANCE=0.08; // в пабах иногда
 let vibeEl=null,vibeTimer=null;
@@ -50,10 +59,15 @@ if(typeof enterInterior==='function'&&!enterInterior._vibe){
       const k=interior.kind;
       if(k==='bar'&&maybeBrawl(interior))return;
       const nm=(interior.name||'').toLowerCase();
-      if(/чайхан|татар|чак-чак|түбәтәй|тюбетей/.test(nm))showVibe('tea');
+      if(/слобод|старо-татар|иске татар/.test(nm))showVibe('oldtatartea');
+      else if(/чайхан|татар|чак-чак|түбәтәй|тюбетей/.test(nm))showVibe('tea');
       else if(/кабан/.test(nm))showVibe('kaban');
       else if(/кремл/.test(nm))showVibe('kremlin');
       else if(/набереж/.test(nm))showVibe('embankment');
+      else if(k==='metro'||/метро|станци/.test(nm))showVibe('metro');
+      else if(/ак барс|арена|стадион/.test(nm))showVibe('akbars');
+      else if(/каток/.test(nm))showVibe('rink');
+      else if(k==='courtyard'&&typeof isNightNow==='function'&&isNightNow())showVibe('yardevening');
       else if(VIBES[k])showVibe(k);
       else if(k==='cafe')showVibe('cafe');
       else if(/bath|баня/.test(nm))showVibe('bath');

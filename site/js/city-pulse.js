@@ -149,27 +149,209 @@
     return false;
   }
 
-  function grantStarterReward(money,rep,mood,why){
-    if(typeof root.player==='object'&&root.player){
-      if(money)root.player.money=(root.player.money||0)+money;
-      if(rep)root.player.rep=Math.min(100,(root.player.rep||0)+rep);
-      if(mood)root.player.mood=Math.min(100,(root.player.mood||70)+mood);
+  // player объявлен как const в main.js — он есть в общей области скриптов, но не в window.
+  function gamePlayer(){
+    try{if(typeof player!=='undefined'&&player&&typeof player==='object')return player;}catch(e){}
+    if(root.player&&typeof root.player==='object')return root.player;
+    return null;
+  }
+
+  function showRewardToast(money,fame){
+    const parts=[];
+    if(money)parts.push('+'+money+' ₽');
+    if(fame)parts.push('+'+fame+' известности');
+    if(!parts.length)return;
+    let el=doc.getElementById('zkRewardToast');
+    if(!el){
+      el=doc.createElement('div');
+      el.id='zkRewardToast';
+      el.setAttribute('role','status');
+      el.style.cssText='position:fixed;left:50%;top:14%;transform:translate(-50%,-12px) scale(.92);z-index:2147483000;background:linear-gradient(135deg,#0B7A3B,#12A150);color:#fff;font:800 20px/1.25 system-ui,sans-serif;padding:12px 20px;border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.35);border:2px solid rgba(255,255,255,.85);pointer-events:none;opacity:0;transition:opacity .25s,transform .25s;text-align:center;max-width:90vw';
+      doc.body.appendChild(el);
     }
+    el.textContent='🎉 '+parts.join(' · ');
+    clearTimeout(showRewardToast._t);
+    requestAnimationFrame(()=>{el.style.opacity='1';el.style.transform='translate(-50%,0) scale(1)';});
+    showRewardToast._t=setTimeout(()=>{el.style.opacity='0';el.style.transform='translate(-50%,-12px) scale(.92)';},3400);
+  }
+
+  function grantStarterReward(money,fame,mood,why){
+    const p=gamePlayer();
+    if(p){
+      if(money)p.money=(Number(p.money)||0)+money;
+      if(mood)p.mood=Math.min(100,(Number(p.mood)||70)+mood);
+    }
+    if(fame){
+      if(root.cityFame&&typeof root.cityFame.add==='function'){
+        try{root.cityFame.add(fame,false);}catch(e){if(p)p.fame=(Number(p.fame)||0)+fame;}
+      }else if(p){
+        p.fame=(Number(p.fame)||0)+fame;
+      }
+    }
+    try{if(typeof updateHud==='function')updateHud();}catch(e){}
+    try{if(typeof root.uiUpdateHud==='function')root.uiUpdateHud();}catch(e){}
+    try{if(typeof saveState==='function')saveState();}catch(e){}
+    showRewardToast(money,fame);
     if(typeof root.addEvent==='function'&&why)root.addEvent(why,'say');
   }
 
+  // ---------- стартовые маршруты: цепочка из 3 шагов ----------
+  const PLACES={
+    bauman:{ll:BAUMAN_LL,label:'Улица Баумана'},
+    embankment:{ll:[55.80384,49.12277],label:'Кремлёвская набережная'},
+    kremlin:{ll:[55.79837,49.10524],label:'Казанский Кремль и Кул-Шариф'},
+    akbars:{ll:[55.82115,49.16050],label:'Ак Барс Арена'},
+    oldtatar:{ll:[55.77890,49.11360],label:'Старо-Татарская слобода'},
+    kaban:{ll:[55.77613,49.12374],label:'Озеро Кабан'},
+    metro:{ll:[55.79580,49.10780],label:'Метро «Кремлёвская»'},
+    rink:{ll:[55.79479,49.11859],label:'Каток на Чёрном озере'}
+  };
+
+  const STARTER_STEPS={
+    statue:{
+      title:'🏛 Путь к своей статуе',
+      2:{icon:'🌊',title:'Путь к своей статуе · шаг 2/3',
+        text:'Город запоминает тех, кто бывает на его главных местах. Выйдите на Кремлёвскую набережную, к Кремлю или на Ак Барс Арену и осмотритесь.',
+        choices:[
+          {t:'🌊 Кремлёвская набережная: встретить компанию (+12 известности, +200 ₽)',primary:true,place:'embankment',vibe:'embankfriends',money:200,fame:12,mood:8,why:'Путь к статуе, шаг 2: Кремлёвская набережная'},
+          {t:'🕌 К Казанскому Кремлю и Кул-Шарифу (+12 известности, +200 ₽)',place:'kremlin',vibe:'kremlin',money:200,fame:12,mood:8,why:'Путь к статуе, шаг 2: Казанский Кремль'},
+          {t:'🏟 На Ак Барс Арену в вечер матча (+12 известности, +200 ₽)',place:'akbars',vibe:'akbars',money:200,fame:12,mood:8,why:'Путь к статуе, шаг 2: Ак Барс Арена'}
+        ]},
+      3:{icon:'🤝',title:'Путь к своей статуе · шаг 3/3',
+        text:'Слава растёт среди людей. Загляните в «Кто рядом» или проведите вечер в баре или клубе — познакомьтесь с городом и игроками.',
+        choices:[
+          {t:'👥 Открыть «Кто рядом» и найти игроков (+15 известности, +300 ₽)',primary:true,nearby:true,money:300,fame:15,mood:8,why:'Путь к статуе, шаг 3: познакомились с игроками рядом'},
+          {t:'🍸 Вечер в баре в центре (+15 известности, +300 ₽)',place:'bauman',vibe:'bar',money:300,fame:15,mood:8,why:'Путь к статуе, шаг 3: вечер в баре'},
+          {t:'🪩 Ночной клуб Казани (+15 известности, +300 ₽)',place:'bauman',vibe:'club',money:300,fame:15,mood:8,why:'Путь к статуе, шаг 3: ночной клуб'}
+        ],
+        finale:'Маршрут пройден! Теперь копи известность на свою статую.'}
+    },
+    yards:{
+      title:'🏘 Свой двор и район',
+      2:{icon:'🍵',title:'Свой двор и район · шаг 2/3',
+        text:'Район не заканчивается двором. Прогуляйтесь в Старо-Татарскую слободу на чай или к озеру Кабан.',
+        choices:[
+          {t:'🍵 Чайхана в Старо-Татарской слободе (+10 известности, +180 ₽)',primary:true,place:'oldtatar',vibe:'oldtatartea',money:180,fame:10,mood:8,why:'Свой двор, шаг 2: чайхана Старо-Татарской слободы'},
+          {t:'🌅 Прогулка к озеру Кабан (+10 известности, +180 ₽)',place:'kaban',vibe:'kaban',money:180,fame:10,mood:8,why:'Свой двор, шаг 2: озеро Кабан'}
+        ]},
+      3:{icon:'✨',title:'Свой двор и район · шаг 3/3',
+        text:'Вечер — время соседей. Загляните в вечерний двор или прокатитесь на метро или каток.',
+        choices:[
+          {t:'🎸 Вечерний двор: гитара, чай и соседи (+15 известности, +250 ₽)',primary:true,vibe:'yardevening',money:250,fame:15,mood:10,why:'Свой двор, шаг 3: вечерний двор'},
+          {t:'🚇 Поездка на казанском метро (+15 известности, +250 ₽)',place:'metro',vibe:'metro',money:250,fame:15,mood:8,why:'Свой двор, шаг 3: казанское метро'},
+          {t:'⛸ Каток на Чёрном озере (+15 известности, +250 ₽)',place:'rink',vibe:'rink',money:250,fame:15,mood:10,why:'Свой двор, шаг 3: каток'}
+        ],
+        finale:'Маршрут пройден! Ваш двор и район теперь знают вас — зовите соседей и копите известность.'}
+    },
+    bauman:{
+      title:'🚶 В центр на Баумана',
+      1:{icon:'🚶',title:'В центр на Баумана · шаг 1/3',
+        text:'Вы в самом сердце Казани. Пройдитесь по Баумана и осмотритесь — с чего начнём?',
+        choices:[
+          {t:'👀 Пройтись по Баумана от первого лица (+8 известности, +100 ₽)',primary:true,place:'bauman',vibe:'baumanpov',money:100,fame:8,mood:6,why:'Баумана, шаг 1: прогулка по Баумана'},
+          {t:'🎶 Постоять у уличных музыкантов на Баумана (+8 известности, +100 ₽)',place:'bauman',vibe:'bauman',money:100,fame:8,mood:6,why:'Баумана, шаг 1: уличные музыканты'}
+        ]},
+      2:{icon:'🍵',title:'В центр на Баумана · шаг 2/3',
+        text:'После прогулки хочется тепла. Загляните в чайхану Старо-Татарской слободы или в казанскую кофейню.',
+        choices:[
+          {t:'🍵 Чайхана в Старо-Татарской слободе (+10 известности, +180 ₽)',primary:true,place:'oldtatar',vibe:'oldtatartea',money:180,fame:10,mood:8,why:'Баумана, шаг 2: чайхана Старо-Татарской слободы'},
+          {t:'☕ Казанская кофейня (+10 известности, +180 ₽)',vibe:'cafe',money:180,fame:10,mood:8,why:'Баумана, шаг 2: кофейня'}
+        ]},
+      3:{icon:'🌇',title:'В центр на Баумана · шаг 3/3',
+        text:'Вечерняя набережная у Кул-Шарифа — там всегда что-то происходит.',
+        choices:[
+          {t:'🌇 Вечерняя набережная у Кул-Шарифа (+15 известности, +250 ₽)',primary:true,place:'embankment',vibe:'bloggers',money:250,fame:15,mood:8,why:'Баумана, шаг 3: вечерняя набережная у Кул-Шарифа'},
+          {t:'🌊 Встретить друзей на Кремлёвской набережной (+15 известности, +250 ₽)',place:'embankment',vibe:'embankfriends',money:250,fame:15,mood:8,why:'Баумана, шаг 3: встреча друзей на набережной'}
+        ],
+        finale:'Маршрут пройден! Центр Казани теперь ваш — продолжайте гулять и знакомиться.'}
+    }
+  };
+
+  function starterSteps(kind){return STARTER_STEPS[kind]||null;}
+
   function setStarterRoute(kind,title,goal){
-    root.zkStarterRoute={kind,title,goal,step:1,done:false};
+    root.zkStarterRoute={kind,title,goal,step:1,done:false,total:3};
     if(typeof root.updateQuestBtn==='function')try{root.updateQuestBtn();}catch(e){}
   }
 
+  function refreshQuestBtn(){
+    if(typeof root.updateQuestBtn==='function')try{root.updateQuestBtn();}catch(e){}
+  }
+
+  function showFinale(text){
+    if(typeof root.sitCard==='function'){
+      root.sitCard({icon:'🏆',tone:'good',title:'Маршрут пройден!',text:text,ttl:0,choices:[
+        {t:'Продолжить гулять по Казани',primary:true,run:()=>{}}
+      ]});
+    }
+    if(typeof root.addEvent==='function')root.addEvent('🏆 '+text,'say');
+  }
+
+  // Шаг 1 выполнен → переходим к шагу 2 и предлагаем его.
   function completeStarterStep(nextHint){
-    if(root.zkStarterRoute){
-      root.zkStarterRoute.step=2;
-      root.zkStarterRoute.done=true;
+    const sr=root.zkStarterRoute;
+    if(sr&&!sr.done&&(sr.step||1)<=1){
+      sr.step=2;
+      const st=starterSteps(sr.kind);
+      if(st&&st[2])sr.goal=st[2].text;
     }
     if(typeof root.setHint==='function'&&nextHint)root.setHint(nextHint);
-    if(typeof root.updateQuestBtn==='function')try{root.updateQuestBtn();}catch(e){}
+    refreshQuestBtn();
+    if(sr&&!sr.done&&sr.step===2)setTimeout(()=>openStarterStep(false),5200);
+  }
+
+  function finishStarterStep(stepNo,choice,routeKind){
+    const sr=root.zkStarterRoute;
+    const st=starterSteps(routeKind);
+    const step=st&&st[stepNo];
+    if(choice.place&&PLACES[choice.place])goToLL(PLACES[choice.place].ll,'Идём: '+PLACES[choice.place].label);
+    if(choice.vibe&&typeof root.showVibe==='function')root.showVibe(choice.vibe);
+    if(choice.nearby&&typeof openNearbyModal==='function')try{openNearbyModal();}catch(e){}
+    const money=choice.money||0,fame=choice.fame||0;
+    grantStarterReward(money,fame,choice.mood||0,(choice.why||'Шаг маршрута')+' (+'+fame+' известности, +'+money+' ₽).');
+    if(!sr||sr.kind!==routeKind)return;
+    if(stepNo>=3){
+      sr.step=3;sr.done=true;sr.goal=(step&&step.finale)||'Маршрут пройден!';
+      refreshQuestBtn();
+      setTimeout(()=>showFinale(sr.goal),5200);
+    }else{
+      sr.step=stepNo+1;
+      const nx=st&&st[sr.step];
+      if(nx)sr.goal=nx.text;
+      refreshQuestBtn();
+      setTimeout(()=>openStarterStep(false),5200);
+    }
+  }
+
+  // Открыть карточку текущего шага маршрута (из окна заданий или автоматически).
+  function openStarterStep(force){
+    const sr=root.zkStarterRoute;
+    if(!sr||sr.done)return false;
+    if((sr.step||1)===1&&sr.kind==='statue'){openStatueStarterScene();return true;}
+    if((sr.step||1)===1&&sr.kind==='yards'){openYardGuestScene();return true;}
+    const st=starterSteps(sr.kind);
+    const stepNo=sr.step||1;
+    const step=st&&st[stepNo];
+    if(!step)return false;
+    if(!force&&typeof root.showVibe==='function'){
+      const v=doc.getElementById('vibeShot');
+      if(v&&!v.hidden){setTimeout(()=>openStarterStep(false),1200);return true;}
+    }
+    if(typeof root.sitCard!=='function')return false;
+    root.sitCard({
+      icon:step.icon,tone:'good',title:step.title,text:step.text,ttl:0,
+      choices:step.choices.map(c=>({t:c.t,primary:!!c.primary,run:()=>finishStarterStep(stepNo,c,sr.kind)})).concat([
+        {t:'Позже — продолжу из «Заданий» 🧭',run:()=>{if(typeof root.setHint==='function')root.setHint('Шаг '+stepNo+'/3 маршрута ждёт вас в «Заданиях» 🧭');}}
+      ])
+    });
+    return true;
+  }
+  root.zkOpenStarterStep=openStarterStep;
+  root.zkStarterSteps=STARTER_STEPS;
+
+  function openBaumanStarterScene(){
+    const sr=root.zkStarterRoute;
+    if(sr&&sr.kind==='bauman'&&(sr.step||1)===1&&!sr.done)openStarterStep(true);
   }
 
   function openYardGuestScene(){
@@ -182,12 +364,12 @@
         text:'Вы вышли в живой казанский двор — рядом соседи, свежий чай и новости района. С чего начнёте прямо сейчас?',
         ttl:0,
         choices:[
-          {t:'👋 Познакомиться с соседями (+10 репутации, +100 ₽)',primary:true,run:()=>{
-            grantStarterReward(100,10,8,'Двор: вы познакомились с соседями (+10 репутации, +100 ₽).');
+          {t:'👋 Познакомиться с соседями (+10 известности, +100 ₽)',primary:true,run:()=>{
+            grantStarterReward(100,10,8,'Двор: вы познакомились с соседями (+10 известности, +100 ₽).');
             completeStarterStep('Соседи уже вас знают! Пройдитесь по двору или загляните на Баумана.');
           }},
-          {t:'🔍 Осмотреть двор и доску района (+6 репутации, +80 ₽)',run:()=>{
-            grantStarterReward(80,6,5,'Двор: вы осмотрели район и отметили важные точки (+6 репутации, +80 ₽).');
+          {t:'🔍 Осмотреть двор и доску района (+6 известности, +80 ₽)',run:()=>{
+            grantStarterReward(80,6,5,'Двор: вы осмотрели район и отметили важные точки (+6 известности, +80 ₽).');
             completeStarterStep('Двор изучен! Можно сходить в ближайшую чайхану или на набережную.');
           }},
           {t:'🗺 Открыть карту районов Казани',run:()=>{
@@ -211,23 +393,24 @@
         text:'Именная статуя в центре Казани открывается тем, кого знает город. Сделайте первый бесплатный шаг прямо сейчас:',
         ttl:0,
         choices:[
-          {t:'🍵 Зайти в чайхану на Баумана (+10 репутации, +150 ₽)',primary:true,run:()=>{
+          {t:'🍵 Зайти в чайхану на Баумана (+10 известности, +150 ₽)',primary:true,run:()=>{
             if(typeof root.showVibe==='function')root.showVibe('tea','Чайхана на Баумана · горячий чай, эчпочмак и разговоры о городе.');
-            grantStarterReward(150,10,8,'Путь к статуе: первый шаг в чайхане на Баумана (+10 репутации, +150 ₽).');
-            completeStarterStep('Шаг 1 выполнен! Продолжайте набирать репутацию на Баумана и у Кремля.');
+            grantStarterReward(150,10,8,'Путь к статуе: первый шаг в чайхане на Баумана (+10 известности, +150 ₽).');
+            completeStarterStep('Шаг 1 выполнен! Продолжайте набирать известность на Баумана и у Кремля.');
           }},
-          {t:'🚶 Выйти на Баумана и познакомиться с городом (+8 репутации, +100 ₽)',run:()=>{
+          {t:'🚶 Выйти на Баумана и познакомиться с городом (+8 известности, +100 ₽)',run:()=>{
             if(typeof root.showVibe==='function')root.showVibe('bauman','Улица Баумана · огни, музыка и сердце Казани.');
-            grantStarterReward(100,8,6,'Путь к статуе: вас заметили на Баумана (+8 репутации, +100 ₽).');
+            grantStarterReward(100,8,6,'Путь к статуе: вас заметили на Баумана (+8 известности, +100 ₽).');
             completeStarterStep('Шаг 1 выполнен! Загляните к Кремлю или пообщайтесь с жителями.');
           }},
           {t:'🧭 Пройдусь к месту будущей статуи сам',run:()=>{
-            completeStarterStep('Идём к площади на Баумана — знакомьтесь с жителями и копите репутацию.');
+            completeStarterStep('Идём к площади на Баумана — знакомьтесь с жителями и копите известность.');
           }}
         ]
       });
     }
   }
+
 
   function chooseRoute(kind){
     closeIntro();
@@ -244,6 +427,7 @@
         if(typeof root.showVibe==='function')root.showVibe('bauman','Улица Баумана · сердце живой Казани.');
         if(typeof root.addEvent==='function')root.addEvent('Вы выбрали маршрут на Баумана — центр живой Казани.','say');
       }
+      setTimeout(openBaumanStarterScene,4800);
     }else if(kind==='yards'){
       setStarterRoute('yards','🏘 Свой двор и район','Познакомьтесь с соседями и осмотрите свой двор');
       if(typeof root.addEvent==='function')root.addEvent('Дворы и районы Казани открыты с первой минуты — знакомьтесь с соседями.','say');

@@ -6,7 +6,7 @@ const inPolice=()=>scene==='interior'&&interior&&interior.kind==='police';
 
 // ---------- карманник ----------
 defSit('pickpocket',{title:'Карманник',auto:true,weight:3,cool:600,
-  when(){return onFootCity()&&player.money>=400&&crowdAround(player.x,player.y,22)>=4;},
+  when(){return !(typeof zkGraceActive==='function'&&zkGraceActive())&&onFootCity()&&player.money>=400&&crowdAround(player.x,player.y,22)>=4;},
   start(s){const w=findWalker(2,14);if(!w)return false;takeActor(s,w);w.p.job='карманник';s.w=w;
     s.sum=clamp(Math.round(player.money*rnd(0.15,0.3)/50)*50,100,2500);player.money-=s.sum;s.phase='quiet';
     const q=awayPoint(w,60);moveActor(w,q[0],q[1],2.2);addEvent('Кто-то плотно прижался к вам в толпе…');
@@ -115,7 +115,7 @@ function walletGive(s){const o=s.o;const reward=Math.max(200,Math.round(s.sum*0.
 // ---------- потерялась собака ----------
 const DOGS=[{n:'корги',c:'#D9883A'},{n:'шпиц',c:'#E8B04B'},{n:'лабрадор',c:'#E3C27A'},{n:'такса',c:'#7A4A2A'},{n:'хаски',c:'#9AA0A8'}];
 defSit('dog',{title:'Пропала собака',auto:true,weight:1.5,cool:900,
-  when(){return onFootCity();},
+  when(){return !(typeof zkGraceActive==='function'&&zkGraceActive())&&onFootCity();},
   start(s){const q=spotNear(80,180);if(!q)return false;const o=findWalker(60,220);if(!o)return false;takeActor(s,o);s.o=o;const b=pick(DOGS);
     s.dog={x:q[0],y:q[1],hx:1,hy:0,ph:0,tx:q[0],ty:q[1],home:q,T:0,name:pick(['Бублик','Чак-чак','Рыжик','Тузик','Сэм','Лаки']),breed:b.n,c:b.c};s.reward=pick([1000,1500,2000]);s.maxT=720;
     sitCard({s,icon:'🐕',title:`Пропала собака: ${s.dog.name}`,text:`Объявление на столбе: «Пропал ${b.n} ${s.dog.name}. Последний раз видели ${placeName(q[0],q[1])}. Вознаграждение ${fmtMoney(s.reward)}. Звонить: ${o.p.name}».`,ttl:16,

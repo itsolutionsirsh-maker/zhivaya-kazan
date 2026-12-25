@@ -104,3 +104,59 @@ test('старт v2: маршруты без пейвола и стены вхо
     assert.ok(vibesSrc.includes('img/video/'+loc+'.mp4'),loc+' wired in venue-vibes.js');
   }
 });
+
+test('старт v3: награды в player.money/player.fame, защита карманника/кортежа/собаки, шаги 1→2→3, видео второй волны',()=>{
+  const pulseSrc=fs.readFileSync(path.join(__dirname,'../../site/js/city-pulse.js'),'utf8');
+  const streetSrc=fs.readFileSync(path.join(__dirname,'../../site/js/sit-street.js'),'utf8');
+  const cortegeSrc=fs.readFileSync(path.join(__dirname,'../../site/js/cortege.js'),'utf8');
+  const engineSrc=fs.readFileSync(path.join(__dirname,'../../site/js/engine.js'),'utf8');
+  const vibesSrc=fs.readFileSync(path.join(__dirname,'../../site/js/venue-vibes.js'),'utf8');
+
+  // 1) grantStarterReward берёт настоящего игрока (const player из main.js), а не window.player, и пишет известность в fame
+  const fn=pulseSrc.match(/function grantStarterReward\([\s\S]*?\n  \}\n/);
+  assert.ok(fn,'grantStarterReward found');
+  assert.ok(pulseSrc.includes('function gamePlayer()'));
+  assert.ok(fn[0].includes('gamePlayer()'));
+  assert.ok(!/player\.rep\b/.test(fn[0]),'reward must not write player.rep');
+  assert.ok(fn[0].includes('cityFame'),'fame goes through cityFame (player.fame + PROG.fame)');
+  assert.ok(fn[0].includes('showRewardToast'),'visible reward toast');
+
+  // Поведенческая проверка: const player в общей области, window.player нет
+  const rewardSrc=pulseSrc.slice(pulseSrc.indexOf('  function gamePlayer()'),pulseSrc.indexOf('  // ---------- стартовые маршруты'));
+  const doc={getElementById(){return null;},createElement(){return {style:{},setAttribute(){}};},body:{appendChild(){}}};
+  const sandbox={console,document:doc,root:null,cityFame:null,requestAnimationFrame:f=>f(),setTimeout:()=>0,clearTimeout(){}};
+  vm.createContext(sandbox);
+  sandbox.root=sandbox;
+  vm.runInContext('const doc=document;const player={money:20000,fame:0,mood:70};\n'+rewardSrc+'\nfunction __grant(){grantStarterReward(150,10,8,"t");}\nfunction __state(){return player;}',sandbox);
+  vm.runInContext('__grant()',sandbox);
+  const st=vm.runInContext('__state()',sandbox);
+  assert.equal(st.money,20150);
+  assert.equal(st.fame,10);
+
+  // 2) защита первых 3 минут: карманник, собака, кортеж
+  const pp=streetSrc.match(/defSit\('pickpocket',\{[\s\S]*?when\(\)\{return ([^;]*);/);
+  assert.ok(pp&&pp[1].includes('zkGraceActive'),'pickpocket guarded by zkGraceActive');
+  const dog=streetSrc.match(/defSit\('dog',\{[\s\S]*?when\(\)\{return ([^;]*);/);
+  assert.ok(dog&&dog[1].includes('zkGraceActive'),'dog guarded by zkGraceActive');
+  const pn=cortegeSrc.match(/function pickNext\(\)\{[\s\S]*?ensureDay\(\);/);
+  assert.ok(pn&&pn[0].includes('zkGraceActive'),'cortege guarded by zkGraceActive');
+
+  // 3) шаги 2–3 всех трёх маршрутов
+  for(const kind of ['statue','yards','bauman'])assert.ok(pulseSrc.includes(kind+':{'),'route '+kind);
+  assert.ok(pulseSrc.includes('function openStarterStep('));
+  assert.ok(pulseSrc.includes('function finishStarterStep('));
+  assert.ok(pulseSrc.includes('Маршрут пройден! Теперь копи известность на свою статую.'));
+  assert.ok(!/zkStarterRoute\.done=true;\n\s*\}\n\s*if\(typeof root\.setHint/.test(pulseSrc),'step 1 must not finish the route');
+  assert.ok(engineSrc.includes("'🧭'+(window.zkStarterRoute.step||1)+'/3'"),'quest button shows step N/3');
+  assert.ok(engineSrc.includes('Перейти к шагу'),'quests window has go-to-step button');
+
+  // 4) видео второй волны
+  for(const loc of ['loc-bauman-pov','loc-embankment-friends','loc-yard-evening','loc-oldtatar-tea','loc-metro','loc-akbars','loc-rink','loc-bloggers']){
+    const mp4=path.join(__dirname,'../../site/img/video',loc+'.mp4');
+    const webp=path.join(__dirname,'../../site/img/video',loc+'.webp');
+    assert.ok((fs.existsSync(mp4)?fs.statSync(mp4).size:fs.statSync(mp4+'.b64').size)>50000,loc+'.mp4');
+    assert.ok((fs.existsSync(webp)?fs.statSync(webp).size:fs.statSync(webp+'.b64').size)>2000,loc+'.webp');
+    assert.ok(vibesSrc.includes('img/video/'+loc+'.mp4'),loc+' wired in venue-vibes.js');
+  }
+  for(const v of ['baumanpov','embankfriends','oldtatartea','akbars','yardevening','metro','rink','bloggers'])assert.ok(pulseSrc.includes("vibe:'"+v+"'"),v+' used in starter steps');
+});

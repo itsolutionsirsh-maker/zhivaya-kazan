@@ -132,6 +132,8 @@
   }
 
   function pickNext(){
+    // Первые 3 минуты новичка не отвлекаем кортежем с сиреной.
+    if(typeof zkGraceActive==='function'&&zkGraceActive())return;
     ensureDay();
     const h=hour();
     const slot=SLOTS.find(s=>h>=s.a&&h<s.b);
