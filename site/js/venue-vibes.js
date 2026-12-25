@@ -1,10 +1,10 @@
 // Тематические кадры заведений. Показываются при входе поверх обычной комнаты.
 // Для пары мест — особые сцены (дебош).
 const VIBES={
-  cafe:{img:'img/vibes/cafe-night.jpg',clip:'img/vibes/cafe-loop.mp4',text:'Тепло, кофе, за окном снег.'},
-  bar:{img:'img/vibes/pub-live.jpg',clip:'img/vibes/bar-loop.mp4',text:'Вечер, краны, разговоры.'},
-  restaurant:{img:'img/vibes/restaurant.jpg',clip:'img/vibes/restaurant-loop.mp4',text:'Стол накрыт, чай уже стоит.'},
-  tea:{img:'img/vibes/tea-house.jpg',clip:'img/vibes/tea-loop.mp4',text:'Самовар, низкие столы, никуда не спешат.'},
+  cafe:{img:'img/video/loc-cafe.webp',clip:'img/video/loc-cafe.mp4',text:'Казанская кофейня · аромат свежего кофе и разговоры.'},
+  bar:{img:'img/video/loc-bar.webp',clip:'img/video/loc-bar.mp4',text:'Вечерний бар в центре · тёплый свет и живые разговоры.'},
+  restaurant:{img:'img/video/loc-tea.webp',clip:'img/video/loc-tea.mp4',text:'Татарская кухня · на столе горячий чай и эчпочмак.'},
+  tea:{img:'img/video/loc-tea.webp',clip:'img/video/loc-tea.mp4',text:'Чайхана на Баумана · самовар, эчпочмак и чак-чак.'},
   gym:{img:'img/vibes/gym.jpg',clip:'img/vibes/gym-loop.mp4',text:'Железо и зеркала.'},
   library:{img:'img/vibes/library.jpg',clip:'img/vibes/library-loop.mp4',text:'Тихо. Книги и конспекты.'},
   bath:{img:'img/vibes/bath.jpg',clip:'img/vibes/bath-loop.mp4',text:'Пар, дерево, никуда не спешат.'},
@@ -12,12 +12,15 @@ const VIBES={
   market:{img:'img/vibes/market-hall.jpg',text:'Прилавки, специи, все что-то выбирают.'},
   pharmacy:{img:'img/vibes/pharmacy.jpg',clip:'img/vibes/pharmacy-loop.mp4',text:'Полки ровные, свет яркий.'},
   streetfood:{img:'img/vibes/market-hall.jpg',clip:'img/vibes/streetfood-loop.mp4',text:'Гриль, дым, очередь.'},
-  courtyard:{img:'img/weather/snow-street.jpg',clip:'img/vibes/courtyard-loop.mp4',text:'Двор. Снег на лавках, окна светятся.'},
+  courtyard:{img:'img/video/loc-yard.webp',clip:'img/video/loc-yard.mp4',text:'Свой двор в Казани · встреча друзей и соседей.'},
   theatre:{img:'img/vibes/hotel.jpg',clip:'img/vibes/theatre-loop.mp4',text:'Фойе. Люстры, пальто, скоро начнётся.'},
   drive:{img:'img/weather/snow-street.jpg',clip:'img/rides/night-drive.mp4',text:'Ночь. Свет фар, город за стеклом.'},
-  club:{img:'img/vibes/club.jpg',clip:'img/vibes/club-loop.mp4',text:'Бас, свет, никто не сидит.'},
+  club:{img:'img/video/loc-club.webp',clip:'img/video/loc-club.mp4',text:'Ночной клуб Казани · бас, свет, танцпол живёт.'},
   snow:{img:'img/weather/snow-street.jpg',clip:'img/weather/snow.mp4',text:'Снег. Город стал тише.'},
-  kremlin:{img:'img/weather/kremlin-night.jpg',text:'Стены и башни. Вечер.'}
+  kremlin:{img:'img/video/loc-kremlin.webp',clip:'img/video/loc-kremlin.mp4',text:'Казанский Кремль · флаг Татарстана над белыми стенами.'},
+  kaban:{img:'img/video/loc-kaban.webp',clip:'img/video/loc-kaban.mp4',text:'Озеро Кабан · вечерние огни и поющие фонтаны.'},
+  embankment:{img:'img/video/loc-embankment.webp',clip:'img/video/loc-embankment.mp4',text:'Кремлёвская набережная · закат над Казанкой.'},
+  bauman:{img:'img/video/loc-bauman.webp',clip:'img/video/loc-bauman.mp4',text:'Улица Баумана · огни, музыка и сердце Казани.'}
 };
 const BRAWL_CHANCE=0.08; // в пабах иногда
 let vibeEl=null,vibeTimer=null;
@@ -25,7 +28,7 @@ function showVibe(kind,extra){
   const v=VIBES[kind];if(!v)return;
   if(!vibeEl){vibeEl=document.createElement('div');vibeEl.id='vibeShot';vibeEl.style.cssText='position:fixed;inset:0;z-index:40;background:#000 center/cover no-repeat;display:flex;align-items:flex-end;justify-content:center;padding:40px;box-sizing:border-box;cursor:pointer;';
     vibeEl.addEventListener('click',hideVibe);document.body.appendChild(vibeEl);}
-  if(v.clip){vibeEl.style.backgroundImage='none';vibeEl.innerHTML=`<video src="${v.clip}" autoplay muted loop playsinline webkit-playsinline style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"></video><div style="position:relative;background:rgba(0,0,0,.65);color:#fff;padding:12px 18px;border-radius:10px;font:15px system-ui;max-width:480px;text-align:center">${extra||v.text}<br><small style="opacity:.7">клик — дальше</small></div>`;}
+  if(v.clip){const posterAttr=v.img?` poster="${v.img}"`:'';vibeEl.style.backgroundImage=v.img?`url(${v.img})`:'none';vibeEl.innerHTML=`<video src="${v.clip}"${posterAttr} autoplay muted loop playsinline webkit-playsinline style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"></video><div style="position:relative;background:rgba(0,0,0,.68);color:#fff;padding:12px 18px;border-radius:10px;font:15px system-ui;max-width:480px;text-align:center">${extra||v.text}<br><small style="opacity:.7">клик — дальше</small></div>`;}
   else{vibeEl.style.backgroundImage=`url(${v.img})`;vibeEl.innerHTML=`<div style="background:rgba(0,0,0,.65);color:#fff;padding:12px 18px;border-radius:10px;font:15px system-ui;max-width:480px;text-align:center">${extra||v.text}<br><small style="opacity:.7">клик — дальше</small></div>`;}
   vibeEl.hidden=false;
   clearTimeout(vibeTimer);vibeTimer=setTimeout(hideVibe,4500);
@@ -46,9 +49,14 @@ if(typeof enterInterior==='function'&&!enterInterior._vibe){
       if(!interior)return;
       const k=interior.kind;
       if(k==='bar'&&maybeBrawl(interior))return;
-      if(VIBES[k])showVibe(k);
+      const nm=(interior.name||'').toLowerCase();
+      if(/чайхан|татар|чак-чак|түбәтәй|тюбетей/.test(nm))showVibe('tea');
+      else if(/кабан/.test(nm))showVibe('kaban');
+      else if(/кремл/.test(nm))showVibe('kremlin');
+      else if(/набереж/.test(nm))showVibe('embankment');
+      else if(VIBES[k])showVibe(k);
       else if(k==='cafe')showVibe('cafe');
-      else if(/bath|баня/.test(interior.name||''))showVibe('bath');
+      else if(/bath|баня/.test(nm))showVibe('bath');
     },400);
     return r;}
   wrapped._vibe=1;enterInterior=wrapped;window.enterInterior=wrapped;

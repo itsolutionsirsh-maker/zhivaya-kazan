@@ -118,7 +118,7 @@ function render(){
   winDark.length=0;winLit.length=0;winLitB.length=0;facadeWallsLeft=16;
   for(const b of bvis)drawBuilding(b,z,night);
   if(z>1.1)drawLandmarks(bvis,z);
-  if(z>0.55)drawCityFlags(z,vx0,vy0,vx1,vy1);
+  if(z>0.55&&night<=0.2)drawCityFlags(z,vx0,vy0,vx1,vy1,0);
   // окна и тени — одним путём без closePath: fill() замыкает каждую фигуру сам, а closePath в длинном пути в Chrome стоит квадратично (на телефоне было ~10 кадров в секунду)
   if(winDark.length){ctx.fillStyle='rgba(40,52,75,.42)';fillWin(winDark);}
   if((winLit.length||winLitB.length)&&night<=0.3){ctx.fillStyle='rgba(40,52,75,.42)';fillWin(winLit);fillWin(winLitB);}
@@ -162,6 +162,7 @@ function render(){
     if(window.cityCourtyard)cityCourtyard.draw(z,vx0,vy0,vx1,vy1,night,true);
     const allv=cars.concat(buses);if(player.vehicle)allv.push(vehProxy(player.vehicle));for(const v of allv){if(v.crashed||v.x<vx0||v.x>vx1||v.y<vy0||v.y>vy1)continue;ctx.save();ctx.translate(v.x+v.hx*(v.len/2-0.5),v.y+v.hy*(v.len/2-0.5));ctx.rotate(Math.atan2(v.hy,v.hx));ctx.drawImage(beamSprite,0,-6,20,12);ctx.restore();}
     ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';
+    if(z>0.55&&night>0.2)drawCityFlags(z,vx0,vy0,vx1,vy1,night);
     if((winLit.length||winLitB.length)&&night>0.3){const glow=0.5+0.45*night;ctx.fillStyle=`rgba(255,214,130,${glow})`;if(reduceMotion){fillWin(winLit);fillWin(winLitB);}else{ctx.globalAlpha=0.78+0.22*Math.sin(cityAnimT*1.15);fillWin(winLit);ctx.globalAlpha=0.78+0.22*Math.sin(cityAnimT*1.15+2.2);fillWin(winLitB);ctx.globalAlpha=1;}}}
   ctx.setTransform(DPR,0,0,DPR,0,0);
   drawSkyWash(night);
@@ -820,25 +821,40 @@ const TATAR_FLAG_SPOTS=[
   {id:'victory-park',name:'Парк Победы',ll:[55.8295,49.1055],s:1.15},
   {id:'uritsky',name:'Московский район',ll:[55.8290,49.0642],s:1.15}
 ];
-function drawTatarFlag(x,y,scale,phase,z){
-  const zoomBoost=z?Math.min(2.6,Math.max(1,1.65/Math.max(z,0.55))):1;
+function drawTatarFlag(x,y,scale,phase,z,night){
+  const zoomBoost=z?Math.min(3.1,Math.max(1.15,2.15/Math.max(z,0.55))):1.15;
   const k=(scale||1)*zoomBoost;
-  const poleH=6.6*k,fw=3.8*k,fh=1.9*k;
-  const hGreen=fh*(7/15),hWhite=fh*(1/15),hRed=fh*(7/15);
-  const wave1=!reduceMotion?Math.sin(cityAnimT*2.8+(phase||0))*0.22*k:0;
-  const wave2=!reduceMotion?Math.sin(cityAnimT*2.8+(phase||0)-1.1)*0.34*k:0;
+  const poleH=8.4*k,fw=5.4*k,fh=2.7*k;
+  // Пропорции флага Республики Татарстан 7:1:7; на мелком зуме гарантируем читаемость белой полосы
+  const minWhite=z?(1.45/Math.max(z,0.55)):0;
+  const baseSide=fh*(7/15),hWhite=Math.min(fh*0.16,Math.max(fh*(1/15),minWhite));
+  const hGreen=hWhite>fh*(1/15)?(fh-hWhite)/2:baseSide,hRed=hGreen;
+  const wave1=!reduceMotion?Math.sin(cityAnimT*2.8+(phase||0))*0.24*k:0;
+  const wave2=!reduceMotion?Math.sin(cityAnimT*2.8+(phase||0)-1.1)*0.38*k:0;
+  const nt=night||0;
   ctx.save();
   ctx.translate(x,y);
+  // Лёгкая архитектурная подсветка флагштока и полотнища ночью
+  if(nt>0.2){
+    const gx=0.08*k+fw*0.5,gy=-poleH+fh*0.55;
+    const gr=Math.max(fw*1.05,5.5*k);
+    const glow=ctx.createRadialGradient(gx,gy,0.4*k,gx,gy,gr);
+    glow.addColorStop(0,`rgba(255,244,210,${(0.36*nt).toFixed(3)})`);
+    glow.addColorStop(0.55,`rgba(180,235,200,${(0.16*nt).toFixed(3)})`);
+    glow.addColorStop(1,'rgba(255,244,210,0)');
+    ctx.fillStyle=glow;
+    ctx.beginPath();ctx.arc(gx,gy,gr,0,TAU);ctx.fill();
+  }
   // Тень и основание флагштока
-  ctx.fillStyle='rgba(0,0,0,.22)';
-  ctx.beginPath();ctx.ellipse(0.3*k,0.1*k,0.45*k,0.2*k,0,0,TAU);ctx.fill();
-  ctx.strokeStyle='#F4F0E8';ctx.lineWidth=Math.max(0.14,0.13*k);
+  ctx.fillStyle='rgba(0,0,0,.26)';
+  ctx.beginPath();ctx.ellipse(0.32*k,0.12*k,0.55*k,0.24*k,0,0,TAU);ctx.fill();
+  ctx.strokeStyle=nt>0.25?'#FFF8E6':'#F4F0E8';ctx.lineWidth=Math.max(0.18,0.16*k);
   ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(0,-poleH);ctx.stroke();
-  ctx.fillStyle='#E8C25A';ctx.beginPath();ctx.arc(0,-poleH,0.2*k,0,TAU);ctx.fill();
-  // Полотнище флага Республики Татарстан (точные пропорции 7:1:7)
+  ctx.fillStyle='#F2CA5C';ctx.beginPath();ctx.arc(0,-poleH,0.26*k,0,TAU);ctx.fill();
+  // Полотнище флага Республики Татарстан (7:1:7: #009246 / #FFFFFF / #CE1126)
   const stripes=[['#009246',0,hGreen],['#FFFFFF',hGreen,hWhite],['#CE1126',hGreen+hWhite,hRed]];
-  const topY=-poleH+0.08*k;
-  const x0=0.08*k,x1=x0+fw*0.5,x2=x0+fw;
+  const topY=-poleH+0.1*k;
+  const x0=0.1*k,x1=x0+fw*0.5,x2=x0+fw;
   for(const [col,off,sh] of stripes){
     const y0=topY+off;
     ctx.fillStyle=col;
@@ -852,16 +868,16 @@ function drawTatarFlag(x,y,scale,phase,z){
     ctx.closePath();
     ctx.fill();
   }
-  ctx.strokeStyle='rgba(0,0,0,.18)';ctx.lineWidth=Math.max(0.05,0.04*k);
+  ctx.strokeStyle=nt>0.25?'rgba(255,255,255,.32)':'rgba(0,0,0,.22)';ctx.lineWidth=Math.max(0.06,0.05*k);
   ctx.beginPath();
   ctx.moveTo(x0,topY);ctx.lineTo(x1,topY+wave1);ctx.lineTo(x2,topY+wave2);
   ctx.lineTo(x2,topY+fh+wave2);ctx.lineTo(x1,topY+fh+wave1);ctx.lineTo(x0,topY+fh);
   ctx.closePath();ctx.stroke();
   ctx.restore();
 }
-function drawCityFlags(z,vx0,vy0,vx1,vy1){
+function drawCityFlags(z,vx0,vy0,vx1,vy1,night){
   if(!world||!world.meta)return;
-  const pad=28/Math.max(z,0.5);
+  const pad=34/Math.max(z,0.5);
   for(let i=0;i<TATAR_FLAG_SPOTS.length;i++){
     const sp=TATAR_FLAG_SPOTS[i];
     let fx,fy;
@@ -869,7 +885,7 @@ function drawCityFlags(z,vx0,vy0,vx1,vy1){
     else if(typeof llToXY==='function'){const p=llToXY(sp.ll);fx=p[0];fy=p[1];}
     else{const m=world.meta;fx=(sp.ll[1]-m.lon0)*m.mlon;fy=-(sp.ll[0]-m.lat0)*m.mlat;}
     if(fx<vx0-pad||fx>vx1+pad||fy<vy0-pad||fy>vy1+pad)continue;
-    drawTatarFlag(fx,fy,sp.s,i*0.73,z);
+    drawTatarFlag(fx,fy,sp.s,i*0.73,z,night);
   }
 }
 if(typeof window!=='undefined'){window.TATAR_FLAG_SPOTS=TATAR_FLAG_SPOTS;window.drawTatarFlag=drawTatarFlag;window.drawCityFlags=drawCityFlags;}

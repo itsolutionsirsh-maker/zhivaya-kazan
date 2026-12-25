@@ -2,6 +2,7 @@
 (function(root){
   'use strict';
   const INTRO_KEY='zk.introSeen.v1';
+  const GRACE_MS=180000; // 3 минуты без случайных ссор и звонков мошенников для новичка
   const BAUMAN_LL=[55.7916,49.1135];
   const STATUE_LL=[55.7924,49.1118];
 
@@ -24,12 +25,29 @@
     };
   }
 
+  function fmtPeople(n){
+    const k=n%100;
+    if(k>=11&&k<=14)return n+' игроков';
+    const r=n%10;
+    if(r===1)return n+' игрок';
+    if(r>=2&&r<=4)return n+' игрока';
+    return n+' игроков';
+  }
+
   function formatPulseText(data){
     const n=Math.max(0,Number(data&&data.online)||0);
     if(n>0){
       const hot=Array.isArray(data.hotspots)&&data.hotspots[0]&&data.hotspots[0].name;
-      const people=n===1?'1 игрок':(n>=2&&n<=4?n+' игрока':n+' игроков');
+      const people=fmtPeople(n);
       return hot?('В городе сейчас: '+people+' · '+hot):('В городе сейчас: '+people+' · живой центр Казани');
+    }
+    const today=Math.max(0,Number(data&&data.today)||0);
+    const events=Math.max(0,Number(data&&data.events)||0);
+    if(today>0){
+      return 'Сегодня в Казани: '+fmtPeople(today)+(events>0?' · событий: '+events:' · Баумана и Кремль открыты');
+    }
+    if(events>0){
+      return 'Казань на связи · событий сегодня: '+events+' · Баумана и дворы открыты';
     }
     return 'Казань на связи · Баумана, Кремль и дворы открыты';
   }
@@ -71,8 +89,19 @@
   root.CityPulse=api;
 
   const doc=root.document;
-  let lastPulse={online:0,hotspots:[],events:0};
+  let lastPulse={online:0,hotspots:[],events:0,today:0};
   let introTimer=null;
+  let graceUntil=Date.now()+GRACE_MS;
+
+  function markNewcomerEntry(){
+    graceUntil=Date.now()+GRACE_MS;
+    root.zkNewcomerStartAt=Date.now();
+  }
+  function inGracePeriod(){
+    return Date.now()<graceUntil;
+  }
+  root.zkGraceActive=inGracePeriod;
+  root.zkMarkEntry=markNewcomerEntry;
 
   function introSeen(){
     try{return localStorage.getItem(INTRO_KEY)==='1';}catch(e){return false;}
@@ -120,9 +149,91 @@
     return false;
   }
 
+  function grantStarterReward(money,rep,mood,why){
+    if(typeof root.player==='object'&&root.player){
+      if(money)root.player.money=(root.player.money||0)+money;
+      if(rep)root.player.rep=Math.min(100,(root.player.rep||0)+rep);
+      if(mood)root.player.mood=Math.min(100,(root.player.mood||70)+mood);
+    }
+    if(typeof root.addEvent==='function'&&why)root.addEvent(why,'say');
+  }
+
+  function setStarterRoute(kind,title,goal){
+    root.zkStarterRoute={kind,title,goal,step:1,done:false};
+    if(typeof root.updateQuestBtn==='function')try{root.updateQuestBtn();}catch(e){}
+  }
+
+  function completeStarterStep(nextHint){
+    if(root.zkStarterRoute){
+      root.zkStarterRoute.step=2;
+      root.zkStarterRoute.done=true;
+    }
+    if(typeof root.setHint==='function'&&nextHint)root.setHint(nextHint);
+    if(typeof root.updateQuestBtn==='function')try{root.updateQuestBtn();}catch(e){}
+  }
+
+  function openYardGuestScene(){
+    if(typeof root.showVibe==='function')root.showVibe('courtyard','Свой двор в Казани · соседи у лавочек, окна светятся.');
+    if(typeof root.sitCard==='function'){
+      root.sitCard({
+        icon:'🏘',
+        tone:'good',
+        title:'Свой двор · знакомство с соседями',
+        text:'Вы вышли в живой казанский двор — рядом соседи, свежий чай и новости района. С чего начнёте прямо сейчас?',
+        ttl:0,
+        choices:[
+          {t:'👋 Познакомиться с соседями (+10 репутации, +100 ₽)',primary:true,run:()=>{
+            grantStarterReward(100,10,8,'Двор: вы познакомились с соседями (+10 репутации, +100 ₽).');
+            completeStarterStep('Соседи уже вас знают! Пройдитесь по двору или загляните на Баумана.');
+          }},
+          {t:'🔍 Осмотреть двор и доску района (+6 репутации, +80 ₽)',run:()=>{
+            grantStarterReward(80,6,5,'Двор: вы осмотрели район и отметили важные точки (+6 репутации, +80 ₽).');
+            completeStarterStep('Двор изучен! Можно сходить в ближайшую чайхану или на набережную.');
+          }},
+          {t:'🗺 Открыть карту районов Казани',run:()=>{
+            const btn=doc.getElementById('territoryBtn');
+            if(btn&&!btn.hidden)btn.click();
+          }}
+        ]
+      });
+    }else if(typeof root.setHint==='function'){
+      root.setHint('Вы в своём дворе — подойдите к соседям или осмотрите район.');
+    }
+  }
+
+  function openStatueStarterScene(){
+    goToLL(STATUE_LL,'Путь к статуе: идём на площадь Баумана — сделайте первый шаг к славе.');
+    if(typeof root.sitCard==='function'){
+      root.sitCard({
+        icon:'🏛',
+        tone:'good',
+        title:'Путь к своей статуе · шаг 1',
+        text:'Именная статуя в центре Казани открывается тем, кого знает город. Сделайте первый бесплатный шаг прямо сейчас:',
+        ttl:0,
+        choices:[
+          {t:'🍵 Зайти в чайхану на Баумана (+10 репутации, +150 ₽)',primary:true,run:()=>{
+            if(typeof root.showVibe==='function')root.showVibe('tea','Чайхана на Баумана · горячий чай, эчпочмак и разговоры о городе.');
+            grantStarterReward(150,10,8,'Путь к статуе: первый шаг в чайхане на Баумана (+10 репутации, +150 ₽).');
+            completeStarterStep('Шаг 1 выполнен! Продолжайте набирать репутацию на Баумана и у Кремля.');
+          }},
+          {t:'🚶 Выйти на Баумана и познакомиться с городом (+8 репутации, +100 ₽)',run:()=>{
+            if(typeof root.showVibe==='function')root.showVibe('bauman','Улица Баумана · огни, музыка и сердце Казани.');
+            grantStarterReward(100,8,6,'Путь к статуе: вас заметили на Баумана (+8 репутации, +100 ₽).');
+            completeStarterStep('Шаг 1 выполнен! Загляните к Кремлю или пообщайтесь с жителями.');
+          }},
+          {t:'🧭 Пройдусь к месту будущей статуи сам',run:()=>{
+            completeStarterStep('Идём к площади на Баумана — знакомьтесь с жителями и копите репутацию.');
+          }}
+        ]
+      });
+    }
+  }
+
   function chooseRoute(kind){
     closeIntro();
+    markNewcomerEntry();
     if(kind==='bauman'){
+      setStarterRoute('bauman','🚶 Прогулка по Баумана','Дойдите до Баумана и познакомьтесь с городом');
       const live=nearbyPeers(root.Net&&root.Net.peers,root.player);
       if(live.length&&typeof root.walkTo==='function'){
         root.walkTo(live[0].x,live[0].y);
@@ -130,23 +241,17 @@
         if(typeof root.addEvent==='function')root.addEvent('Маршрут к живому игроку: '+live[0].name,'say');
       }else{
         goToLL(BAUMAN_LL,'Идём на улицу Баумана — сердце Казани. Нажмите «Кто рядом», чтобы видеть игроков.');
+        if(typeof root.showVibe==='function')root.showVibe('bauman','Улица Баумана · сердце живой Казани.');
         if(typeof root.addEvent==='function')root.addEvent('Вы выбрали маршрут на Баумана — центр живой Казани.','say');
       }
     }else if(kind==='yards'){
-      const btn=doc.getElementById('territoryBtn');
-      if(btn&&!btn.hidden){
-        btn.click();
-      }else{
-        if(typeof root.setHint==='function')root.setHint('Дворы и районы открыты — выбирайте свой район в меню.');
-      }
-      if(typeof root.addEvent==='function')root.addEvent('Дворы и районы Казани открыты с первого дня.','say');
+      setStarterRoute('yards','🏘 Свой двор и район','Познакомьтесь с соседями и осмотрите свой двор');
+      if(typeof root.addEvent==='function')root.addEvent('Дворы и районы Казани открыты с первой минуты — знакомьтесь с соседями.','say');
+      setTimeout(openYardGuestScene,150);
     }else if(kind==='statue'){
-      goToLL(STATUE_LL,'Улица Баумана — здесь ставят именные статуи игроков.');
-      const stBtn=doc.getElementById('statueBtn');
-      if(stBtn&&!stBtn.hidden){
-        setTimeout(()=>{try{stBtn.click();}catch(e){}},350);
-      }
-      if(typeof root.addEvent==='function')root.addEvent('Цель: собрать имя в городе и поставить свою статую в Казани.','say');
+      setStarterRoute('statue','🏛 Путь к своей статуе','Сделайте первый бесплатный шаг к славе на Баумана');
+      if(typeof root.addEvent==='function')root.addEvent('Цель: собрать имя в городе и поставить свою статую в Казани — начинаем с первого шага на Баумана.','say');
+      setTimeout(openStatueStarterScene,150);
     }
   }
 
@@ -169,6 +274,8 @@
     const pick=pickIntroVideo(isMobileViewport(root));
     stage.hidden=false;
     routes.hidden=true;
+    v.muted=true;
+    syncMuteBtn(v);
     v.poster=pick.poster;
     v.src=pick.src;
     v.currentTime=0;
@@ -181,10 +288,19 @@
     return true;
   }
 
+  function syncMuteBtn(v){
+    const btn=doc.getElementById('arrivalMuteBtn');
+    if(!btn||!v)return;
+    const muted=!!v.muted;
+    btn.setAttribute('aria-pressed',muted?'true':'false');
+    btn.setAttribute('aria-label',muted?'Включить звук':'Выключить звук');
+    btn.textContent=muted?'🔇 Звук':'🔊 Звук';
+  }
+
   function renderPulseUI(){
     const peersCnt=Array.isArray(root.Net&&root.Net.peers)?root.Net.peers.length:0;
     const online=Math.max(lastPulse.online||0,peersCnt>0?peersCnt+1:0);
-    const merged={online:online,hotspots:lastPulse.hotspots||[],events:lastPulse.events||0};
+    const merged={online:online,hotspots:lastPulse.hotspots||[],events:lastPulse.events||0,today:lastPulse.today||0};
     const wEl=doc.getElementById('welcomePulseText');
     if(wEl)wEl.textContent=formatPulseText(merged);
     const hudLbl=doc.getElementById('cityPulseLabel');
@@ -253,7 +369,7 @@
     return fetch('api.php?a=pulse',{cache:'no-store'})
       .then(r=>r.ok?r.json():null)
       .then(d=>{
-        if(d&&d.ok){lastPulse={online:Number(d.online)||0,hotspots:Array.isArray(d.hotspots)?d.hotspots:[],events:Number(d.events)||0};}
+        if(d&&d.ok){lastPulse={online:Number(d.online)||0,hotspots:Array.isArray(d.hotspots)?d.hotspots:[],events:Number(d.events)||0,today:Number(d.today)||0};}
         renderPulseUI();
         return lastPulse;
       })
@@ -262,9 +378,17 @@
 
   function init(){
     const skipBtn=doc.getElementById('arrivalSkipBtn');
+    const muteBtn=doc.getElementById('arrivalMuteBtn');
     const toRoutesBtn=doc.getElementById('arrivalToRoutesBtn');
     const routesCloseBtn=doc.getElementById('arrivalRoutesClose');
     if(skipBtn)skipBtn.addEventListener('click',showIntroRoutes);
+    if(muteBtn)muteBtn.addEventListener('click',()=>{
+      const v=doc.getElementById('arrivalIntroVideo');
+      if(!v)return;
+      v.muted=!v.muted;
+      syncMuteBtn(v);
+      if(!v.muted&&v.paused){const pr=v.play();if(pr&&pr.catch)pr.catch(()=>{});}
+    });
     if(toRoutesBtn)toRoutesBtn.addEventListener('click',showIntroRoutes);
     if(routesCloseBtn)routesCloseBtn.addEventListener('click',closeIntro);
     for(const b of doc.querySelectorAll('[data-arrival-route]')){
@@ -298,6 +422,8 @@
   api.showIntroRoutes=showIntroRoutes;
   api.openNearbyModal=openNearbyModal;
   api.fetchPulse=fetchPulse;
+  api.inGracePeriod=inGracePeriod;
+  api.markNewcomerEntry=markNewcomerEntry;
 
   if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',init);
   else init();

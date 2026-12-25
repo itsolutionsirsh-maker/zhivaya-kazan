@@ -927,7 +927,8 @@ async function handleReq(req,res){
     }
     const hotspots=[...spots.values()].sort((x,y)=>y.count-x.count).slice(0,4);
     const evCount=typeof sev!=='undefined'&&sev&&typeof sev.snapshot==='function'?(sev.snapshot()||[]).length:0;
-    return send(res,200,{ok:1,online:players.size,hotspots,events:evCount});
+    const todayCount=(seen&&seen.d===mskDay())?seen.set.size:0;
+    return send(res,200,{ok:1,online:players.size,hotspots,events:evCount,today:todayCount});
   }
     if(a==='peer_photo')return req.method==='POST'?send(res,200,apiPeerPhoto(body)):send(res,405,{err:'method'});
     if(a==='mapstatus')return send(res,200,mapStatus());

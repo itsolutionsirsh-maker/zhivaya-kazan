@@ -185,10 +185,13 @@ function engineInit(){
 function engineTick(dt){walkTick(dt);eventsTick(dt);districtsTick(dt);}
 
 // ---------- окно «Задания» ----------
-function updateQuestBtn(){const b=$('#questBtn');if(!b)return;if(tutActive()){b.textContent='👣'+(PROG.tut.i+1);b.title='Первые шаги';return;}const n=PROG.q.ids.length-PROG.q.done.length;b.textContent=n>0?'🎯'+n:'🎯';b.title=n>0?`Задания на сегодня: осталось ${n}`:'Задания на сегодня сделаны';}
+function updateQuestBtn(){const b=$('#questBtn');if(!b)return;if(window.zkStarterRoute&&!window.zkStarterRoute.done){b.textContent='🧭1';b.title=window.zkStarterRoute.title;return;}if(tutActive()){b.textContent='👣'+(PROG.tut.i+1);b.title='Первые шаги';return;}const n=PROG.q.ids.length-PROG.q.done.length;b.textContent=n>0?'🎯'+n:'🎯';b.title=n>0?`Задания на сегодня: осталось ${n}`:'Задания на сегодня сделаны';}
 function openQuests(){questsRoll();const box=$('#qList');box.innerHTML='';const sb=$('#qSeason');if(sb){sb.innerHTML='';if(!tutActive()||(window.cityOnboard&&cityOnboard.questsOpen()))seasonCard(sb);}
   const questsReady=!window.cityOnboard||cityOnboard.questsOpen();
-  $('#qTitle').textContent=tutActive()?'Первые шаги':'Задания на сегодня';$('#qSub').textContent=tutActive()?`${tutList().length} коротких шагов, чтобы освоиться в городе. За каждый — немного денег.`:'Три задания в сутки (по Москве). Чем дольше играете, тем интереснее.';
+  const sr=window.zkStarterRoute&&!window.zkStarterRoute.done?window.zkStarterRoute:null;
+  $('#qTitle').textContent=sr?sr.title:(tutActive()?'Первые шаги':'Задания на сегодня');
+  $('#qSub').textContent=sr?sr.goal:(tutActive()?`${tutList().length} коротких шагов, чтобы освоиться в городе. За каждый — немного денег.`:'Три задания в сутки (по Москве). Чем дольше играете, тем интереснее.');
+  if(sr){const rc=document.createElement('div');rc.className='rt-card';const rh=document.createElement('b');rh.textContent=sr.title;const rx=document.createElement('span');rx.textContent=sr.goal;rc.append(rh,rx);box.append(rc);}
   if(window.cityLocalGoal?.paintQuests)window.cityLocalGoal.paintQuests(box);
   if(tutActive()){const L=tutList();L.forEach((t,i)=>{const el=document.createElement('div');el.className='rt-card';const h=document.createElement('b');h.textContent=(i<PROG.tut.i?'✅ ':i===PROG.tut.i?'👣 ':'· ')+t.title;const x=document.createElement('span');x.textContent=i===PROG.tut.i?(t.text||''):'';el.append(h,x);if(i>PROG.tut.i)el.style.opacity='.5';box.append(el);});
     const sk=document.createElement('button');sk.className='btn';sk.textContent='Пропустить обучение';sk.addEventListener('click',()=>{PROG.tut.end=true;progSave();updateQuestBtn();openQuests();});box.append(sk);

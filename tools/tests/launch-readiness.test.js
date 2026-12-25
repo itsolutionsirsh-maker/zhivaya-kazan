@@ -9,7 +9,8 @@ const renderSrc=fs.readFileSync(path.join(__dirname,'../../site/js/render.js'),'
 const serverSrc=fs.readFileSync(path.join(__dirname,'../../server/node/server.js'),'utf8');
 
 test('флаги Татарстана 7:1:7 расставлены по >=15 знаковым точкам Казани и видны на обычном зуме',()=>{
-  assert.match(renderSrc,/if\(z>0\.55\)drawCityFlags\(z,vx0,vy0,vx1,vy1\)/);
+  assert.match(renderSrc,/if\(z>0\.55&&night<=0\.2\)drawCityFlags\(z,vx0,vy0,vx1,vy1,0\)/);
+  assert.match(renderSrc,/if\(z>0\.55&&night>0\.2\)drawCityFlags\(z,vx0,vy0,vx1,vy1,night\)/);
   assert.match(renderSrc,/#009246/);
   assert.match(renderSrc,/#FFFFFF/);
   assert.match(renderSrc,/#CE1126/);
@@ -68,4 +69,38 @@ test('видео-интро, 3 маршрута, «Пульс Казани» б�
   assert.ok(html.includes('id="nearbyPlayersModal"'));
   assert.ok(html.includes('id="cityPulseBtn"'));
   assert.ok(serverSrc.includes("if(a==='pulse')"));
+});
+
+test('старт v2: маршруты без пейвола и стены входа, защита 3 минут, звук на интро, компактный вход и 9 видео локаций',()=>{
+  const pulseSrc=fs.readFileSync(path.join(__dirname,'../../site/js/city-pulse.js'),'utf8');
+  const streetSrc=fs.readFileSync(path.join(__dirname,'../../site/js/sit-street.js'),'utf8');
+  const scamSrc=fs.readFileSync(path.join(__dirname,'../../site/js/sit-scam.js'),'utf8');
+  const vibesSrc=fs.readFileSync(path.join(__dirname,'../../site/js/venue-vibes.js'),'utf8');
+
+  // 1) No paywall click on statue route; guest yard scene present
+  assert.ok(!pulseSrc.includes("getElementById('statueBtn')"),'statue route must not click paywall statueBtn');
+  assert.ok(pulseSrc.includes('openStatueStarterScene'));
+  assert.ok(pulseSrc.includes('openYardGuestScene'));
+
+  // 2) 180s newcomer grace period guards quarrel and scamcall
+  assert.ok(pulseSrc.includes('GRACE_MS=180000'));
+  assert.ok(streetSrc.includes('zkGraceActive'));
+  assert.ok(scamSrc.includes('zkGraceActive'));
+
+  // 3) Welcome screen decluttered: no old trailer inside #profileIntro, mute button on intro, real today pulse
+  const introBlock=html.match(/id="profileIntro"[^>]*>[\s\S]*?<\/p>/);
+  assert.ok(introBlock && !introBlock[0].includes('city-trailer'),'old trailer removed from #profileIntro');
+  assert.ok(html.includes('id="arrivalMuteBtn"'));
+  assert.ok(html.includes('id="profileAccountDetails"'));
+  assert.ok(html.includes('id="profileDistrictDetails"'));
+  assert.match(P.formatPulseText({online:0,today:7,hotspots:[]}),/7 игроков/);
+
+  // 4) All 9 Wave 1 location videos + webp posters present and wired in venue-vibes.js
+  for(const loc of ['loc-tea','loc-bar','loc-club','loc-yard','loc-kaban','loc-kremlin','loc-embankment','loc-bauman','loc-cafe']){
+    const mp4=path.join(__dirname,'../../site/img/video',loc+'.mp4');
+    const webp=path.join(__dirname,'../../site/img/video',loc+'.webp');
+    assert.ok((fs.existsSync(mp4)?fs.statSync(mp4).size:fs.statSync(mp4+'.b64').size)>50000,loc+'.mp4');
+    assert.ok((fs.existsSync(webp)?fs.statSync(webp).size:fs.statSync(webp+'.b64').size)>2000,loc+'.webp');
+    assert.ok(vibesSrc.includes('img/video/'+loc+'.mp4'),loc+' wired in venue-vibes.js');
+  }
 });

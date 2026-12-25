@@ -4,7 +4,7 @@ const SCAM_CALLS=[
   {from:'+7 (843) 2…-…-11 · «Следователь»',text:'«Это следователь. Ваш родственник попал в ДТП, пострадал человек. Чтобы дело не завели, нужно срочно перевести деньги. Переведите прямо сейчас».',give:'Перевести деньги «следователю»',safe:'Сбросить и позвонить родственнику',lose:[0.5,0.7]},
   {from:'+7 (999) 3…-…-90 · «Госуслуги»',text:'«Ваш аккаунт на Госуслугах взломан. Для защиты продиктуйте код, который сейчас придёт, и мы переведём средства на защищённый счёт».',give:'Продиктовать код',safe:'Сбросить и зайти в Госуслуги самому',lose:[0.5,0.7]}];
 defSit('scamcall',{title:'Звонок мошенников',auto:true,weight:2,cool:1100,quiet:true,
-  when(){return !player.busy&&player.state!=='hurt'&&player.money>=1500&&!cine;},
+  when(){return !(typeof zkGraceActive==='function'&&zkGraceActive())&&!player.busy&&player.state!=='hurt'&&player.money>=1500&&!cine;},
   start(s){const c=pick(SCAM_CALLS);s.c=c;
     sitCard({s,icon:'📞',tone:'call',title:c.from,text:c.text,ttl:22,
       choices:[{t:c.give,run:()=>{const loss=Math.min(15000,Math.round(player.money*rnd(c.lose[0],c.lose[1])/100)*100);s.loss=loss;sitMoney(-loss,'Деньги ушли «на безопасный счёт»');sitMood(-25);s.phase='robbed';s.t2=4;}},

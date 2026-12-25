@@ -31,6 +31,7 @@
     const place=kremlinPoint();
     if(!near(place,40)){go(place);return;}
     mood(10);
+    if(typeof showVibe==='function')showVibe('embankment','Кремлёвская набережная · огни над Казанкой.');
     if(typeof addEvent==='function')addEvent('Огни над Казанкой: Кремль в подсветке. Настроение +10','say');
     card('Огни над Казанкой','Постояли у воды. Кремль светится, Казанка тёмная и тихая.',[
       {t:'Открытка «Ночная Казань»',primary:true,run:()=>{if(root.cityPostcard)cityPostcard.open({live:true,place:'Ночная Казань'});}},
@@ -41,6 +42,7 @@
     const place=teaPoint();
     if(place&&!near(place,40)){go(place);return;}
     mood(8);food(12);
+    if(typeof showVibe==='function')showVibe('tea','Чайхана на Баумана · горячий чай и эчпочмак.');
     let rumor='Полуночники говорят, что дворники уже метут Баумана к утру.';
     try{
       const pack=(root.cityGossip||[]).find(g=>g.lines&&g.lines.length);

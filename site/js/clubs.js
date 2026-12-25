@@ -13,7 +13,7 @@ const CLUBS=[
   {n:'Werk',ll:[55.77200,49.12100],style:'neon',addr:'Тукая, 115',note:'Клуб на Тукая. Стойка, шесты на танцполе, охрана у двери.'}
 ];
 const CLUB_STILL={neon:'img/clubs/neon.jpg',velvet:'img/clubs/velvet.jpg',jungle:'img/clubs/jungle.jpg'};
-const CLUB_CLIP={neon:'img/clubs/neon.mp4',velvet:'img/clubs/velvet.mp4',jungle:'img/clubs/jungle.mp4'};
+const CLUB_CLIP={neon:'img/video/loc-club.mp4',velvet:'img/video/loc-club.mp4',jungle:'img/video/loc-club.mp4'};
 const clubImg={};
 const CLUB_W=['Алина','Диляра','Карина','Ляйсан','Регина','Милана','Алсу','Гузель','Лиля','Алия'];
 const CLUB_M=['Рамиль','Марат','Ильдар','Тимур','Булат','Артур','Рустем','Камиль'];

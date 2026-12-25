@@ -957,10 +957,22 @@ body:has(#zkTodayPanel:not([hidden])) #hud #feed{visibility:hidden}
   #welcomeBg,#welcomeBgVideo{object-position:right center;background-position:right center}
 }
 @media(max-width:640px) and (orientation:portrait){
-  #welcomeBg{bottom:auto;height:53dvh;min-height:240px;background-position:50% 47%}
-  #welcomeBgVideo{object-position:50% 47%}
-  #welcomeBg::after{background:linear-gradient(180deg,#04141314 25%,#06191045 48%,#081510 97%)}
+  #welcomeBg{inset:0;height:100dvh;min-height:100%;background-position:50% 35%}
+  #welcomeBgVideo{object-position:50% 35%}
+  #welcomeBg::after{background:linear-gradient(180deg,rgba(4,20,16,.10) 0%,rgba(6,22,16,.24) 44%,rgba(8,21,16,.84) 100%)}
+  #profileModal:has(#welcomeBg:not([hidden])){align-items:flex-end;justify-items:center;padding:12px 12px max(14px,env(safe-area-inset-bottom,14px))}
+  #profileModal:has(#welcomeBg:not([hidden])) .box{width:100%;max-width:420px;max-height:56dvh;overflow:auto;padding:14px 16px;gap:8px;background:rgba(10,24,19,.74);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(132,219,176,.28);border-radius:18px}
+  #profileModal #profileTitle{font-size:21px;margin:0}
+  #profileModal #profileIntro{font-size:13px;margin:0;line-height:1.35}
+  #profileModal .field{margin:0}
+  #profileModal .legal{font-size:11px;margin:0;opacity:.75}
 }
+#profileAccountDetails,#profileDistrictDetails{border:1px solid rgba(132,219,176,.24);border-radius:11px;padding:7px 10px;background:rgba(7,19,15,.46)}
+#profileAccountDetails>summary,#profileDistrictDetails>summary{cursor:pointer;font-size:13px;font-weight:600;color:#cbead9;list-style:none;display:flex;align-items:center;justify-content:space-between}
+#profileAccountDetails>summary::after,#profileDistrictDetails>summary::after{content:'▾';opacity:.8}
+#profileAccountDetails[open]>summary::after,#profileDistrictDetails[open]>summary::after{content:'▴'}
+#profileAccountDetails[open]>#pTgRow,#profileDistrictDetails[open]>.field{margin-top:8px}
+.arrival-top-actions{display:flex;align-items:center;gap:8px}
 @media(max-width:640px),(pointer:coarse) and (max-height:500px){
   #hud .clock #cityPulseBtn{grid-area:2/4/3/7;height:42px;max-width:100%;overflow:hidden;justify-content:center;align-self:center;justify-self:stretch}
   #cityPulseLabel{overflow:hidden;text-overflow:ellipsis}
@@ -1198,19 +1210,22 @@ body:has(#zkTodayPanel:not([hidden])) #hud #feed{visibility:hidden}
   <div class="box">
     <h2 id="profileTitle">Живая Казань</h2>
     <div id="welcomePulse" role="status"><span class="pulse-dot" aria-hidden="true"></span><span id="welcomePulseText">Казань на связи · Баумана, Кремль и дворы открыты</span></div>
-    <p class="profile-intro" id="profileIntro"><span>Выберите район, познакомьтесь с соседями или встретьтесь с друзьями на Баумана.</span>
-      <button class="city-trailer city-premiere" type="button" aria-haspopup="dialog" aria-controls="cityTrailerModal" hidden>Сейчас зайду <small>Трейлер · 10 с</small><svg viewBox="0 0 360 152" aria-hidden="true"><use href="#zkSkyline"/></svg></button>
-    </p>
-    <div id="pTgRow" hidden>
-      <button class="btn tgAction" type="button" id="pTgBtn">Войти через Telegram</button>
-      <p class="authNotice" id="pAuthNote" role="status"></p>
-      <button class="btn quietAction" type="button" id="pPinBtn">Войти по имени и PIN</button>
-      <div class="authOr">или начните без входа</div>
-    </div>
+    <p class="profile-intro" id="profileIntro"><span>Выберите район, познакомьтесь с соседями или встретьтесь с друзьями на Баумана.</span></p>
     <p id="profileHello" hidden></p>
     <div class="field"><label for="pName">Имя в игре · необязательно</label><input type="text" id="pName" maxlength="24" placeholder="Например, Айдар"></div>
-    <div class="field"><label for="pDistrict">Район старта</label><select id="pDistrict"><option value="">В центре, у Баумана</option></select></div>
-    <details id="profileExtras">
+    <div class="row"><button class="btn primary" id="startBtn" style="width:100%;min-height:46px;font-size:16px">Выйти в город</button></div>
+    <details id="profileAccountDetails">
+      <summary>Войти в аккаунт (Telegram / PIN)</summary>
+      <div id="pTgRow" hidden>
+        <button class="btn tgAction" type="button" id="pTgBtn">Войти через Telegram</button>
+        <p class="authNotice" id="pAuthNote" role="status"></p>
+        <button class="btn quietAction" type="button" id="pPinBtn">Войти по имени и PIN</button>
+      </div>
+    </details>
+    <details id="profileDistrictDetails">
+      <summary>Район старта и настройки персонажа</summary>
+      <div class="field"><label for="pDistrict">Район старта</label><select id="pDistrict"><option value="">В центре, у Баумана</option></select></div>
+      <details id="profileExtras">
       <summary>Фото, одежда и другие настройки</summary>
       <div class="profile-extra-fields">
         <p>Фото видно другим игрокам в профиле, чатах и за общим столом. Его можно удалить в любой момент.</p>
@@ -1225,9 +1240,9 @@ body:has(#zkTodayPanel:not([hidden])) #hud #feed{visibility:hidden}
         <div class="row"><div class="field" style="flex:1"><label for="pRole">Роль</label><select id="pRole"><option value="resident">Житель</option><option value="tourist">Турист</option><option value="courier">Курьер</option><option value="student">Студент КФУ</option></select></div>
           <div class="field"><label for="pCar">Своя машина</label><div class="row" style="gap:8px"><input type="checkbox" id="pCar" checked><input type="color" id="pCarColor" value="#C62828" title="Цвет машины"></div><p style="margin:6px 0 0;font-size:13px;opacity:.75">Если машина есть — следом укажите дом на карте. Она будет стоять у подъезда. Едет сама: вы только выбираете точку, и только когда стоите рядом.</p></div></div>
       </div>
+      </details>
     </details>
     <p class="legal">Играя, вы соглашаетесь с <a href="terms.html" target="_blank" rel="noopener">соглашением</a>, <a href="privacy.html" target="_blank" rel="noopener">политикой</a> и <a href="prices.html" target="_blank" rel="noopener">ценами</a>. 16+</p>
-    <div class="row"><button class="btn primary" id="startBtn">Выйти в город</button></div>
   </div>
 </div>
 
@@ -1672,7 +1687,7 @@ body:has(#zkTodayPanel:not([hidden])) #hud #feed{visibility:hidden}
   <div id="arrivalVideoStage">
     <video id="arrivalIntroVideo" autoplay muted playsinline webkit-playsinline preload="metadata"></video>
     <div class="arrival-scrim" aria-hidden="true"></div>
-    <button type="button" id="arrivalSkipBtn">Пропустить</button>
+      <div class="arrival-top-actions"><button type="button" class="btn" id="arrivalMuteBtn" aria-pressed="true" aria-label="Включить звук">🔇 Звук</button><button type="button" id="arrivalSkipBtn">Пропустить</button></div>
     <div class="arrival-caption">
       <h2 id="arrivalTitle"><svg class="tt-flag-badge" viewBox="0 0 30 15" width="24" height="12" aria-label="Флаг Татарстана" role="img"><rect width="30" height="7" fill="#009246"/><rect y="7" width="30" height="1" fill="#FFFFFF"/><rect y="8" width="30" height="7" fill="#CE1126"/></svg>Добро пожаловать в Живую Казань</h2>
       <p>Улица Баумана, Кремль, родные дворы и живые люди города — вы уже в игре.</p>
