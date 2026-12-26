@@ -30,7 +30,19 @@ async function measure(dir, port) {
     const pg = await ctx.newPage(), errors=[]; pg.on('pageerror', e => errors.push(String(e)));
     await pg.goto(`http://127.0.0.1:${port}/index.html`);
     await pg.waitForFunction('document.querySelector("#loading").hidden === true', null, {timeout:90000}); await sleep(800);
-    await pg.fill('#pName','Тест'); await pg.click('#startBtn'); await sleep(300); await pg.click('#howtoClose'); await sleep(2500);
+    await pg.fill('#pName','Тест'); await pg.click('#startBtn');
+    // Fresh profiles see the intro or go straight to routes if video is unavailable.
+    // Older builds show the walk tip instead. Start measuring on the same free map.
+    await pg.waitForSelector('#arrivalIntroModal:visible, #howtoClose:visible');
+    if(await pg.isVisible('#arrivalIntroModal')){
+      await pg.click('#arrivalSkipBtn:visible, #arrivalRoutesClose:visible');
+      if(await pg.isVisible('#arrivalIntroModal'))await pg.click('#arrivalRoutesClose');
+      await pg.waitForSelector('#arrivalIntroModal',{state:'hidden'});
+    }
+    if(await pg.isVisible('#howtoClose'))await pg.click('#howtoClose');
+    // The disposable benchmark profile is an adult. Stage the bar itself, not its entry prompt.
+    await pg.evaluate(()=>{if(typeof barRemember==='function')barRemember();});
+    await sleep(2500);
     const cdp=await ctx.newCDPSession(pg); await cdp.send('Emulation.setCPUThrottlingRate',{rate:4});
     const day=await pg.evaluate('clock.day-1'), out={environment:'Chromium, 390×844, DPR 3 / game cap 2, CPU ×4',scenes:{}};
     for (const [label,hour,z] of [['день, обычный масштаб',12,5.5],['вечер, окна горят',21,5.5],['день, издалека',12,2.5],['детали, четыре жителя с предметами',13,9.5]]) {
