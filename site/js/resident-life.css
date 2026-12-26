@@ -104,3 +104,28 @@ html body #zkTodayPanel[data-tab="people"] {
 #zkTodayPanel .bond-scores div:first-child .lit{background:#f2c18c}
 #zkTodayPanel .bond-scores div:last-child .lit{background:#96cce4}
 #zkTodayPanel .bond-memory{font-size:13px;margin:0 0 9px;color:#d9ebdf}
+
+#zkTodayPanel .bond-preference{font-size:14px;line-height:1.4;margin:5px 0 12px;color:#e7d8a9}
+#zkTodayPanel .bond-scores .bond-hurt .lit{background:#ff9e89}
+#zkTodayPanel .life-exchange{display:grid;gap:7px;min-width:0}
+#zkTodayPanel .life-exchange p{margin:0;line-height:1.42;overflow-wrap:anywhere}
+#zkTodayPanel .life-exchange .life-mine{
+  justify-self:end;max-width:90%;border-radius:14px 14px 3px 14px;
+  color:#dcffec;background:#275744;padding:7px 11px;font-size:14px
+}
+#zkTodayPanel .life-answer{color:#c7e6d5;font-size:14px}
+#zkTodayPanel .life-compose{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;min-width:0}
+#zkTodayPanel .life-compose .life-text,#zkTodayPanel .life-compose .life-send{
+  box-sizing:border-box;min-width:0;min-height:44px;border-radius:12px;
+  border:1px solid #668c7b;font:500 16px/1.2 system-ui;padding:8px 10px;
+}
+#zkTodayPanel .life-compose .life-text{width:100%;background:#0f271f;color:#fff}
+#zkTodayPanel .life-compose .life-text:focus{outline:2px solid #d1eea6}
+#zkTodayPanel .life-compose .life-text::placeholder{color:#b6cfc2}
+#zkTodayPanel .life-compose .life-send{background:#a4ebc8;border:0;color:#0f3225!important;font-size:14px;font-weight:650;cursor:pointer}
+#zkTodayPanel .life-compose .life-send:disabled{opacity:.6}
+#zkTodayPanel .life-reply-note{grid-column:1/-1;margin:0;color:#bcdeca;font-size:13px}
+#zkTodayPanel .life-reply-note:empty{display:none}
+@media(max-width:420px){
+  #zkTodayPanel .life-compose{grid-template-columns:minmax(0,1fr)}
+}

@@ -71,13 +71,64 @@
     for(const [name,n] of summary.scores){
       const row=item('div','',name),scale=item('span','bond-scale');
       scale.setAttribute('aria-label',n+' из 3');
+      if(name==='Обида')row.className='bond-hurt';
       for(let i=0;i<3;i++)scale.append(item('i',i<n?'lit':''));
       row.append(scale);list.append(row);
     }
     box.append(list);
+    if(summary.preferences)box.append(item('p','bond-preference',summary.preferences));
     for(const memory of summary.memories)box.append(item('p','bond-memory',memory));
     if(!summary.memories.length)box.append(item('p','bond-memory','Встречи и совместные дела сближают.'));
     return box;
+  }
+  // Привязываем черновик к текущей просьбе. После смены аккаунта он никому не достанется.
+  const drafts=new WeakMap();
+  function personalNote(card,id,p,thread,api){
+    const r=p.request;
+    const log=item('div','life-exchange');
+    log.setAttribute('aria-live','polite');
+    for(const line of thread.history.slice(-2)){
+      log.append(item('p',line.role==='user'?'life-mine':'life-answer',line.content));
+    }
+    const text=api.message(id);
+    if(text&&text!==thread.history.at(-1)?.content)log.append(item('p','life-speech',text));
+    card.append(log);
+    if(!thread.active){
+      if(thread.awaiting)card.append(item('p','life-note','Продолжение придёт в другой день.'));
+      return;
+    }
+    const form=item('form','life-compose');
+    const input=item('input','life-text'),send=item('button','life-send','Отправить');
+    input.type='text';input.maxLength=240;input.autocomplete='off';input.placeholder='Ответить своими словами';
+    input.setAttribute('aria-label','Личный ответ · '+api.label(id));input.value=drafts.get(r)||'';
+    input.addEventListener('input',()=>drafts.set(r,input.value));
+    input.addEventListener('keydown',e=>{if(e.key!=='Escape')e.stopPropagation();});
+    const note=item('p','life-reply-note');note.setAttribute('role','status');
+    const busy=value=>{
+      send.disabled=input.disabled=value;
+      note.textContent=value?api.label(id)+' отвечает…':'';
+    };
+    busy(thread.busy);
+    send.type='submit';
+    form.onsubmit=async event=>{
+      event.preventDefault();
+      const value=input.value.trim();
+      if(!value||input.disabled||!form.isConnected)return;
+      busy(true);drafts.delete(r);
+      try{
+        if(await api.writeBack(id,value)){
+          if(!panel.hidden&&tab==='people'){
+            const next=panel.querySelector('[data-resident="'+id+'"] .life-exchange');
+            next?.scrollIntoView({block:'nearest'});
+          }
+          return;
+        }
+      }catch{}
+      if(p.request===r)drafts.set(r,value);
+      if(form.isConnected){busy(false);note.textContent='Не удалось ответить. Текст остался здесь.';}
+    };
+    form.append(input,send,note);card.append(form);
+    if(thread.offline)card.append(item('p','life-note','Без связи с ИИ. Попробуйте «Я рядом» или «Встретимся в кафе?»'));
   }
   function drawPeople(){
     const api=window.residentLife,box=panel.querySelector('#residentList');
@@ -108,13 +159,15 @@
       const state=item('span','life-status',p.muted?'Сообщения выключены':bond?.chapter||
         (p.date&&p.phase==='accepted'?'Свидание вдвоём':advice.length?'Ждёт совета':statuses[p.phase]));
       card.append(head,state);
+      const thread=api.thread?.(id);
       const text=api.message(id);
-      if(text&&!p.muted)card.append(item('p','life-speech',text));
+      if(thread&&!p.muted)personalNote(card,id,p,thread,api);
+      else if(text&&!p.muted)card.append(item('p','life-speech',text));
       if(p.venue){
         const d=typeof player!=='undefined'?Math.round(Math.hypot(p.venue.x-player.x,p.venue.y-player.y)):NaN;
         const distance=!Number.isFinite(d)?'':d<1000?' · '+d+' м':' · '+(d/1000).toFixed(1).replace('.',',')+' км';
         card.append(item('div','life-place','⌖  '+p.venue.name+distance));
-      }else if(p.metPlace&&!p.muted){
+      }else if(p.metPlace&&!p.muted&&!thread&&!p.keepsakes?.length){
         card.append(item('div','life-place','Встреча · '+p.metPlace));
       }
       if(bond&&!p.muted)card.append(showBond(bond));
@@ -127,11 +180,13 @@
           if(!api.reply(id,key)&&!panel.hidden){
             let error=card.querySelector('.life-note');
             if(!error){error=item('p','life-note');error.setAttribute('role','status');card.append(error);}
-            error.textContent='Не нашли свободное кафе рядом. Попробуйте чуть позже.';
+            const no=(key==='invite'||key==='date')&&api.refusal?.(id,key==='date');
+            error.textContent=no?name+' · '+no:'Не нашли свободное кафе рядом. Попробуйте чуть позже.';
           }
           if(!panel.hidden){
             const next=box.isConnected?card:panel.querySelector('[data-resident="'+id+'"]');
-            next?.querySelector('button')?.focus({preventScroll:true});
+            if(key==='ask')next?.querySelector('.life-text')?.focus();
+            else next?.querySelector('button')?.focus({preventScroll:true});
           }
         };
         buttons.append(b);
@@ -140,13 +195,15 @@
       else{
         for(const [key,caption] of chapters)button(key,caption,key!=='skipChapter');
         for(const [key,caption] of advice)button(key,caption,key!=='pass');
-        if(p.phase==='invite'||p.phase==='accepted'){
+        if(api.canAsk?.(id))button('ask','Спросить, как дела');
+        if(thread?.active)button('pause','Сейчас не могу');
+        else if(p.phase==='invite'||p.phase==='accepted'){
           if(p.phase==='invite'&&!api.active())button('accept','Давай встретимся',true);
           if(p.phase==='accepted')button('route',api.atTable(id)?'К столику':'Как добраться',true);
           if(!api.atTable(id)&&!window.residentMeet.available(p.venue))button('change','Другое кафе');
           button('later','Завтра');button('decline',p.phase==='invite'?'Отказаться':'Отменить встречу');
         }else if(p.phase==='hurt')button('apology','Прости за резкость',true);
-        else if((!p.chapter||p.chapter.delivered)&&['declined','friendly','done','later'].includes(p.phase)&&!api.active()&&!api.atTable(id)){
+        else if(!p.request&&(!p.chapter||p.chapter.delivered)&&['declined','friendly','done','later'].includes(p.phase)&&!api.active()&&!api.atTable(id)){
           button('invite','Позвать в кафе',true);
           if(api.canDate?.(id)){
             const details=item('details','life-date');
@@ -172,7 +229,7 @@
   function refreshPeople(){
     if(!panel.hidden&&tab==='people')draw();else updateBadge();
   }
-  window.cityPhone={push:pushInbox,open:showTab,close(){panel.hidden=true;},refreshPeople,refreshTime};
+  window.cityPhone={viewingPeople:()=>!panel.hidden&&tab==='people'&&!document.hidden,push:pushInbox,open:showTab,close(){panel.hidden=true;},refreshPeople,refreshTime};
 
   function agenda(t){
     const m=t.date.getUTCMonth()+1, d=t.date.getUTCDate(), wd=t.date.getUTCDay();
