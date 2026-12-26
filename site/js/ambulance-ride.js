@@ -115,7 +115,7 @@
       ]}
     };
   }
-  function ambulanceRide(o,onDone){
+  function ambulanceRide(o,onDone){if(typeof showVibe==='function')showVibe('rescue');
     const p=pack(o||{});
     scene({...p.ride,ride:o?.mode||'self'},()=>scene(p.ward,onDone));
   }

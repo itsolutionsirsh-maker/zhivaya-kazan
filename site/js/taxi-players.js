@@ -106,7 +106,7 @@ function tpApply(d){if(!d||typeof d!=='object')return;
     else{TP.lineT=25;const v=player.vehicle;if(v)v.dest={x:d.dest.x,y:d.dest.y,n:'Пассажир: '+d.dest.name};addEvent(`🚕 ${d.to.name} садится. Везите до «${d.dest.name}» — ${fmtMoney(d.price)}, когда довезёте. Руль — ваш, или поедем по маршруту`);
       setTimeout(()=>{const r=TP.ride,v2=player.vehicle;if(r&&r.id===d.id&&v2&&!v2.auto&&Math.abs(v2.speed||0)<1&&typeof driveTo==='function'&&driveTo(r.dest.x,r.dest.y,true))v2.dest={x:r.dest.x,y:r.dest.y,n:'Пассажир: '+r.dest.name};},3500);}
     return;}
-  if(d.k==='done'){tpDrop(d.id);
+  if(d.k==='done'){tpDrop(d.id);if(typeof showVibe==='function')showVibe('taxi');
     if(d.side==='passenger'){tpOut();player.mood=clamp(player.mood+4,0,100);tpSay('thanks');tpSync(-d.price,`🚕 Доехали до «${d.dest.name}»: −${fmtMoney(d.price)}. Водитель — ${d.name}`);setHint('Приехали');}
     else{TP.ride=null;const v=player.vehicle;if(v&&v.dest&&/^Пассажир: /.test(v.dest.n))v.dest=null;tpSay('arrive');
       tpSync(d.price,`🚕 Поездка до «${d.dest.name}» оплачена: +${fmtMoney(d.price)}. Пассажир — ${d.name}. Сегодня ${d.today} из ${d.max}, за неделю ${d.week}`);}

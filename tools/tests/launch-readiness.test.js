@@ -160,3 +160,47 @@ test('старт v3: награды в player.money/player.fame, защита к
   }
   for(const v of ['baumanpov','embankfriends','oldtatartea','akbars','yardevening','metro','rink','bloggers'])assert.ok(pulseSrc.includes("vibe:'"+v+"'"),v+' used in starter steps');
 });
+
+test('all 30 remaining horizontal game videos are encoded, wired and exposed in City Cinema', () => {
+  const read = f => fs.readFileSync(path.join(__dirname, '../..', f), 'utf8');
+  const vibesSrc = read('site/js/venue-vibes.js');
+  const uiSrc = read('site/js/ui.js');
+  const statuesSrc = read('site/js/statues.js');
+  const cortegeSrc = read('site/js/cortege.js');
+  const guardsSrc = read('site/js/guards.js');
+  const policeSrc = read('site/js/police-ride.js');
+  const ambSrc = read('site/js/ambulance-ride.js');
+  const baristaSrc = read('site/js/barista.js');
+  const taxiSrc = read('site/js/taxi-players.js');
+
+  const slugs = [
+    'ev-statue','ev-cortege','ev-bodyguards','ev-chase','ev-drift','ev-fireworks',
+    'ev-rescue','ev-arena-win','ev-penthouse','ev-rooftop','ev-concert',
+    'job-taxi','job-barista','job-courier','job-basketball','job-banya','job-streetfood',
+    'loc-chasha','loc-gorky','loc-blacklake','loc-innopolis','loc-kaban-boats','loc-yacht','loc-cruise',
+    'atm-storm','atm-autumn','atm-winter','atm-sunrise','atm-rain','atm-fog-dawn'
+  ];
+  for (const s of slugs) {
+    const mp4 = path.join(__dirname, '../../site/img/video', s + '.mp4');
+    const webp = path.join(__dirname, '../../site/img/video', s + '.webp');
+    assert.ok((fs.existsSync(mp4) ? fs.statSync(mp4).size : fs.statSync(mp4 + '.b64').size) > 50000, s + '.mp4');
+    assert.ok((fs.existsSync(webp) ? fs.statSync(webp).size : fs.statSync(webp + '.b64').size) > 2000, s + '.webp');
+    assert.ok(vibesSrc.includes('img/video/' + s + '.mp4'), s + ' wired in venue-vibes.js');
+  }
+  assert.ok(vibesSrc.includes('window.CITY_CLIPS=CITY_CLIPS'), 'CITY_CLIPS exported');
+  assert.ok(uiSrc.includes('window.openCityClip'), 'openCityClip wired in ui.js');
+  assert.ok(uiSrc.includes('Атмосфера и события Казани'), 'City Cinema catalog wired in ui.js');
+  assert.ok(statuesSrc.includes("showVibe('statue')"), 'statue vibe wired');
+  assert.ok(cortegeSrc.includes("showVibe('cortege')"), 'cortege vibe wired');
+  assert.ok(guardsSrc.includes("showVibe('bodyguards')"), 'bodyguards vibe wired');
+  assert.ok(policeSrc.includes("showVibe('chase')"), 'chase vibe wired');
+  assert.ok(ambSrc.includes("showVibe('rescue')"), 'rescue vibe wired');
+  assert.ok(baristaSrc.includes("showVibe('barista')"), 'barista vibe wired');
+  assert.ok(taxiSrc.includes("showVibe('taxi')"), 'taxi vibe wired');
+
+  // Verify voiced intro .b64 files remain intact
+  for (const v of ['arrival-intro','arrival-intro-mobile','intro-01','intro-02','intro-03','intro-04','intro-12','intro-15','intro-16','intro-17']) {
+    const p = path.join(__dirname, '../../site/img/video', v + '.mp4.b64');
+    assert.ok(fs.existsSync(p) && fs.statSync(p).size > 1_000_000, v + '.mp4.b64 intact');
+  }
+});

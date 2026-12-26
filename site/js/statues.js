@@ -105,7 +105,7 @@
     if(scene!=='city'||player.bus||player.state==='hurt'){show('Моя статуя','Выберите место, когда выйдете на улицу.');return;}
     if(!web()){show('Городские статуи','Нажмите на статую на карте, чтобы увидеть имя персонажа и узнать, когда она исчезнет.');return;}
     selecting=true;cam.free=true;pose.value='classic';
-    show('Где поставить статую?','Нажмите на карту, чтобы примерить статую. Статуя стоит 24 часа.');
+    show('Где поставить статую?','Нажмите на карту, чтобы примерить статую. Статуя стоит 24 часа.');if(typeof showVibe==='function')showVibe('statue');
     mail.value='';update();setIntro(intro);loadOffer();
     if(typeof player!=='undefined'&&Number.isFinite(player.x)&&Number.isFinite(player.y)&&typeof acctCall==='function'){
       autoPreview(player.x,player.y);
@@ -122,6 +122,7 @@
     const line=el('statuePrice');if(line)line.hidden=false;
     panel.hidden=false;
     if(typeof hideLook==='function')hideLook();
+    if(typeof showVibe==='function')showVibe('statue');
   }
   async function preview(x,y){
     const seq=++version;point={x:Math.round(x*2)/2,y:Math.round(y*2)/2};ready=false;request=null;point.checking=true;update();

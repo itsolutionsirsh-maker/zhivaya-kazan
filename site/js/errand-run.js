@@ -65,7 +65,7 @@
     if(s&&typeof startWalkNav==='function')startWalkNav(s);
     else if(typeof setHint==='function')setHint(spec&&spec.label?spec.label:'Едьте к месту на карточке');
   }
-  function take(job){
+  function take(job){if(typeof showVibe==='function')showVibe('courier');
     rollDay();
     if(ST.active){setHint('Сначала сдайте то, что уже в руках');return;}
     if((ST.count||0)>=(rules().perDay||8)){setHint('На сегодня хватит: восемь поручений');return;}

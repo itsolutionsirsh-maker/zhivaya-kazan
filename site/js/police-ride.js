@@ -45,7 +45,7 @@
     }
     ask();
   }
-  function policeRide(o){
+  function policeRide(o){if(typeof showVibe==='function')showVibe('chase');
     o=o||{};const place=o.place||'кафе',who=o.who||'незнакомка',sum=o.sum>0?(typeof fmtMoney==='function'?fmtMoney(o.sum):o.sum+' ₽'):'десятки тысяч';
     scene({ride:true,title:'УАЗ. Едем в отдел',gif:'img/story/uaz.gif',pic:'img/story/uaz.jpg',done:'Мы на месте',steps:[
       {who:'Сержант',q:'Так, что случилось? Вызывали вы?',replies:[

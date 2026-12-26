@@ -122,21 +122,29 @@ function uiFeedRemaining(at,now){return Math.max(0,5500-(now-at));}
     const retry=document.getElementById('cityTrailerRetry'),message=status.querySelector('span');
     const title=document.getElementById('cityTrailerTitle');
     const films={'01':'Сейчас зайду','02':'Здесь занято?','03':'А шапка где?','04':'Звонок из 1996-го','12':'Закрытая вечеринка','15':'Мы тебя ждём','16':'Председатель','17':'Подыграй мне','18':'Разнимай!','19':'Свои во дворе','20':'Погоня на Булаке','21':'Скорая уже в пути'};
-    let selected='01';
-    window.cityTrailerOpen=id=>trailer.open&&(!id||selected===id);
+    let selected='01',customClip=null;
+    window.cityTrailerOpen=id=>trailer.open&&(!id||(!customClip&&selected===id));
     function stopFilm(){
       const video=stage.querySelector('video');
       if(!video)return;
       video.pause();video.remove();video.removeAttribute('src');video.load();
     }
     function playFilm(){
-      if(selected==='15'&&!window.cityCourtyard?.canCelebrate()){trailer.close();return;}
+      if(!customClip&&selected==='15'&&!window.cityCourtyard?.canCelebrate()){trailer.close();return;}
       stopFilm();
       // Пока игрок не нажал кнопку, шаблон не загружает ни MP4, ни субтитры.
       const video=stage.querySelector('template').content.querySelector('video').cloneNode(true);
-      video.setAttribute('aria-label','Трейлер «'+films[selected]+'»');
-      video.querySelector('track').src='img/video/intro-'+selected+'.ru.vtt';
-      video.src='img/video/intro-'+selected+'.mp4';
+      if(customClip){
+        video.setAttribute('aria-label','Сцена «'+customClip.title+'»');
+        const tr=video.querySelector('track');if(tr)tr.remove();
+        if(customClip.img)video.poster=customClip.img;
+        video.loop=true;
+        video.src=customClip.clip;
+      }else{
+        video.setAttribute('aria-label','Трейлер «'+films[selected]+'»');
+        video.querySelector('track').src='img/video/intro-'+selected+'.ru.vtt';
+        video.src='img/video/intro-'+selected+'.mp4';
+      }
       status.hidden=false;retry.hidden=true;message.textContent='Загружаем трейлер…';
       video.onplaying=()=>{if(video.isConnected)status.hidden=true;};
       video.onended=()=>{if(video.isConnected)trailer.close();};
@@ -154,9 +162,17 @@ function uiFeedRemaining(at,now){return Math.max(0,5500-(now-at));}
     }
     function openFilm(id){
       if(trailer.open||!Object.hasOwn(films,id))return;
-      selected=id;title.textContent=films[id];
+      customClip=null;selected=id;title.textContent=films[id];
       trailer.showModal();clearHeldInput();playFilm();
     }
+    window.openCityClip=function(key){
+      const v=window.VIBES&&window.VIBES[key];
+      if(!v||!v.clip||trailer.open)return;
+      const meta=(window.CITY_CLIPS||[]).find(c=>c.key===key);
+      customClip={key,clip:v.clip,img:v.img||'',title:(meta&&meta.title)||v.text||'Казань'};
+      title.textContent=customClip.title;
+      trailer.showModal();clearHeldInput();playFilm();
+    };
     for(const button of document.querySelectorAll('.city-trailer')){
       const id=button.dataset.film||'01';
       if(!Object.hasOwn(films,id))continue;
@@ -183,26 +199,63 @@ function uiFeedRemaining(at,now){return Math.max(0,5500-(now-at));}
       toggle.setAttribute('aria-controls','actionFilmsList');toggle.setAttribute('aria-expanded','false');
       list.id='actionFilmsList';list.hidden=true;
       const clips=['18','19','20','21'].filter(id=>Object.hasOwn(films,id));
-      const count=document.createElement('small');count.textContent=clips.length+' × 10 с';toggle.append(count);
+      const count=document.createElement('small');
+      const extraCount=Array.isArray(window.CITY_CLIPS)?window.CITY_CLIPS.length:0;
+      count.textContent=extraCount?(clips.length+' + '+extraCount+' сцен'):(clips.length+' × 10 с');
+      toggle.append(count);
       if(clips.length)filmMenu.after(toggle,list);
       toggle.onclick=()=>{
         list.hidden=!list.hidden;
         toggle.setAttribute('aria-expanded',String(!list.hidden));
         if(list.hidden)return;
         // Не скачиваем даже обложки, пока раздел закрыт.
-        if(!list.childElementCount)for(const id of clips){
-          const button=window.cityStoryTrailer(id);
-          const poster=document.createElement('img');poster.alt='';poster.loading='lazy';
-          poster.src='img/video/scene-'+id+'.jpg';
-          poster.onerror=()=>poster.remove();
-          button.prepend(poster);list.append(button);
+        if(!list.childElementCount){
+          for(const id of clips){
+            const button=window.cityStoryTrailer(id);
+            const poster=document.createElement('img');poster.alt='';poster.loading='lazy';
+            poster.src='img/video/scene-'+id+'.jpg';
+            poster.onerror=()=>poster.remove();
+            button.prepend(poster);list.append(button);
+          }
+          const catalog=Array.isArray(window.CITY_CLIPS)?window.CITY_CLIPS:[];
+          if(catalog.length){
+            const wrap=document.createElement('div');wrap.className='city-clips-wrap';
+            const head=document.createElement('div');head.className='city-clips-head';
+            head.textContent='Атмосфера и события Казани ('+catalog.length+')';
+            const tabs=document.createElement('div');tabs.className='city-clips-tabs';tabs.setAttribute('role','tablist');
+            const grid=document.createElement('div');grid.className='city-clips-grid';
+            const cats=[['events','События'],['jobs','Подработки'],['locations','Локации'],['atmosphere','Атмосфера']];
+            function renderCat(catId){
+              grid.replaceChildren();
+              for(const tb of tabs.children)tb.setAttribute('aria-selected',String(tb.dataset.cat===catId));
+              for(const item of catalog){
+                if(item.cat!==catId)continue;
+                const v=window.VIBES&&window.VIBES[item.key];if(!v)continue;
+                const btn=document.createElement('button');btn.type='button';btn.className='city-trailer';btn.dataset.clip=item.key;
+                const sm=document.createElement('small');sm.textContent='Сцена · 6 с';
+                const img=document.createElement('img');img.alt='';img.loading='lazy';img.src=v.img;img.onerror=()=>img.remove();
+                btn.append(img,item.title+' ',sm);
+                btn.onclick=()=>window.openCityClip(item.key);
+                grid.append(btn);
+              }
+            }
+            for(const [cid,label] of cats){
+              const n=catalog.filter(c=>c.cat===cid).length;
+              const tb=document.createElement('button');tb.type='button';tb.className='city-clips-tab';tb.dataset.cat=cid;tb.setAttribute('role','tab');
+              tb.textContent=label+' ('+n+')';
+              tb.onclick=()=>renderCat(cid);
+              tabs.append(tb);
+            }
+            wrap.append(head,tabs,grid);list.append(wrap);
+            renderCat('events');
+          }
         }
         toggle.scrollIntoView({block:'start'});
       };
     }
     retry.onclick=playFilm;
     document.getElementById('cityTrailerClose').onclick=()=>trailer.close();
-    trailer.addEventListener('close',()=>{if(!trailer.open)stopFilm();});
+    trailer.addEventListener('close',()=>{if(!trailer.open){customClip=null;stopFilm();}});
     trailer.addEventListener('click',e=>{if(e.target===trailer)trailer.close();});
     document.addEventListener('visibilitychange',()=>{if(document.hidden)stage.querySelector('video')?.pause();});
   }

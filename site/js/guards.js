@@ -79,7 +79,7 @@
     if(!d||typeof d!=='object'||!Number.isFinite(d.now))return;
     if(d.now<mine.stamp)return;
     mine.stamp=d.now;mine.offset=d.now-Date.now();
-    mine.on=!!d.on;mine.until=+d.until||0;mine.mode=d.mode==='shut'?'shut':'ask';
+    const wasOn=mine.on;mine.on=!!d.on;mine.until=+d.until||0;mine.mode=d.mode==='shut'?'shut':'ask';if(mine.on&&!wasOn&&typeof showVibe==='function')showVibe('bodyguards');
     if(typeof d.intro==='boolean')intro=d.intro;
     if(!mine.on){self[0].ready=self[1].ready=false;}
     showAsk();

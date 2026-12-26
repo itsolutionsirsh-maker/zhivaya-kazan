@@ -40,7 +40,7 @@ function barOrderCard(pr){
       .concat([{t:'Не сейчас',run:()=>{BAR.card=null;}}])});}
 function barPeerAction(pr){
   if(!pr||pr.rl!=='barista'||BAR.on||!Net.roles)return null;
-  return {label:`☕ Заказать у баристы: ${pr.name}`,run:()=>{if(typeof acct==='undefined'||!acct){setHint('Заказать у игрока-баристы можно только с аккаунтом: деньги между игроками считает сервер');return;}barOrderCard(pr);}};}
+  return {label:`☕ Заказать у баристы: ${pr.name}`,run:()=>{if(typeof acct==='undefined'||!acct){setHint('Заказать у игрока-баристы можно только с аккаунтом: деньги между игроками считает сервер');return;}if(typeof showVibe==='function')showVibe('barista');barOrderCard(pr);}};}
 
 // ---------- ответы сервера ----------
 const BAR_ERR={account:'Заказать у игрока-баристы можно только с аккаунтом: деньги между игроками считает сервер','not-barista':'Этот игрок уже не за стойкой',
