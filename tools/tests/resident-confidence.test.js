@@ -130,7 +130,43 @@ test('a spoken apology is remembered even without tapping the apology button',()
   const {api,w,person}=game();
   api.onTurn(w,'Заткнись','Это обидно.');
   assert.equal(person().phase,'hurt');assert.equal(person().bond.hurt,2);
+  assert.ok(api.profile(id).memories.some(x=>x.includes('Прервали разговор')));
+  assert.ok(!api.profile(id).memories.some(x=>x.includes('Отменили встречу')));
   api.onTurn(w,'Прости, я был не прав','Хорошо.');
   assert.equal(person().bond.hurt,1);
   assert.equal(person().bond.history.at(-1).event,'apology');
+});
+
+test('only an accepted invitation leaves a cancelled meeting in memory',async()=>{
+  for(const agreed of [false,true]){
+    const {api,say,model,person,reload}=game();
+    model('meet');await say('А если за чаем?');
+    if(agreed)assert.ok(api.reply(id,'accept'));
+    assert.ok(api.reply(id,'decline'));reload();
+    assert.equal(person().keepsakes.at(-1).end,agreed?'cancelMeeting':'cancel');
+    assert.equal(api.profile(id).memories.some(x=>x.includes('Отменили встречу')),agreed);
+  }
+});
+
+test('the explicit request to ask Timur keeps its outcome, but refusal is still an option',async()=>{
+  for(const code of ['support','friend','withdraw']){
+    const {api,c,person,say,next,model}=game();
+    model('confide');await say('Я рядом. Расскажи, я слушаю.');
+    let scene;
+    c.sampleFn={json:async messages=>{
+      scene=JSON.parse(messages.at(-1).content.split('\n')[0].slice(7));
+      return {reply:'Подумаю об этом.',action:'none',place:'',reaction:code};
+    }};
+    await say('Спроси у Тимура напрямую. Думаю, у него сохранился тот набросок.');
+    assert.ok(!scene.confidence.allowed.includes('support'));
+    assert.equal(scene.confidence.lastMeeting,'Кофейня');
+    if(code==='withdraw')assert.equal(person().keepsakes.at(-1).end,'withdraw');
+    else{assert.equal(person().request.step,'friend');next();assert.equal(api.message(id),c.residentSecrets[id][0].friend);}
+  }
+});
+test('offline wording distinguishes friend from someone else and never guesses out of a negative',async()=>{
+  for(const [text,expected] of [['Поговори с Тимуром',true],['Позвони Тимуру',true],['Не спрашивай у Тимура',false],
+    ['Поговори с сестрой',false],['Спроси у Тимура или у сестры',false],['Спроси у Тимура? Нет.',false]]){
+    const {person,say}=game();await say(text);assert.equal(person().request?.step==='friend',expected,text);
+  }
 });
