@@ -17,7 +17,7 @@ function city(){
     enter(it){w.residentMeet='host';it.npcs=[w];return {ok:true,host:w};},
     leave(it){calls.leave++;it.npcs=[];},addFriend(it){calls.friend++;it.npcs.push(friend);return friend;}
   };
-  for(const name of ['resident-notes','resident-episodes','resident-life'])vm.runInContext(read(name),c,{filename:name+'.js'});
+  for(const name of ['resident-notes','resident-episodes','resident-chapters','resident-director','resident-life'])vm.runInContext(read(name),c,{filename:name+'.js'});
   const api=c.residentLife;
   function turn(text,person=w,override){
     const mem=person.p.memory;mem.push({role:'user',content:text});
@@ -186,4 +186,125 @@ test('stories are optional, constrained to the current resident and safe with ol
   api.load({v:1,people:{[id]:{phase:'waiting',arc:{key:'bogus',choice:22},told:17}}});
   assert.equal(api.current(id).arc,undefined);assert.ok(api.offers(w,prompt).a);
   c.zkNoSave=true;assert.equal(api.offers(w,prompt),null);
+});
+function meetingWithAdvice(){
+  const fixture=city(),{api,w,next,c,cafe}=fixture;
+  api.onTurn(w,'Кремль и мой секрет 7392','Я слушаю.','b');
+  assert.equal(api.reply(w.folk,'story2'),true);
+  next();assert.equal(api.reply(w.folk,'accept'),true);
+  c.interior={...cafe};api.onEnter(c.interior);api.onChat(w);
+  return fixture;
+}
+test('all second chapters have two consequences and span every resident pair',()=>{
+  const {c}=city(),titles=new Set();
+  for(const id of c.residentNotes.ids){
+    const chapters=c.residentChapters[id];
+    assert.equal(chapters,c.residentChapters[c.residentNotes.get(id).friend]);
+    for(const mode of ['personal','circle']){
+      const e=chapters[mode];titles.add(e.title);
+      assert.ok(e.ask&&e.title);assert.equal(e.choices.length,2);
+      for(const key of ['label','after']){
+        assert.ok(e.choices.every(row=>row[key]));assert.notEqual(e.choices[0][key],e.choices[1][key]);
+      }
+    }
+  }
+  assert.equal(titles.size,16);
+});
+test('advice classification on its own is not a choice and no model output can forge a meeting',()=>{
+  const {api,c,w,next,restore,calls}=city();
+  api.onTurn(w,'Хочу послушать историю','Расскажу!','b');
+  const text='Я бы поискал у кремлёвской стены';
+  const advice=api.advice(w,text);
+  assert.match(advice.second,/Кремля/);assert.equal(api.direction(w,text),null);
+  assert.equal(api.advice({...w,companion:true},text),null);
+  assert.equal(api.advice(w,'Нет, не надо'),null);
+  api.onTurn(w,text,'Проверим?','a','circle');
+  assert.equal(api.current('caliya').arc.choice,0);
+  assert.equal(api.current('caliya').plan,undefined);
+  next(2);restore();assert.equal(calls.pick,0);
+  assert.ok(api.reply('caliya','story2'));assert.equal(api.advice(w,text),null);
+  c.zkNoSave=true;assert.equal(api.reply('caliya','date'),false);
+});
+test('a new chapter respects sender, prior consent, the daily cap, reload and one final answer',()=>{
+  for(const plan of ['personal','circle'])for(const choice of [1,2]){
+    const {api,c,w,turn,next,friend,restore}=meetingWithAdvice();
+    const id=w.folk,sender=plan==='circle'?friend.folk:id;
+    assert.equal(api.direction(w,'Какую историю ты хочешь?').circle,undefined);
+    turn('да');assert.match(api.quickReply(friend,'Кто нас познакомил?'),/Алия/);
+    assert.ok(api.direction(w,'Какую историю ты хочешь?')[plan]);
+    api.onTurn(w,'Общение с друзьями','Договорились.',null,plan);
+    assert.equal(api.current(id).plan,plan);
+    api.leave(c.interior);restore();next();
+    assert.equal(api.current(id).phase,'done');assert.equal(api.current(sender).chapter,undefined);
+    next();assert.equal(api.current(sender).chapter,undefined,'do not overwrite unread ending');
+    api.read();api.tick();restore();
+    const e=c.residentChapters[sender][plan];
+    assert.equal(api.message(sender),e.ask);assert.equal(api.chapterActions(sender).length,3);
+    assert.equal(api.reply(sender,'invite'),false);
+    assert.ok(api.reply(sender,'chapter'+choice));assert.equal(api.reply(sender,'chapter1'),false);
+    api.tick();assert.notEqual(api.message(sender),e.choices[choice-1].after);
+    restore();next();assert.equal(api.message(sender),e.choices[choice-1].after);
+    assert.ok(api.context(plan==='circle'?friend:w).includes(e.choices[choice-1].after));
+    assert.doesNotMatch(JSON.stringify(api.dump()),/7392/);
+    api.read();restore();next(8);assert.equal(api.unread().length,0);
+  }
+});
+test('no unsolicited chapter after decline, hurt or mute and no friend substitution',()=>{
+  for(const action of ['mute','hurt','decline','skip']){
+    const {api,c,w,friend,next,turn,restore}=meetingWithAdvice();
+    if(action==='decline')turn('Нет, спасибо');
+    else turn('да');
+    if(action==='decline')turn('Не хочу продолжения');
+    else api.onTurn(w,'Давай всей компанией','Как скажешь.',null,'circle');
+    api.leave(c.interior);
+    if(action==='hurt')turn('Ты дура');
+    if(action==='mute')api.reply(friend.folk,'mute');
+    next();api.read();restore();next();
+    if(action==='skip')assert.ok(api.reply(friend.folk,'skipChapter'));
+    restore();next(3);
+    assert.equal(api.current(w.folk)?.chapter,undefined);assert.equal(api.current(friend.folk)?.chapter,undefined);
+  }
+});
+test('trust reflects actions, a greeting loop and apologies do not earn friendship, date requires an adult and consent',()=>{
+  const basic=city();
+  for(let i=0;i<10;i++)basic.turn('Привет!');
+  assert.equal(basic.api.profile('caliya').stage,'Знакомы');
+  assert.equal(basic.api.current('caliya').bond.warm,1);
+  const {api,c,w,next,restore,turn,cafe,calls}=meetingWithAdvice();
+  api.leave(c.interior);next();restore();
+  assert.equal(api.profile(w.folk).stage,'Друзья');
+  assert.equal(api.reply(w.folk,'date'),false);
+  const resident={id:w.folk,p:{age:17}};c.FOLK.list.push(resident);
+  assert.equal(api.canDate(w.folk),false);
+  resident.p.age=25;assert.ok(api.canDate(w.folk));
+  assert.equal(api.current(w.folk).date,undefined);
+  assert.equal(api.reply(w.folk,'date'),true);restore();assert.match(api.message(w.folk),/свидание/);
+  next();c.interior={...cafe};api.onEnter(c.interior);api.onChat(w);turn('да');
+  assert.equal(calls.friend,0);assert.match(api.context(w),/свидани/);
+  assert.equal(api.direction(w,'Хочу встречу с друзьями'),null);
+  api.leave(c.interior);next();assert.equal(api.current(w.folk).bond.dates,1);
+  const before=api.current(w.folk).bond.trust;
+  turn('Ты дура');assert.equal(api.profile(w.folk).stage,'В ссоре');
+  turn('Извини');assert.ok(api.current(w.folk).bond.trust<before);
+  assert.equal(api.canDate(w.folk),false);
+});
+test('bad persisted director states cannot manufacture unknown senders or text',()=>{
+  const {api,restore}=city();
+  api.load({v:1,people:{caliya:{phase:'friendly',plan:'random',bond:{warm:912,trust:-5,visits:'a'},chapter:{kind:'other',choice:1,day:1},lastChapter:{kind:'circle',choice:-2}}}});
+  restore();
+  const p=api.current('caliya');
+  assert.equal(p.bond.warm,3);assert.equal(p.bond.trust,0);
+  assert.equal(p.plan,undefined);assert.equal(p.chapter,undefined);assert.equal(p.lastChapter,undefined);
+});
+
+test('a real neutral reply overrules the local continuation, an explicit refusal also stops it',()=>{
+  for(const decline of [true,false]){
+    const {api,c,w,next,turn}=meetingWithAdvice();
+    turn('да');
+    if(decline)api.onTurn(w,'Не хочу продолжения','Хорошо',null,'circle',true);
+    else api.onTurn(w,'Сегодня очень холодно','Да, мороз.',null,undefined,true);
+    api.leave(c.interior);next();api.read();next();
+    assert.equal(api.chapterActions('ctimur').length,0);
+    assert.equal(api.chapterActions('caliya').length,0);
+  }
 });

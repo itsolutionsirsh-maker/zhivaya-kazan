@@ -167,3 +167,91 @@ test('only a personal conversation may start a story and the model cannot pick a
   say('Алия, пойдём в кафе?');
   assert.equal((await c.npcThink(c.w)).beat,undefined);assert.equal(calls,4);
 });
+test('advice and direction are explicit mutually exclusive hints on personal non-action turns',()=>{
+  const basic=service.prepare(turn,clean,'');
+  const raw={reply:'У стены Кремля, верно?',action:'none',place:''};
+  const parse=(request,fields)=>JSON.parse(service.validated({text:JSON.stringify({...raw,...fields})},request,clean).text);
+  for(const [field,choices] of [['advice',['first','second']],['direction',['personal','circle']]]){
+    const ready=service.prepare({...turn,[field]:true},clean,'');
+    assert.equal(ready[field],true);
+    assert.ok(ready.system.includes('"'+field+'":"none"'));assert.doesNotMatch(ready.system,/beat/);
+    for(const choice of choices){
+      const mixed={beat:'a',direction:'personal',advice:'first',[field]:choice};
+      assert.deepEqual(parse(ready,mixed),{...raw,[field]:choice});
+      assert.deepEqual(parse(basic,mixed),raw);
+      for(const action of ['go','follow','home','stop','invalid',null,undefined]){
+        assert.deepEqual(parse(ready,{...mixed,action}),parse(basic,{action}));
+      }
+    }
+    for(const value of ['none','a',1,{},[choices[0]],null,undefined])assert.deepEqual(parse(ready,{[field]:value}),raw);
+    for(const value of ['true',false,1,{}])assert.deepEqual(service.prepare({...turn,[field]:value},clean,''),basic);
+    for(const kind of ['ambient','other']){
+      const base={...turn,kind,json:true};
+      assert.deepEqual(service.prepare({...base,[field]:true},clean,''),service.prepare(base,clean,''));
+    }
+    for(const conflict of ['episodes','direction','advice'].filter(k=>k!==field)){
+      assert.deepEqual(service.prepare({...turn,[field]:true,[conflict]:true},clean,''),basic);
+    }
+  }
+});
+test('a player’s own wording produces one HTTP request and only a suggestion for the pending question',async()=>{
+  const {c,say}=play();
+  const prompt='Я бы поспрашивал прохожих возле кремлёвской стены.';
+  const advice={ask:'Где искать адресата?',first:'Проводите поезд на вокзале',second:'Спросите у стены Кремля'};
+  c.residentLife={advice:(w,t)=>{assert.equal(w,c.w);assert.equal(t,prompt);return advice;},
+    offers:()=>assert.fail('no second story'),direction:()=>assert.fail('no new thread')};
+  assert.equal(say(prompt).sure,false);
+  const requests=[];
+  Object.assign(c,{AbortController,clearTimeout,setInterval(){},addEventListener(){},localStorage:{getItem:key=>key==='zk.cid'?'0123456789abcdef':null},
+    fetch:async(url,options)=>{
+      assert.equal(url,'api.php');
+      const body=JSON.parse(options.body);requests.push(body);
+      const ready=service.prepare(body,clean,'');
+      const answer={reply:'Поспрашивать у кремлёвской стены, правильно?',action:'none',place:'',advice:'second',direction:'circle',beat:'b'};
+      return Response.json(service.validated({text:JSON.stringify(answer)},ready,clean));
+    }});
+  c.document.addEventListener=()=>{};
+  vm.runInContext(read('net'),c);
+  c.sampleFn=c.makeHttpSample();
+  const result=await c.npcThink(c.w);
+  assert.equal(result.advice,'second');assert.equal(result.action,'none');
+  assert.equal(result.direction,undefined);assert.equal(result.beat,undefined);
+  assert.equal(requests.length,1);
+  const [body]=requests;assert.equal(body.advice,true);assert.equal(body.episodes,undefined);assert.equal(body.direction,undefined);
+  const content=body.messages.at(-1).content;
+  assert.deepEqual(JSON.parse(content.split('\n')[0].slice('Сцена: '.length)).advice,advice);
+  assert.match(content,/JSON \{reply,action,place,advice\}/);assert.ok(content.endsWith(JSON.stringify(prompt)));
+  for(const options of [{advice:true,episodes:true},{advice:'true'},{direction:1},{direction:true,advice:true}]){
+    await c.sampleFn.json('Обычный разговор',{kind:'dialogue',...options});
+    const b=requests.at(-1);assert.equal(b.advice,undefined);assert.equal(b.direction,undefined);assert.equal(b.episodes,undefined);
+  }
+  await c.sampleFn.json('До встречи',{kind:'dialogue',direction:true});
+  assert.equal(requests.at(-1).direction,true);
+});
+test('direction is constrained to available themes and cannot accompany movement, public talk or another story',async()=>{
+  const {c,say}=play();
+  const themes={personal:'Ещё раз посидеть вдвоём'};
+  let chosen='circle',action='none',calls=0;
+  c.residentLife={boundary:()=>'',direction:()=>themes};
+  say('Мне нравится проводить время с тобой');
+  c.sampleFn={json:async(turns,opts)=>{
+    calls++;
+    if(calls<=4){
+      assert.equal(opts.direction,true);assert.match(turns.at(-1).content,/JSON \{reply,action,place,direction\}/);
+      assert.match(turns.at(-1).content,/посидеть вдвоём/);
+    }else assert.equal(opts.direction,undefined);
+    return {reply:'Мне тоже приятно здесь сидеть.',action,place:'',advice:'second',direction:chosen,beat:'b'};
+  }};
+  assert.equal((await c.npcThink(c.w)).direction,undefined);
+  chosen='personal';assert.equal((await c.npcThink(c.w)).direction,'personal');
+  themes.circle='Компания друзей';chosen='circle';assert.equal((await c.npcThink(c.w)).direction,'circle');
+  action='follow';assert.equal((await c.npcThink(c.w)).direction,undefined);
+  action='none';
+  assert.equal((await c.npcThink(c.w,'Вслух')).direction,undefined);
+  c.residentLife.offers=()=>({b:'Открытка'});
+  const story=await c.npcThink(c.w);assert.equal(story.beat,'b');assert.equal(story.direction,undefined);
+  c.residentLife.offers=()=>null;
+  say('Алия, пойдём в кафе?');
+  assert.equal((await c.npcThink(c.w)).direction,undefined);
+  assert.equal(calls,7);
+});
