@@ -42,7 +42,7 @@
       if(raw.inbox.length>30) raw.inbox=raw.inbox.slice(-30);
       try{localStorage.setItem('zk.citylife', JSON.stringify(raw));}catch(e){}
     }
-    if(panel.hidden) updateBadge();
+    if(panel.hidden||tab!=='feed')updateBadge();
     else draw();
     return item;
   }
@@ -63,6 +63,21 @@
   }
   function item(tag,cls,text){
     const el=document.createElement(tag);el.className=cls;if(text)el.textContent=text;return el;
+  }
+  function showBond(summary){
+    const box=item('details','life-bond');
+    box.append(item('summary','',summary.stage+' · Что нас связывает'));
+    const list=item('div','bond-scores');
+    for(const [name,n] of summary.scores){
+      const row=item('div','',name),scale=item('span','bond-scale');
+      scale.setAttribute('aria-label',n+' из 3');
+      for(let i=0;i<3;i++)scale.append(item('i',i<n?'lit':''));
+      row.append(scale);list.append(row);
+    }
+    box.append(list);
+    for(const memory of summary.memories)box.append(item('p','bond-memory',memory));
+    if(!summary.memories.length)box.append(item('p','bond-memory','Встречи и совместные дела сближают.'));
+    return box;
   }
   function drawPeople(){
     const api=window.residentLife,box=panel.querySelector('#residentList');
@@ -89,7 +104,9 @@
       identity.append(title,item('span','life-job',who?.job||who?.p?.job||'Житель Казани'));
       head.append(face,identity);
       const advice=api.decisions?.(id)||[];
-      const state=item('span','life-status',p.muted?'Сообщения выключены':advice.length?'Ждёт совета':statuses[p.phase]);
+      const bond=api.profile?.(id),chapters=api.chapterActions?.(id)||[];
+      const state=item('span','life-status',p.muted?'Сообщения выключены':bond?.chapter||
+        (p.date&&p.phase==='accepted'?'Свидание вдвоём':advice.length?'Ждёт совета':statuses[p.phase]));
       card.append(head,state);
       const text=api.message(id);
       if(text&&!p.muted)card.append(item('p','life-speech',text));
@@ -100,6 +117,7 @@
       }else if(p.metPlace&&!p.muted){
         card.append(item('div','life-place','Встреча · '+p.metPlace));
       }
+      if(bond&&!p.muted)card.append(showBond(bond));
       const buttons=item('div','life-buttons');
       function button(key,caption,primary=false){
         const b=item('button',primary?'life-primary':'life-secondary',caption);
@@ -120,6 +138,7 @@
       }
       if(p.muted)button('unmute','Включить сообщения');
       else{
+        for(const [key,caption] of chapters)button(key,caption,key!=='skipChapter');
         for(const [key,caption] of advice)button(key,caption,key!=='pass');
         if(p.phase==='invite'||p.phase==='accepted'){
           if(p.phase==='invite'&&!api.active())button('accept','Давай встретимся',true);
@@ -127,7 +146,17 @@
           if(!api.atTable(id)&&!window.residentMeet.available(p.venue))button('change','Другое кафе');
           button('later','Завтра');button('decline',p.phase==='invite'?'Отказаться':'Отменить встречу');
         }else if(p.phase==='hurt')button('apology','Прости за резкость',true);
-        else if(['declined','friendly','done','later'].includes(p.phase)&&!api.active()&&!api.atTable(id))button('invite','Позвать в кафе',true);
+        else if((!p.chapter||p.chapter.delivered)&&['declined','friendly','done','later'].includes(p.phase)&&!api.active()&&!api.atTable(id)){
+          button('invite','Позвать в кафе',true);
+          if(api.canDate?.(id)){
+            const details=item('details','life-date');
+            details.append(item('summary','','Предложить свидание · 18+'),
+              item('p','life-note','Это личная встреча с персонажем в кафе. Участвовать можно с 18 лет.'));
+            button('date','Мне есть 18 · Пригласить');
+            details.append(buttons.lastElementChild);
+            buttons.append(details);
+          }
+        }
         button('mute','Не писать мне');
       }
       if(buttons.childNodes.length)card.append(buttons);

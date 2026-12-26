@@ -330,8 +330,9 @@ async function sendChat(){
     w.p.memory.push({role:'assistant',content:reply.reply});
     if(w.p.memory.length>16)w.p.memory.splice(0,w.p.memory.length-16);
     if(typeof noteHomeOffer==='function')noteHomeOffer(w,reply.reply,reply);
-    globalThis.residentLife?.onTurn(w,text,reply.reply,reply.action==='none'?reply.beat:undefined);
-    globalThis.residentLife?.paintStory?.(w);
+    const passive=reply.action==='none';
+    globalThis.residentLife?.onTurn(w,text,reply.reply,passive?reply.beat:undefined,passive?reply.direction:undefined,reply!==local&&!!bubble);
+    globalThis.residentLife?.paintStory?.(w,passive?reply.advice:undefined);
   }finally{
     clearTimeout(timeout);
     if(chatRequest===request){chatRequest=null;chatPending(false);}

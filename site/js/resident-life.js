@@ -1,7 +1,7 @@
 // Личные встречи живут в сохранении игрока. Время берём из тех же часов, что и расписания жителей.
 (function(root){
   'use strict';
-  const notes=root.residentNotes,meet=root.residentMeet;
+  const notes=root.residentNotes,meet=root.residentMeet,director=root.residentDirector;
   if(!notes||!meet)return;
   const phases=new Set(['waiting','later','invite','accepted','met','done','friendly','declined','hurt']);
   let people={},lastSent=0,meeting=null,seeded=false;
@@ -39,6 +39,7 @@
   function available(w){
     const id=idOf(w),card=notes.get(id),p=current(id);
     if(!card||root.zkNoSave||w.residentMeet||w.isInterior||w.companion||w.sitBy||w.rally||p?.muted||p?.arc&&p.phase!=='done')return null;
+    if(p?.plan||p?.chapter&&!p.chapter.delivered)return null;
     if(p&&p.phase!=='waiting'&&!(p.phase==='done'&&day()-p.day>=3)&&p.phase!=='friendly')return null;
     const used=(p?.told||0)|(current(card.friend)?.told||0);
     const choices={};
@@ -83,6 +84,26 @@
     if(p?.phase!=='waiting'||p.muted||!arc||arc.choice)return [];
     return [['story1',arc.e.choices[0].label],['story2',arc.e.choices[1].label],['pass','Не сейчас']];
   }
+  function advice(w,text){
+    if(root.zkNoSave||!w||w.residentMeet||w.companion||w.isInterior||w.sitBy||w.rally||
+       !meaningful(text)||reaction(addressed(w,text))||/^(нет|не хочу|не знаю|отстань|пока)(?:[,.!?\s]|$)/i.test(text))return null;
+    const id=idOf(w),options=decisions(id);
+    if(!options.length)return null;
+    return {ask:arcOf(id).e.ask,first:options[0][1],second:options[1][1]};
+  }
+  function direction(w,text){
+    if(!meeting?.started||meeting.host!==w||root.zkNoSave||!meaningful(text)||reaction(addressed(w,text)))return null;
+    const id=meeting.id;
+    return director?.directions(id,current(id),current(notes.get(id).friend),!!meeting.friend&&!meeting.passed)||null;
+  }
+  function profile(id){return director?.profile(id,current(id));}
+  function chapterActions(id){return director?.actions(id,current(id))||[];}
+  function canDate(id){
+    if(!director?.dateEligible(current(id))||active()||meeting||root.zkNoSave)return false;
+    const f=live(id)||[root.cityFolk,root.cityFolk2,root.cityFolk3,root.cityFolkColor]
+      .map(rows=>rows?.find(r=>r.id===id)).find(Boolean);
+    return Number(f?.p?.age||f?.age)>=18;
+  }
   function typedChoice(w,text){
     if(w.residentMeet)return false;
     const id=idOf(w),options=decisions(id);
@@ -101,6 +122,7 @@
     if(action==='pass'){
       delete p.arc;setPhase(p,'friendly');answer='Хорошо, поговорим о другом.';
     }else{
+      director?.mark(p,'advice',day());
       p.arc.choice=action==='story1'?1:2;
       setPhase(p,'waiting');p.first=day();answer=arcOf(id).choice.reply;
     }
@@ -113,11 +135,16 @@
     }
     save();return true;
   }
-  function paintStory(w){
+  function paintStory(w,suggestion){
     if(typeof document==='undefined'||typeof chatNpc==='undefined'||chatNpc!==w||w.residentMeet)return;
     const log=document.getElementById('chatLog');if(!log)return;
     log.querySelector('.episode-options')?.remove();
     const id=idOf(w),items=decisions(id),pending=items.length>0;
+    const p=current(id);
+    if(p&&director){
+      const job=document.getElementById('npcJob');
+      if(job)job.textContent=[w.p.job,director.status(p)].filter(Boolean).join(' · ');
+    }
     if(!pending&&!available(w))return;
     const box=document.createElement('div');box.className='episode-options';
     const add=(key,text,fn)=>{
@@ -130,6 +157,17 @@
     };
     if(pending){
       const arc=arcOf(id);
+      const guess=suggestion==='first'?items[0]:suggestion==='second'?items[1]:null;
+      if(guess){
+        const offered=p.arc;
+        const title=document.createElement('span');title.textContent='Твой совет — «'+guess[1]+'»';box.append(title);
+        add('confirmAdvice','Да, так и сделаем',()=>{
+          if(current(id)?.arc===offered)decide(id,guess[0],w);
+          else paintStory(w);
+        });
+        add('otherAdvice','Другой вариант',()=>paintStory(w));
+        log.append(box);log.scrollTop=log.scrollHeight;return;
+      }
       if(w.p.memory.at(-1)?.content!==arc.e.ask){
         const title=document.createElement('span');title.textContent=arc.e.ask;box.append(title);
       }
@@ -141,6 +179,9 @@
       if(input.value.trim()){input.focus();return;}
       input.value=opener;sendChat();
     });
+    if(pending){
+      const note=document.createElement('small');note.textContent='Можно ответить своими словами';box.append(note);
+    }
     log.append(box);log.scrollTop=log.scrollHeight;
   }
 
@@ -178,7 +219,7 @@
           if(!p.venue||p.muted){p.phase='friendly';p.unread=false;delete p.venue;}
           else if(p.phase==='accepted'&&active())p.phase='invite';
         }
-        restoreArc(id,p,s);people[id]=p;
+        restoreArc(id,p,s);director?.restore(p,s,day());people[id]=p;
       }
     }
     root.cityPhone?.refreshPeople?.();
@@ -192,6 +233,7 @@
   }
   function hint(t){if(typeof setHint==='function')setHint(t,6);}
   function setPhase(p,phase){
+    if(['hurt','declined','waiting'].includes(phase))director?.clear(p);
     if(p.phase==='done'&&p.arc?.choice&&phase!=='done')p.lastArc=p.arc;
     if(p.arc&&(!p.arc.choice&&phase!=='waiting'||p.phase==='done'&&phase!=='done'||phase==='hurt'||phase==='declined'))delete p.arc;
     p.phase=phase;p.day=day();p.unread=false;
@@ -200,11 +242,16 @@
   }
   function line(id,kind){
     const p=current(id);
+    if(p?.date&&kind==='meet')return 'Как хорошо, что мы выбрались вдвоём. Знаешь, что мне запомнилось с нашей первой встречи? Давай угадаем по очереди.';
+    if(p?.date&&kind==='followup')return 'Спасибо за свидание. По дороге домой весь город казался чуть тише. В следующий раз место выбираю я?';
     return storyLine(id,kind)||notes.line(id,kind,{again:!!p?.again,topic:p?.topic||'',place:p?.venue?.name||p?.metPlace||'',days:Math.max(0,(p?.day||day())-(p?.first||day()))});
   }
   function message(id){
     const p=current(id);if(!p)return '';
     const arc=arcOf(id);
+    if(p.chapter&&director)return director.chapterText(id,p);
+    if(p.date&&p.phase==='invite')return 'Всё в силе? Можно встретиться вдвоём в «'+p.venue.name+'».';
+    if(p.date&&p.phase==='accepted')return 'Тогда это свидание! Жду тебя в кафе «'+p.venue.name+'». Будем вдвоём.';
     switch(p.phase){
       case 'waiting': return arc?(arc.choice?arc.choice.reply:arc.e.ask):'';
       case 'invite': return line(id,'invite');
@@ -262,12 +309,16 @@
       const remembered=arcOf(id,p.arc?.choice?p.arc:p.lastArc);
       return 'Помню! Твой совет — «'+remembered.choice.label+'».';
     }
+    if(p?.through&&!p.muted&&p.phase!=='hurt'&&/^(?:ты )?(?:откуда (?:ты )?меня знаешь|где мы познакомились|кто нас познакомил|как мы познакомились)[?!. ]*$/i.test(text.trim())){
+      const shared=p.throughKey&&episode(p.through,p.throughKey);
+      return 'Мы же сидели за одним столиком! Помнишь, с нами '+label(p.through)+'?'+(shared?' Тогда ещё была история «'+shared.title+'».':'');
+    }
     if(p?.metAt&&/^(?:ты )?помнишь,? где мы (?:были|сидели|встречались|виделись)(?: вчера)?[?!. ]*$/i.test(text.trim())){
       return 'Конечно. Мы с тобой сидели в «'+p.metPlace+'».'+(p.introduced?' Помнишь, кто к нам подсел? '+label(notes.get(id).friend)+'!':'');
     }
     return '';
   }
-  function onTurn(w,text,reply,beat){
+  function onTurn(w,text,reply,beat,plan,liveAnswer=false){
     const id=idOf(w);
     if(!notes.get(id)||!reply||!text||root.zkNoSave)return;
     const r=reaction(addressed(w,text));let p=current(id);
@@ -276,11 +327,29 @@
     if(r==='mute'){
       p.muted=true;setPhase(p,'declined');
     }else if(r==='hurt'){
+      if(p.phase!=='hurt')director?.mark(p,'hurt',day());
       setPhase(p,'hurt');
     }else if(r==='apology'&&p.phase==='hurt'){
       setPhase(p,'waiting');p.first=day();
     }else if(!p.muted&&p.phase!=='hurt'&&p.phase!=='declined'){
-      if((p.phase==='done'&&day()-p.day>=3||p.phase==='friendly'&&(!w.residentMeet||w.residentMeet==='friend'))&&meaningful(text)){
+      if(meaningful(text)&&!r)director?.mark(p,'talk',day());
+      if(meeting?.started&&meeting.host===w&&p.phase==='met'){
+        if(liveAnswer&&direction(w,text))meeting.considered=true;
+        if((plan==='personal'||plan==='circle')&&direction(w,text)?.[plan])p.plan=plan;
+        // Без запроса к модели можно прямо попросить продолжить разговор.
+        if(!plan&&!liveAnswer&&!reaction(text)){
+          const t=text.toLowerCase().replace(/ё/g,'е').trim();
+          const explicit=/^(?:давай |хочу |хочется )?(?:встретимся |пообщаться |продолжим )?(?:вдвоем|наедине|без компании)[.! ]*$/.test(t)?'personal':
+            /^(?:давай |люблю |хочу )?(?:всей компанией|вместе с друзьями|общаться с друзьями)[.! ]*$/.test(t)?'circle':'';
+          if(explicit&&direction(w,text)?.[explicit])p.plan=explicit;
+        }
+        if(/^(?:больше )?(?:не надо продолжения|не будем продолжать|не хочу продолжения|без продолжения)[.! ]*$/i.test(text.trim())){
+          meeting.skip=true;delete p.plan;
+        }
+      }
+      const free=!p.plan&&(!p.chapter||p.chapter.delivered);
+      const again=p.phase==='done'&&day()-p.day>=3||p.phase==='friendly'&&!w.residentMeet;
+      if(free&&again&&meaningful(text)){
         setPhase(p,'waiting');p.first=day();
       }
       if(p.phase==='waiting'){
@@ -338,8 +407,16 @@
        typeof gameStarted!=='undefined'&&!gameStarted||typeof player!=='undefined'&&player.busy)return;
     migrate();
     if(lastSent>=day()||meeting||active()||Object.values(people).some(p=>p.phase==='invite'))return;
+    const ready=queue();
+    // Обещанные на завтра встречи и весточки после встречи идут первыми.
+    const author=director&&(!ready.length||current(ready[0]).phase==='waiting')&&director.advance(people,day());
+    if(author){
+      current(author).unread=true;lastSent=day();save();
+      hint(label(author)+' пишет вам · Сегодня → Люди');
+      return;
+    }
     let searched=false;
-    for(const id of queue()){
+    for(const id of ready){
       const p=current(id);
       if(p.phase==='met')setPhase(p,'done');
       else{
@@ -371,10 +448,15 @@
   function reply(id,action){
     if(['story1','story2','pass'].includes(action))return decide(id,action);
     const p=current(id);if(!p||root.zkNoSave)return false;
+    if(director?.respond(id,p,action,day())){save();return true;}
+    if(action==='date'&&!canDate(id))return false;
     const pending=['invite','accepted'].includes(p.phase);
     if(action==='unmute'&&p.muted){p.muted=false;}
     else if(action==='mute'&&!p.muted){
-      p.muted=true;p.unread=false;if(pending||p.phase==='later'||p.arc)setPhase(p,'declined');
+      p.muted=true;p.unread=false;director?.clear(p);
+      const friend=current(notes.get(id).friend);
+      if(friend?.plan==='circle')delete friend.plan;
+      if(pending||p.phase==='later'||p.arc)setPhase(p,'declined');
     }else if(action==='accept'&&p.phase==='invite'&&!active()&&!p.muted){
       setPhase(p,'accepted');
     }else if(action==='later'&&pending)setPhase(p,'later');
@@ -383,9 +465,11 @@
       setPhase(p,'friendly');p.apologized=true;
       const f=live(id);
       if(f)remember(f.p,'Прости за резкость.',line(id,'apology'));
-    }else if(action==='invite'&&!p.muted&&['declined','friendly','done','later'].includes(p.phase)&&!active()&&!meeting){
+    }else if((action==='invite'||action==='date')&&(!p.chapter||p.chapter.delivered)&&!p.muted&&['declined','friendly','done','later'].includes(p.phase)&&!active()&&!meeting){
       const venue=cleanVenue(meet.pick(id));
       if(!venue){hint('Не удалось подобрать открытое кафе поблизости. Попробуйте чуть позже.');return false;}
+      director?.clear(p);
+      if(action==='date')p.date=true;
       setPhase(p,'accepted');p.venue=venue;p.again=!!p.metAt;
     }else if(action==='change'&&pending&&!meeting){
       const next=cleanVenue(meet.pick(id,p.venue.room));
@@ -420,18 +504,25 @@
   }
   function leave(it){
     if(!meeting||it!==meeting.it)return;
+    const p=current(meeting.id);
+    if(meeting.started&&!meeting.skip&&!meeting.considered&&!p.plan&&p.arc?.choice){
+      const routes=direction(meeting.host,'До встречи!');
+      if(routes?.circle)p.plan='circle';
+      else if(routes?.personal)p.plan='personal';
+    }
     meeting=null;meet.leave(it);save();
   }
   function introduce(m,w){
     const p=current(m.id),other=notes.get(m.id).friend;
-    if(meeting!==m||m.host!==w||m.friend||m.passed||p.phase==='hurt'||p.muted||
+    if(meeting!==m||m.host!==w||m.friend||m.passed||p.date||p.phase==='hurt'||p.muted||
        current(other)?.muted||current(other)?.phase==='hurt')return;
     const friend=meet.addFriend(m.it,other);
     if(!friend){appendMsg('sys',label(other)+' пока не может подойти. Попробуйте чуть позже.');return;}
     m.friend=friend;
     const first=!p.introduced;p.introduced=true;
     const f=people[other]||(people[other]=record('friendly'));
-    if(!f.through){f.through=m.id;f.throughAgain=!!p.again;}
+    if(first)director?.mark(p,'introduced',day());
+    if(!f.through){director?.mark(f,'introduced',day());f.through=m.id;f.throughAgain=!!p.again;}
     if(p.arc?.choice)f.throughKey=p.arc.key;
     if(typeof folkOnChat==='function')folkOnChat(friend);
     const hello=first||p.arc?.choice?line(m.id,'friend'):'Привет! Вот мы и в сборе.';
@@ -445,7 +536,8 @@
     const m=meeting,p=current(m.id),other=notes.get(m.id).friend;
     const log=document.getElementById('chatLog');if(!log||!p||!m.started)return;
     log.querySelector('.resident-options')?.remove();
-    if(p.phase==='hurt'||p.muted||m.passed)return;
+    const speaker=current(idOf(w));
+    if(p.phase==='hurt'||p.muted||speaker?.phase==='hurt'||speaker?.muted||m.passed||p.date)return;
     const opts=document.createElement('div');opts.className='resident-options';
     function add(text,kind,fn){
       const b=document.createElement('button');b.type='button';b.className='btn';b.dataset.reply=kind;b.textContent=text;
@@ -466,6 +558,7 @@
       const next=w===m.host?m.friend:m.host;
       add('Поговорить · '+next.p.name,'talk',()=>switchTo(next));
     }
+    if(root.residentCompany?.available(w))add('Общий стол игроков','company',()=>root.residentCompany.open(w));
     if(opts.childNodes.length){log.append(opts);log.scrollTop=log.scrollHeight;}
   }
   function onChat(w){
@@ -473,12 +566,13 @@
     if(!meeting||w!==meeting.host&&w!==meeting.friend)return;
     const m=meeting,p=current(m.id);
     if(w===m.host&&!m.started&&p.phase==='accepted'){
+      director?.mark(p,'table',day());
       m.started=true;p.metAt=day();p.metPlace=p.venue.name;setPhase(p,'met');
       const opening=line(m.id,'meet');
       remember(w.p,'[Встреча в кафе «'+p.metPlace+'»]',opening);
       appendMsg('npc',opening);
       const friend=current(notes.get(m.id).friend);
-      if(!p.introduced&&!friend?.muted&&friend?.phase!=='hurt'){
+      if(!p.date&&!p.introduced&&!friend?.muted&&friend?.phase!=='hurt'){
         const invite=line(m.id,'intro');m.offer=invite;remember(w.p,null,invite);appendMsg('npc',invite);
       }
       save();
@@ -500,6 +594,7 @@
       const last=arcOf(id,p.lastArc);
       out.push('Раньше в истории «'+last.e.title+'» игрок подсказал «'+last.choice.label+'». Итог — '+last.choice.after);
     }
+    if(director)out.push(director.context(id,p));
     if(p.phase==='hurt')out.push('Тебя задела резкость собеседника. Держи дистанцию, не зови гулять, спокойно прими извинение.');
     if(p.muted)out.push('Не предлагай переписку.');
     if(p.phase==='declined')out.push('Встречу отменили без обид.');
@@ -529,7 +624,7 @@
       text:'Подойдите к столику. Изменить договорённость можно в «Сегодня» → «Люди».',
       label:'К месту встречи',run:()=>reply(id,'route')};
   }
-  root.residentLife={offers,fallback,decisions,typedChoice,paintStory,load,dump,read,tick,onTurn,onChat,onEnter,leave,quickReply,context,boundary,reply,list,current,message,active,label,
+  root.residentLife={advice,direction,profile,chapterActions,canDate,offers,fallback,decisions,typedChoice,paintStory,load,dump,read,tick,onTurn,onChat,onEnter,leave,quickReply,context,boundary,reply,list,current,message,active,label,
     atTable:id=>meeting?.id===id,unread:()=>list().filter(id=>current(id).unread)};
   root.cityObjectives?.register({priority:105,read:goal});
 })(window);

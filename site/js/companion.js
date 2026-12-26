@@ -258,9 +258,17 @@ async function npcThink(w,extra,signal){
     home:typeof guestHomeOk==='function'&&guestHomeOk(w)&&w.p.age>=18,
     channel:extra?'вслух, до 12 слов':'разговор'
   };
+  // One decision per reply. A pending question takes precedence over a new story.
+  let mode='';
   if(!extra&&!current){
-    const episodes=globalThis.residentLife?.offers?.(w,text);
-    if(episodes)scene.episodes=episodes;
+    const life=globalThis.residentLife;
+    const advice=life?.advice?.(w,text);
+    const episodes=!advice&&life?.offers?.(w,text);
+    const direction=!advice&&!episodes&&life?.direction?.(w,text);
+    if(advice)mode='advice';
+    else if(episodes)mode='episodes';
+    else if(direction)mode='direction';
+    if(mode)scene[mode]=advice||episodes||direction;
   }
   if(!target&&/рядом|где |куда|мест[аоу]|посовет|пойти|покаж|кафе|гуля|ресторан|кофе|бар |музе|театр|поесть|отдохн/i.test(text)){
     const pos=w.isInterior&&interior?.ret?interior.ret:w;
@@ -271,19 +279,22 @@ async function npcThink(w,extra,signal){
   }
   const turns=mem.slice(0,-1).map(m=>({role:m.role,content:asData(m.content,220)})).filter(m=>m.content);
   if(turns[0]?.role==='assistant')scene.lastOpening=turns.shift().content;
+  const field=mode==='episodes'?'beat':mode;
   turns.push({role:'user',content:'Сцена: '+JSON.stringify(scene)+'\n'+
     (extra?asData(extra,130)+'\n':'')+
     (current?.action==='go'||current?.action==='follow'?'Реши по характеру, принять ли приглашение. При согласии используй точные action и place приглашения, при отказе none. ':'Не начинай новую прогулку. ')+
-    'JSON {reply,action,place'+(scene.episodes?',beat':'')+'}. Последняя реплика игрока: '+JSON.stringify(text.slice(0,240))});
-  const result=await sampleFn.json(turns,{kind:'dialogue',cache:false,modelTier:'quick',signal,...(scene.episodes?{episodes:true}:{})});
+    'JSON {reply,action,place'+(field?','+field:'')+'}. Последняя реплика игрока: '+JSON.stringify(text.slice(0,240))});
+  const result=await sampleFn.json(turns,{kind:'dialogue',cache:false,modelTier:'quick',signal,...(mode?{[mode]:true}:{})});
   if(signal?.aborted||!result||typeof result.reply!=='string')throw new Error('No reply');
   const reply=(typeof modClean==='function'?modClean(result.reply):result.reply).replace(/\s+/g,' ').trim();
   if(!/[\p{L}\d]/u.test(reply)||reply.length>380)throw new Error('Bad reply');
   const action=['follow','go','stop'].includes(result.action)||result.action==='home'&&scene.home?result.action:'none';
   const place=action==='go'&&typeof result.place==='string'?result.place.slice(0,80):'';
   const safe=npcTurnAction(w,text,{reply,action,place});
-  if(result.action==='none'&&safe.action==='none'&&(result.beat==='a'||result.beat==='b')&&scene.episodes?.[result.beat]){
-    safe.beat=result.beat;
+  if(result.action==='none'&&safe.action==='none'){
+    if((result.beat==='a'||result.beat==='b')&&scene.episodes?.[result.beat])safe.beat=result.beat;
+    if((result.advice==='first'||result.advice==='second')&&scene.advice?.[result.advice])safe.advice=result.advice;
+    if((result.direction==='personal'||result.direction==='circle')&&scene.direction?.[result.direction])safe.direction=result.direction;
   }
   // A stale or invented destination is not a second choice for the player.
   if(action==='go'&&safe.action!=='go')return npcSays('Давай сначала уточним, куда именно ты хочешь пойти.');

@@ -20,6 +20,22 @@
   let invited=/^[0-9a-f]{16}$/.test(code||'')?code:null,notifyInvite=!!invited;
   let previousBusy=false, tables=[], here=null, table=null, lastRoom=null, signature='', refreshAt=0, motionAt=0;
   let seatedRoom=null,activeSeat=null,leaving=false,focus=null,listed=false;
+  let company=null,offer=null,pending=null,starter=null;
+  const canPreview=()=>el.hidden&&!table&&!leaving&&online()&&!!acct&&interior?.kind==='cafe'&&!!room();
+  function openCompany(preview){
+    if(!canPreview()||!preview.valid()||preview.room!==room())return false;
+    company=preview;offer=pending=null;
+    input.value='';open();return true;
+  }
+  function confirmCompany(choice){
+    if(!company||!choice?.ticket||choice!==offer||pending||el.hidden||!acct||!online()||
+       company.room!==room()||!company.valid())return;
+    const ticket=choice.ticket;
+    const submitted=choice.table?send('join',{id:choice.table.id,ticket}):
+      send('open',{name:interior.name,mood:'meet',ticket});
+    if(!submitted)return;
+    pending=ticket;status.textContent='';render(true);
+  }
   const music=()=>button(window.clubBeat.playing()?'🔇 Выключить музыку':'🎵 Включить музыку',async e=>{
     e.target.disabled=true;
     try{await window.clubBeat.toggle();}catch{status.textContent='Не удалось включить звук. Попробуйте ещё раз.';}
@@ -71,16 +87,22 @@
   }
   function state(next){
     const old=table;
+    // При отмене уже отправленного запроса не пересаживаем игрока по запоздалому ответу.
+    if(next?.ticket&&next.ticket!==old?.ticket&&next.ticket!==pending)return;
     table=next?.room===room()?next:null;
     duet.sync(table);
     const person=table?.people.find(p=>p.id===myPid());
     if(!person){
       if(old){status.textContent='Вы вышли из-за общего стола.';seatedRoom=null;activeSeat=null;}
+      starter=null;input.value='';
       leaving=false;return;
     }
     window.cityCafeStories?.rememberTable(table);
     const first=!old||old.id!==table.id;
     if(first){
+      input.value='';
+      starter=company;
+      company=offer=pending=null;
       const p=seating(interior,person.seat);
       if(p){
         player.ix=p.x;player.iy=p.y;player.ihx=p.hx;player.ihy=p.hy;player.iwp=null;
@@ -143,6 +165,18 @@
     line('strong',table.name,c);
     const members=table.people.filter(p=>p.id===myPid()||!modIgnored(p.id));
     line('p',table.count+' из '+table.cap+' за столом',c);
+    if(starter?.question&&!table.messages.length){
+      const question=starter.question;
+      if(members.length===1)line('p','Вы за столом. Когда кто-нибудь сядет рядом, появится тема для знакомства.',c);
+      else{
+        line('p',starter.name+' подсказывает тему для разговора',c);
+        line('p',question,c);
+        actions(c).append(button('Вставить в черновик',()=>{
+          if(input.value.trim()){input.focus();return;}
+          input.value=question;input.focus();
+        }));
+      }
+    }
     if(members.length){
       const people=document.createElement('div');people.className='social-people';c.append(people);
       for(const p of members){
@@ -152,7 +186,7 @@
         const identity=document.createElement('div');row.append(identity);line('b',name,identity);
         if(self)continue;
         const buttons=actions(identity);
-        if(Net.contacts&&!table.mutual.includes(p.id))buttons.append(button('Лично',()=>{close();openChatPanel('dm',p.id,false);}));
+        if(Net.contacts&&!starter&&!table.mutual.includes(p.id))buttons.append(button('Лично',()=>{close();openChatPanel('dm',p.id,false);}));
         if(table.mutual.includes(p.id))buttons.append(button('Написать: '+name,()=>{close();openChatPanel('dm',p.id,false);},true));
         else{
           const active=table.wants.includes(p.id);
@@ -221,12 +255,19 @@
     const name=listed&&!focus&&!inside&&!table&&!tables.length&&scene==='city'&&window.eveningMatch?.venueToday();
     const place=name&&RESTS.find(r=>r.n===name)?.pin;
     const hours=place?(poiOpen(place)?'Сейчас открыто':opensText(place)):'';
-    const key=JSON.stringify([currentRoom,club,online(),!!acct,table,here,tables,invited,focus?.room,listed,name,hours]);
+    const key=JSON.stringify([currentRoom,club,online(),!!acct,company?.room,offer,pending,table,here,tables,invited,focus?.room,listed,name,hours]);
     if(!force&&signature===key)return;
     const activeStoryControl=body.contains(document.activeElement)&&document.activeElement?.dataset.cafeAction;
     signature=key;body.replaceChildren();
     showFilm(club);
     duet.render((club||scene==='interior'&&interior?.kind==='bar'&&(!focus||focus.room===currentRoom))?currentRoom||interior.name:null);
+    if(company&&!table){
+      eveningFilm.hidden=true;
+      hint.textContent=company.name+' предлагает познакомиться с другими игроками.';
+      const choice=offer;
+      window.residentCompany.render({body,offer,pending,enabled:online()&&!!acct&&company.valid()&&company.room===currentRoom,
+        confirm:()=>confirmCompany(choice),close,button,line,actions});return;
+    }
     if(!online()){line('p',club?'Для встреч за столом нужно подключение к городу.':'Подключаемся к городу…',body);return;}
     if(table){
       drawTable();
@@ -279,6 +320,11 @@
     for(const t of sorted)venueCard(t,body);
   }
   function request(){
+    if(company){
+      refreshAt=performance.now()+3500;
+      if(!pending&&company.room===room()&&company.valid())send('list',{company:true});
+      return;
+    }
     const query={};
     if(invited)query.id=invited;
     if(focus)query.venue=focus.room;
@@ -293,6 +339,10 @@
     if(el.hidden)return;
     duet.hide();
     el.hidden=true;player.busy=previousBusy;
+    const previous=company;
+    if(pending)send('cancelCompany',{ticket:pending});
+    company=offer=pending=null;
+    previous?.back();
   }
   function leave(){
     if(leaving)return;
@@ -300,13 +350,18 @@
     if(!leaving)state(null);
   }
   function receive(d){
-    if(d.k==='list'){listed=true;tables=d.tables||[];here=d.here||null;}
+    if(d.k==='company'){
+      if(!company||pending||company.room!==d.room||room()!==d.room)return;
+      if(offer?.ticket!==d.ticket||offer?.table?.count!==d.table?.count||!offer)offer=d;
+    }
+    else if(d.k==='list'){listed=true;tables=d.tables||[];here=d.here||null;}
     else if(d.k==='table'){
       const oldId=table?.id;
       state(d.table);
       if(oldId!==table?.id)request();
     }
     else if(d.k==='error'){
+      if(company)pending=offer=null;
       leaving=false;
       status.textContent=errors[d.e]||'Попробуйте ещё раз.';
       if(el.hidden)setHint(status.textContent);
@@ -315,6 +370,7 @@
     if(!el.hidden)render();
   }
   function disconnect(){
+    pending=offer=null;
     listed=false;tables=[];here=null;state(null);
     if(!el.hidden)render(true);
   }
@@ -342,12 +398,13 @@
   insideBtn.onclick=()=>open();
   form.onsubmit=e=>{
     e.preventDefault();
+    if(!table||table.room!==room()||form.hidden)return;
     const text=modOutgoing(input.value.trim().slice(0,140));
     if(text&&send('say',{text}))input.value='';
   };
   input.addEventListener('keydown',e=>{if(e.key!=='Escape')e.stopPropagation();});
   defWatch(tick);
-  window.socialEvenings={open,openVenue:open,canMeetAt:place=>online()&&!!placeRoom(place),
+  window.socialEvenings={open,openCompany,canPreview,openVenue:open,canMeetAt:place=>online()&&!!placeRoom(place),
     receive,disconnect,prepareRoom,seated:socialSeated,available:online,
     order(name){if(table&&table.room===room())send('react',{what:'order',text:name});}};
 })();

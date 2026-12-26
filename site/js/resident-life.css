@@ -59,7 +59,9 @@ html body #zkTodayPanel[data-tab="people"] {
 }
 #zkTodayPanel button:focus-visible,.resident-options button:focus-visible {outline:3px solid #f4c864;outline-offset:1px}
 #zkTodayPanel .life-buttons button:hover,.resident-options .btn:hover {filter:brightness(1.09)}
-#chatLog .resident-options {display:flex;align-self:stretch}
+#chatLog .resident-options {display:flex;align-self:stretch;gap:6px;flex-wrap:wrap}
+#chatLog .resident-options .btn{flex:1 1 120px}
+#chatLog .resident-options [data-reply="company"]{background:#244b40;color:#edf8f1!important;border:1px solid #669b83}
 @media(min-width:641px) and (min-height:501px){
   html body #zkTodayPanel .ui-today-close {
     display:block;position:sticky;top:0;float:right;z-index:2;min-height:44px;
@@ -87,3 +89,18 @@ html body #zkTodayPanel[data-tab="people"] {
 #chatLog .episode-options .btn:is(:hover,:focus-visible){background:#225f4b;border-color:#ffe29a}
 #chatLog .episode-options [data-reply=pass]{flex:1 1 100%;text-align:center;border-color:transparent;background:#0a191990;color:#d4e7de}
 #chatLog .episode-options [data-reply=episode]{flex:0 1 auto;border-radius:22px}
+
+#chatLog .episode-options small{flex-basis:100%;text-align:center;color:#d4e7de;font-size:13px}
+#chatLog .episode-options [data-reply=confirmAdvice]{background:#a3eec3;color:#112b24;font-weight:650}
+#zkTodayPanel .life-bond,#zkTodayPanel .life-date{font-size:14px;min-width:0}
+#zkTodayPanel .life-bond{border-block:1px solid #96cfaf38;color:#e5ecd9}
+#zkTodayPanel .life-bond summary,#zkTodayPanel .life-date summary{cursor:pointer;padding:12px 0;color:#edecd3;line-height:20px}
+#zkTodayPanel .life-date{flex:1 0 100%;text-align:center}
+#zkTodayPanel .life-date button{width:100%;margin-top:6px}
+#zkTodayPanel .bond-scores{display:grid;grid-template-columns:repeat(3,1fr);font-size:13px;gap:10px;padding:2px 0 7px}
+#zkTodayPanel .bond-scale{display:flex;gap:3px;margin:6px 0}
+#zkTodayPanel .bond-scale i{height:5px;border-radius:3px;flex:1;background:#436254}
+#zkTodayPanel .bond-scale i.lit{background:#91e5b9}
+#zkTodayPanel .bond-scores div:first-child .lit{background:#f2c18c}
+#zkTodayPanel .bond-scores div:last-child .lit{background:#96cce4}
+#zkTodayPanel .bond-memory{font-size:13px;margin:0 0 9px;color:#d9ebdf}
