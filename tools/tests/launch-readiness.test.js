@@ -106,7 +106,7 @@ test('старт v2: маршруты без пейвола и стены вхо
 });
 
 test('старт v3: награды в player.money/player.fame, защита карманника/кортежа/собаки, шаги 1→2→3, видео второй волны',()=>{
-  const pulseSrc=fs.readFileSync(path.join(__dirname,'../../site/js/city-pulse.js'),'utf8');
+  const pulseSrc=fs.readFileSync(path.join(__dirname,'../../site/js/city-pulse.js'),'utf8').replace(/\r\n/g,'\n');
   const streetSrc=fs.readFileSync(path.join(__dirname,'../../site/js/sit-street.js'),'utf8');
   const cortegeSrc=fs.readFileSync(path.join(__dirname,'../../site/js/cortege.js'),'utf8');
   const engineSrc=fs.readFileSync(path.join(__dirname,'../../site/js/engine.js'),'utf8');

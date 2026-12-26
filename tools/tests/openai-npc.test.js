@@ -89,3 +89,24 @@ test('HTTP errors preserve status without including credentials or provider erro
       error=>error.status===status&&!error.message.includes(key));
   }
 });
+test('advice and followup direction use a single strict completion for each supported model',async()=>{
+  const {LEGACY}=require('../../server/node/openai-npc.js');
+  for(const model of [MODEL,LEGACY]){
+    for(const [field,values] of [['advice',['first','second']],['direction',['personal','circle']]]){
+      let calls=0;
+      const answer={reply:'Понимаю тебя.',action:'none',place:'',[field]:values[0]};
+      const result=await complete({...request,model,kind:'dialogue',[field]:true,json:true,fetchImpl:async(_url,options)=>{
+        calls++;
+        const body=JSON.parse(options.body);
+        assert.equal(body.response_format.type,'json_schema');
+        const {name,schema,strict}=body.response_format.json_schema;
+        assert.equal(name,'resident_'+field);assert.equal(strict,true);
+        assert.equal(schema.additionalProperties,false);
+        assert.deepEqual(schema.required,Object.keys(answer));assert.deepEqual(Object.keys(schema.properties),Object.keys(answer));
+        assert.deepEqual(schema.properties[field],{type:'string',enum:['none',...values]});
+        return respond(JSON.stringify(answer));
+      }});
+      assert.equal(calls,1);assert.deepEqual(JSON.parse(result.text),answer);
+    }
+  }
+});

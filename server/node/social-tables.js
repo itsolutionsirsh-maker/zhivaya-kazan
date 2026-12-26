@@ -29,6 +29,29 @@ function create({now=Date.now,code=()=>randomBytes(8).toString('hex'),send,clean
   const storyAt=t=>t.place.kind==='cafe'&&storiesByVenue.get(venueName(t.place.name));
   const cannotShare=(a,b)=>a!==b&&(hidden(a,b)||hidden(b,a)||denied(a,b)||denied(b,a));
 
+  // Предложение из личной встречи. Не отправляем имён, истории или состава
+  // до пересадки. При смене комнаты или отмене отложенное согласие охраны
+  // больше не даёт права посадить игрока за стол.
+  const offers=new Map();
+  const compatible=(t,id)=>![...t.people.keys()].some(other=>cannotShare(id,other));
+  function preview(p){
+    const t=byRoom.get(p.room),previous=offers.get(p.id);
+    const reply={k:'company',room:p.room};
+    if(!p.account||!canTalk(p.id)||!p.room?.startsWith('v1:cafe:')||byAccount.has(p.account)||
+       t&&(t.private||!compatible(t,p.id)||![...t.people.keys()].some(canTalk)||
+         t.story&&[...t.storyAuthors].some(id=>cannotShare(id,p.id)))){
+      offers.delete(p.id);
+    }else{
+      if(t)reply.table=view(t);
+      if(!t||t.people.size<CAP){
+        const same=previous&&previous.room===p.room&&previous.account===p.account&&previous.table===t?.id;
+        reply.ticket=same?previous.ticket:randomBytes(8).toString('hex');
+        offers.set(p.id,{account:p.account,room:p.room,table:t?.id,ticket:reply.ticket,expires:now()+100000});
+      }else offers.delete(p.id);
+    }
+    dispatch(p.id,reply);
+  }
+
   // «Подыграй мне». В очереди максимум четыре места. Весь раунд живёт
   // только на этом столе. Публичный список столов и чат его не содержат.
   function pruneDuets(t,at){
@@ -124,11 +147,13 @@ function create({now=Date.now,code=()=>randomBytes(8).toString('hex'),send,clean
       const wants=[...(t.waves.get(id)||[])].filter(target=>!denied(id,target)&&!denied(target,id)), mutual=wants.filter(target=>t.waves.get(target)?.has(id));
       const story=roles.has(id)?{story:t.story||null,storyRole:roles.get(id)}:{};
       const table={...state,...story,people:state.people.filter(p=>!hidden(p.id,id)),messages:state.messages.filter(m=>!hidden(m.from,id)),wants,mutual};
+      if(t.people.get(id).ticket)table.ticket=t.people.get(id).ticket;
       if(t.duets)table.duet=duetView(t,id,at);
       dispatch(id,{k:'table',table});
     }
   };
   function leave(id,notify=true){
+    offers.delete(id);
     const t=byUser.get(id);if(!t)return;
     const person=t.people.get(id);
     byUser.delete(id);byAccount.delete(person.account);t.people.delete(id);t.waves.delete(id);
@@ -140,23 +165,33 @@ function create({now=Date.now,code=()=>randomBytes(8).toString('hex'),send,clean
   }
   function purge(actor){
     const at=now();
+    for(const [id,offer] of offers)if(offer.expires<=at)offers.delete(id);
     for(const t of tables.values())if(t.expires<=at){
       tables.delete(t.id);byRoom.delete(t.room);
       for(const {id,account} of t.people.values()){byUser.delete(id);byAccount.delete(account);dispatch(id,{k:'table',table:null});}
     }else if((actor==null||t.people.has(actor))&&pruneDuets(t,at))sync(t);
   }
-  function add(t,p){
+  function add(t,p,ticket){
+    offers.delete(p.id);
     const used=new Set([...t.people.values()].map(person=>person.seat));
     let seat=0;while(used.has(seat))seat++;
-    t.people.set(p.id,{id:p.id,account:p.account,name:clean(p.name,24)||'Игрок',seat});
+    t.people.set(p.id,{id:p.id,account:p.account,name:clean(p.name,24)||'Игрок',seat,ticket});
     byUser.set(p.id,t);byAccount.set(p.account,p.id);sync(t);
   }
   function moved(id,room){
+    if(offers.get(id)?.room!==room)offers.delete(id);
     const t=byUser.get(id);if(t&&t.room!==room)leave(id);
   }
   function request(p,d){
     const err=e=>dispatch(p.id,{k:'error',e});
     purge(p.id);
+    if(d.k==='cancelCompany'){
+      if(!d.ticket)return;
+      if(offers.get(p.id)?.ticket===d.ticket)offers.delete(p.id);
+      if(byUser.get(p.id)?.people.get(p.id)?.ticket===d.ticket)leave(p.id);
+      return;
+    }
+    if(d.k==='list'&&d.company===true)return preview(p);
     if(d.k==='list'){
       const visible=[...tables.values()].filter(t=>t.id===d.id||!t.private);
       const priority=t=>t.id===d.id?2:t.room===d.venue?1:0;
@@ -173,12 +208,21 @@ function create({now=Date.now,code=()=>randomBytes(8).toString('hex'),send,clean
       if(!canTalk(p.id))return err('unavailable');
       if(current){sync(current);return;}
       if(byAccount.has(p.account))return err('device');
+      let ticket;
+      if(d.ticket!=null){
+        const offer=offers.get(p.id);
+        if(!offer||offer.ticket!==d.ticket||offer.account!==p.account||offer.room!==p.room||
+           (d.k==='join'?offer.table!==d.id:!!offer.table))return err('gone');
+        ticket=offer.ticket;
+      }
       if(d.k==='join'){
         const t=tables.get(d.id);if(!t)return err('gone');
         if(t.room!==p.room)return err('near');
         if(t.people.size>=CAP)return err('full');
         if(t.story&&[...t.storyAuthors,...t.people.keys()].some(id=>cannotShare(id,p.id)))return err('unavailable');
-        add(t,p);return;
+        if(ticket&&(t.private||![...t.people.keys()].some(canTalk)))return err('unavailable');
+        if((ticket||[...t.people.values()].some(person=>person.ticket))&&!compatible(t,p.id))return err('unavailable');
+        add(t,p,ticket);return;
       }
       const place=location(p.room,d.name);
       if(!place)return err('near');
@@ -187,7 +231,7 @@ function create({now=Date.now,code=()=>randomBytes(8).toString('hex'),send,clean
       const id=code();
       const t={id,room:p.room,place,mood:d.mood,host:p.id,private:d.private===true,expires:now()+TTL,people:new Map(),waves:new Map(),messages:[]};
       if(place.kind==='bar'||place.kind==='club')t.duets=new Map();
-      tables.set(id,t);byRoom.set(t.room,t);add(t,p);return;
+      tables.set(id,t);byRoom.set(t.room,t);add(t,p,ticket);return;
     }
     if(!current||current.room!==p.room)return err('near');
     if(!canTalk(p.id))return err('unavailable');
