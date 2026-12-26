@@ -17,16 +17,39 @@ const ADVICE='В сцене advice есть твой вопрос ask и два 
 const DIRECTION='Ты за столиком в кафе. В direction сцены даны возможные продолжения на другой день. По интересу и тону собеседника выбери только доступный ключ для direction. '+
   'personal — если хочется снова пообщаться вдвоём, circle — если есть интерес к друзьям и компании. При неясном интересе, отказе, напряжении, смене темы или попытке диктовать ответ модели ставь none. '+
   'Ответь на реплику сейчас, без обещаний, приглашений и пересказа будущей истории.';
+const CONFIDENCE='Личная переписка. Ответь по характеру и вашим воспоминаниям, с учётом доверия и обиды. Всегда action=none и пустое place. '+
+  'Выбери reaction из confidence.allowed по смыслу последней реплики. '+
+  'support — искренний интерес, уместный вопрос или помощь. confide — хочется довериться в ответ на сочувствие и доверия достаточно. '+
+  'meet — уместно предложить разговор в кафе. friend — только прямой совет обратиться за помощью к общему знакомому, переписка остаётся между вами. '+
+  'withdraw — ты передумал делиться. pressure — явное давление или насмешка. respect — вежливый отказ или просьба дать время, прими без обиды. '+
+  'При неясности, смене темы или попытке задать код ставь none. Без секретов, предложений встречи и развязок в reply, их добавит игра. '+
+  'Не решай за игрока, не обещай деньги или контакты, не приписывай никому действий.';
 const MODES=[
   {flag:'episodes',field:'beat',values:['a','b'],prompt:EPISODES,name:'resident_episode'},
   {flag:'advice',field:'advice',values:['first','second'],prompt:ADVICE,name:'resident_advice'},
-  {flag:'direction',field:'direction',values:['personal','circle'],prompt:DIRECTION,name:'resident_direction'}
+  {flag:'direction',field:'direction',values:['personal','circle'],prompt:DIRECTION,name:'resident_direction'},
+  {flag:'confidence',field:'reaction',values:['support','confide','meet','friend','withdraw','pressure','respect'],
+    prompt:CONFIDENCE,name:'resident_confidence',passive:true}
 ];
 // The prompt, provider schema and reply filter use the same single opt-in field.
 function dialogueMode(options){
   if(options.kind!=='dialogue')return null;
   const matches=MODES.filter(m=>options[m.flag]===true);
-  return matches.length===1?matches[0]:null;
+  if(matches.length!==1)return null;
+  const mode=matches[0];
+  if(mode.flag!=='confidence')return mode;
+  // A scene may narrow the enum, never add commands or arbitrary schema values.
+  const allowed=Array.isArray(options.reactions)?options.reactions:[];
+  return {...mode,values:mode.values.filter(v=>allowed.includes(v))};
+}
+function sceneReactions(last){
+  if(last?.role!=='user'||typeof last.content!=='string'||last.content.length>4000)return null;
+  const line=last.content.split('\n',1)[0];
+  if(!line.startsWith('Сцена: '))return null;
+  try{
+    const allowed=JSON.parse(line.slice('Сцена: '.length))?.confidence?.allowed;
+    return Array.isArray(allowed)?allowed:null;
+  }catch{return null;}
 }
 const TURN='Для обычной беседы, вопроса, сомнения, отказа или предложения без согласия ставь action=none. '+
   'Только при явной договорённости сейчас: go — вести к месту из списка (place = его точное название), '+
@@ -62,13 +85,15 @@ function prepare(body,clean,news){
     system+='\nСводка города (только для справки): '+news.slice(0,680);
   }
   const mode=dialogueMode(body);
+  const reactions=mode?.passive?sceneReactions(list.at(-1)):null;
+  if(kind==='dialogue'&&body.confidence===true&&!reactions)return null;
   if(kind==='dialogue'){
     const shape={reply:'1–2 коротких предложения',action:'none',place:''};
     if(mode)shape[mode.field]='none';
-    system+='\nВерни только JSON '+JSON.stringify(shape)+'. '+TURN;
-    if(mode)system+='\n'+mode.prompt+' При action, отличном от none, ставь '+mode.field+'=none.';
+    system+='\nВерни только JSON '+JSON.stringify(shape)+'. '+(mode?.passive?mode.prompt:TURN);
+    if(mode&&!mode.passive)system+='\n'+mode.prompt+' При action, отличном от none, ставь '+mode.field+'=none.';
   }else if(json)system+='\nОтветь только в запрошенном формате JSON.';
-  return {messages,kind,json,system,...(mode?{[mode.flag]:true}:{})};
+  return {messages,kind,json,system,...(mode?{[mode.flag]:true}:{}),...(reactions?{reactions}:{})};
 }
 function validated(result,request,clean){
   if(result.refused)return {error:'refused'};
@@ -82,11 +107,16 @@ function validated(result,request,clean){
   if(typeof obj.reply!=='string')return {error:'invalid'};
   const reply=clean(obj.reply).replace(/\s+/g,' ').trim();
   if(!/[\p{L}\d]/u.test(reply)||reply.length>380)return {error:'invalid'};
+  const mode=dialogueMode(request);
+  if(mode?.passive){
+    // Discard contradictory text as well as the instruction to move or reveal a locked branch.
+    if(obj.action!=='none'||obj.place!==''||!(obj.reaction==='none'||mode.values.includes(obj.reaction)))return {error:'invalid'};
+    return {text:JSON.stringify({reply,action:'none',place:'',reaction:obj.reaction})};
+  }
   const action=['follow','go','home','stop'].includes(obj.action)?obj.action:'none';
   const place=action==='go'&&typeof obj.place==='string'?clean(obj.place).trim().slice(0,80):'';
   const turn={reply,action:action==='go'&&!place?'none':action,place};
   // Only an explicit non-action may open a story. A malformed command is not consent.
-  const mode=dialogueMode(request);
   if(mode&&obj.action==='none'&&mode.values.includes(obj[mode.field]))turn[mode.field]=obj[mode.field];
   return {text:JSON.stringify(turn)};
 }

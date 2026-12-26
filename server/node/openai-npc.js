@@ -8,6 +8,10 @@ function dialogueFormat(mode){
   const properties={
     reply:{type:'string'},action:{type:'string',enum:['none','go','follow','stop','home']},place:{type:'string'}
   };
+  if(mode?.passive){
+    properties.action.enum=['none'];
+    properties.place.enum=[''];
+  }
   if(mode)properties[mode.field]={type:'string',enum:['none',...mode.values]};
   return {type:'json_schema',json_schema:{
     name:mode?.name||'resident_reply',strict:true,
