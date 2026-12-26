@@ -1,20 +1,22 @@
 'use strict';
 
+const {dialogueMode}=require('./npc-dialogue.js');
 const MODEL='gpt-6-luna';
 const LEGACY='gpt-4o-mini';
 const URL='https://api.openai.com/v1/chat/completions';
-function dialogueFormat(episodes){
+function dialogueFormat(mode){
   const properties={
     reply:{type:'string'},action:{type:'string',enum:['none','go','follow','stop','home']},place:{type:'string'}
   };
-  if(episodes)properties.beat={type:'string',enum:['none','a','b']};
+  if(mode)properties[mode.field]={type:'string',enum:['none',...mode.values]};
   return {type:'json_schema',json_schema:{
-    name:episodes?'resident_episode':'resident_reply',strict:true,
+    name:mode?.name||'resident_reply',strict:true,
     schema:{type:'object',additionalProperties:false,required:Object.keys(properties),properties}
   }};
 }
 
-async function complete({key,system,messages,json,maxTokens,kind,episodes,model=MODEL,signal,fetchImpl=fetch}){
+async function complete(options){
+  const {key,system,messages,json,maxTokens,kind,model=MODEL,signal,fetchImpl=fetch}=options;
   const dialogue=kind==='dialogue';
   const instruction=json&&!dialogue
     ?system+'\nЕсли запрошен JSON-массив, верни JSON-объект с одним полем "items", в котором лежит массив.'
@@ -30,7 +32,7 @@ async function complete({key,system,messages,json,maxTokens,kind,episodes,model=
       max_completion_tokens:maxTokens,
       ...(model===MODEL?{reasoning_effort:'none'}:{}),
       store:false,
-      ...(dialogue?{response_format:dialogueFormat(episodes===true)}:json?{response_format:{type:'json_object'}}:{})
+      ...(dialogue?{response_format:dialogueFormat(dialogueMode(options))}:json?{response_format:{type:'json_object'}}:{})
     })
   });
   if(!response.ok){

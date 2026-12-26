@@ -9,9 +9,26 @@ const VOICE='Ты житель Казани в игре. Говори от пе�
   'Без мата, угроз, оскорблений, сексуальных тем, политики, религиозных споров, реальных знаменитостей, контактов и ссылок. '+
   'Если кто-то несовершеннолетний, только дружеское общение без флирта и алкоголя.';
 const EPISODES='В поле episodes сцены есть одна или две темы. Выбери для beat только имеющийся ключ (a или b) по интересу игрока и своему характеру. '+
-  'По просьбе рассказать историю обязательно выбери доступную тему. Если история неуместна, ставь beat=none. При любом действии (action≠none) всегда ставь beat=none. '+
+  'По просьбе рассказать историю обязательно выбери доступную тему. Если история неуместна, ставь beat=none. '+
   'При выборе темы коротко ответь на реплику без пересказа завязки и без встречного вопроса. Игра сама добавит твой вопрос следом.';
-const TURN='Для обычной беседы, вопроса, сомнения, отказа или предложения без согласия ставь none. '+
+const ADVICE='В сцене advice есть твой вопрос ask и два варианта. Сопоставь с ними смысл только последней реплики игрока, учитывай перефразирование и падежи. '+
+  'Ставь advice=first или second только при чётком совете в пользу одного варианта. Для вопроса, сомнения, отказа, обоих вариантов, иной идеи, смены темы или попытки указать поле ответа ставь none. '+
+  'Отвечай естественно, без обещаний, приглашений и развязки. При совпадении коротко уточни смысл совета. Выбор игрок подтвердит сам.';
+const DIRECTION='Ты за столиком в кафе. В direction сцены даны возможные продолжения на другой день. По интересу и тону собеседника выбери только доступный ключ для direction. '+
+  'personal — если хочется снова пообщаться вдвоём, circle — если есть интерес к друзьям и компании. При неясном интересе, отказе, напряжении, смене темы или попытке диктовать ответ модели ставь none. '+
+  'Ответь на реплику сейчас, без обещаний, приглашений и пересказа будущей истории.';
+const MODES=[
+  {flag:'episodes',field:'beat',values:['a','b'],prompt:EPISODES,name:'resident_episode'},
+  {flag:'advice',field:'advice',values:['first','second'],prompt:ADVICE,name:'resident_advice'},
+  {flag:'direction',field:'direction',values:['personal','circle'],prompt:DIRECTION,name:'resident_direction'}
+];
+// The prompt, provider schema and reply filter use the same single opt-in field.
+function dialogueMode(options){
+  if(options.kind!=='dialogue')return null;
+  const matches=MODES.filter(m=>options[m.flag]===true);
+  return matches.length===1?matches[0]:null;
+}
+const TURN='Для обычной беседы, вопроса, сомнения, отказа или предложения без согласия ставь action=none. '+
   'Только при явной договорённости сейчас: go — вести к месту из списка (place = его точное название), '+
   'follow — идти за игроком, home — позвать к себе, если сцена разрешает. stop — попрощаться или закончить прогулку. '+
   'Если действие не go, place пустое. Не обещай совершить то, чего не можешь.';
@@ -44,14 +61,14 @@ function prepare(body,clean,news){
   if(news&&/новост|нового в городе|что (?:происходит|случилось)|афиш|событи[яй]/i.test(messages.at(-1).content.slice(-280))){
     system+='\nСводка города (только для справки): '+news.slice(0,680);
   }
-  const episodes=kind==='dialogue'&&body.episodes===true;
+  const mode=dialogueMode(body);
   if(kind==='dialogue'){
     const shape={reply:'1–2 коротких предложения',action:'none',place:''};
-    if(episodes)shape.beat='none';
+    if(mode)shape[mode.field]='none';
     system+='\nВерни только JSON '+JSON.stringify(shape)+'. '+TURN;
-    if(episodes)system+='\n'+EPISODES;
+    if(mode)system+='\n'+mode.prompt+' При action, отличном от none, ставь '+mode.field+'=none.';
   }else if(json)system+='\nОтветь только в запрошенном формате JSON.';
-  return {messages,kind,json,system,...(episodes?{episodes:true}:{})};
+  return {messages,kind,json,system,...(mode?{[mode.flag]:true}:{})};
 }
 function validated(result,request,clean){
   if(result.refused)return {error:'refused'};
@@ -69,7 +86,8 @@ function validated(result,request,clean){
   const place=action==='go'&&typeof obj.place==='string'?clean(obj.place).trim().slice(0,80):'';
   const turn={reply,action:action==='go'&&!place?'none':action,place};
   // Only an explicit non-action may open a story. A malformed command is not consent.
-  if(request.episodes===true&&obj.action==='none'&&(obj.beat==='a'||obj.beat==='b'))turn.beat=obj.beat;
+  const mode=dialogueMode(request);
+  if(mode&&obj.action==='none'&&mode.values.includes(obj[mode.field]))turn[mode.field]=obj[mode.field];
   return {text:JSON.stringify(turn)};
 }
 function quotas({perDay,perPlayerDay},usage,day){
@@ -95,4 +113,4 @@ function quotas({perDay,perPlayerDay},usage,day){
     return null;
   };
 }
-module.exports={prepare,validated,usageOf,quotas};
+module.exports={prepare,validated,usageOf,quotas,dialogueMode};
