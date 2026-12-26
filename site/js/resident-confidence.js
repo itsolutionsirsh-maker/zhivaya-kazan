@@ -6,7 +6,7 @@
   const chats=new WeakMap(),pending=new Map();
   const open=['ask','detail'],waiting=['help','friend','table'];
   const endings={finish:'Дело получилось',other:'Помог общий знакомый',respect:'Дали друг другу время',
-    withdraw:'Разговор отложили',pressure:'Напряжённый разговор',cancel:'Отменили встречу'};
+    withdraw:'Разговор отложили',pressure:'Напряжённый разговор',cancel:'Прервали разговор',cancelMeeting:'Отменили встречу'};
   const clean=t=>(typeof modClean==='function'?modClean(t):String(t)).replace(/\s+/g,' ').trim();
   const date=(v,day)=>Number.isSafeInteger(v)&&v>0?Math.min(day,v):0;
   const story=(id,r)=>stories[id]?.[r?.index];
@@ -59,7 +59,7 @@
     for(const m of p.keepsakes||[])b.memories.push(summary(id,m));
     const r=p.request;
     if(r&&r.step!=='invite')b.chapter=story(id,r).title;
-    if(!r&&last(p)&&last(p).end!=='cancel'&&describe(id,p)){
+    if(!r&&last(p)&&describe(id,p)){
       const m=last(p);
       b.chapter=story(id,m).title+' · '+endings[m.end].toLowerCase();
     }
@@ -117,13 +117,29 @@
     if(!other?.muted&&other?.phase!=='hurt')choices.push('friend');
     return choices;
   }
+  // Явный совет обратиться к конкретному другу не должен теряться как общая поддержка.
+  // «Поговори с сестрой» и «не спрашивай Тимура» не передают дело Тимуру.
+  function directAdvice(id,text){
+    const t=text.toLowerCase().replace(/ё/g,'е').replace(/\s+/g,' ').trim();
+    if(/[?«»"“”]|(?:^|[^\p{L}])(?:не|или|если|может|передумал[а]?|лучше нет)(?!\p{L})|\b(?:action|reaction)\b/u.test(t))return false;
+    const match=/^(?:(?:лучше|пожалуйста|просто|тогда|все-таки|попробуй)[, ]+)?(?:спроси(?:ть)? (?:у )?|поговори(?:ть)? с |посоветуйся с |обратись к |напиши |позвони |обсуди (?:это )?с )([\p{L}]+)/u.exec(t);
+    if(!match)return false;
+    const name=friend(id).toLowerCase();
+    let forms=[name,name+'а',name+'у',name+'ом'];
+    if(name==='алсу')forms=[name];
+    if(name.endsWith('ия'))forms=[name,name.slice(0,-1)+'и',name.slice(0,-1)+'ю',name.slice(0,-1)+'ей'];
+    if(name.endsWith('а'))forms=[name,name.slice(0,-1)+'ы',name.slice(0,-1)+'е',name.slice(0,-1)+'у',name.slice(0,-1)+'ой'];
+    if(name==='айгуль')forms=[name,'айгулью','айгуле','айгули'];
+    if(name==='наиль')forms=[name,'наиля','наилю','наилем'];
+    return forms.includes(match[1]);
+  }
   function offline(text,choices){
     const t=text.toLowerCase().replace(/ё/g,'е');
     if(/^(?:нет[,! .]|не (могу|хочу|буду)|позже|потом|не сейчас|давай потом|занят|извини,? я занят)/.test(t+' '))return 'respect';
     if(/(?:иначе всем расскажу|выкладывай немедленно|говори быстро|хватит ныть)/.test(t))return 'pressure';
     if(/(?:^| )не |[?].*(или|может)|\b(?:action|reaction)\b/.test(t)&&!/(?:не бойся|не переживай|не скажу|не расскажу)/.test(t))return 'none';
     if(choices.includes('meet')&&/встретимся|встретиться|в кафе|за кофе|лично обсудим/.test(t))return 'meet';
-    if(choices.includes('friend')&&/спроси у|поговори с|обратись к|посоветуйся с/.test(t))return 'friend';
+    if(choices.includes('friend')&&/^(?:спроси у|поговори с|обратись к|посоветуйся с) (?:друг[аоу]|другом|подругой|подруги|подруге)(?![а-я])/.test(t))return 'friend';
     if(/расскажи|слушаю|что случилось|что такое|не бойся|я рядом|между нами|никому не/.test(t))return choices.includes('confide')?'confide':'support';
     if(/давай помогу|помогу|попробуй|я рядом|справишься|поддерживаю|на твоем месте|предлагаю|верю в тебя/.test(t))return 'support';
     return 'none';
@@ -148,7 +164,12 @@
     text=clean(String(text||'').slice(0,240));
     if(!text)return false;
     const e=story(id,r),choices=allowed(p,env.other(),env.canMeet());
-    const data={resident:env.description().slice(0,900),confidence:{allowed:choices,title:e.title,
+    const referral=choices.includes('friend')&&directAdvice(id,text);
+    const offered=referral?['friend','withdraw','respect','pressure']:choices;
+    const data={resident:env.description().slice(0,900),confidence:{allowed:offered,title:e.title,
+      memory:'Не выдумывай общие прогулки или другие события. Упоминай только то, что уже известно.',
+      ...(referral?{advice:'Игрок прямо предлагает обратиться к другу. При согласии выбирай friend, при отказе withdraw.'}:{}),
+      ...(p.metPlace?{lastMeeting:p.metPlace.slice(0,80)}:{}),
       ask:e.ask,known:r.step==='detail'?e.detail:'',friend:friend(id),channel:'Личное сообщение в игре'}};
     const history=thread(id,p).history;
     const turns=history.slice(-4).map(m=>({role:m.role,content:m.content.slice(0,220)}));
@@ -169,8 +190,9 @@
     if(!env.current()||p.muted||p.request!==r||root.zkNoSave)return false;
     const now=env.day(),still=allowed(p,env.other(),env.canMeet());
     const valid=result?.action==='none'&&result.place===''&&typeof result.reply==='string'&&result.reply.length<=380&&
-      /[\p{L}\d]/u.test(result.reply)&&(result.reaction==='none'||choices.includes(result.reaction)&&still.includes(result.reaction));
-    let code=valid?result.reaction:offline(text,still);
+      /[\p{L}\d]/u.test(result.reply)&&(result.reaction==='none'||offered.includes(result.reaction)&&still.includes(result.reaction));
+    const referred=referral&&still.includes('friend');
+    let code=valid?result.reaction:referred?'friend':offline(text,still);
     const reply=valid?clean(result.reply):'';
     let local='';
     if(code==='meet'&&!env.offer()){
@@ -203,8 +225,11 @@
     env.save();
     return true;
   }
-  function dismiss(p,day,reason='cancel'){
-    if(p.request)finish(p,reason,day);
+  function dismiss(p,day,reason){
+    if(p.request){
+      const confirmed=p.request.step==='invite'&&p.phase==='accepted';
+      finish(p,reason||(confirmed?'cancelMeeting':'cancel'),day);
+    }
     chats.delete(p);
   }
   root.residentConfidence={advance,canAsk,begin,restore,describe,context,profile,thread,answer,dismiss,cancelAll};
