@@ -103,12 +103,13 @@
   function purchase(it){
     if(!window.citySpend||typeof player==='undefined')return;
     const reward=rewardSet().has(it.id);
-    const r=citySpend.stylePurchase({money:player.money||0,inv:typeof invList==='function'?invList():[],wear:typeof wearState==='function'?wearState():{}},it,reward);
+    const ferzFree=typeof ferzOn==='function'&&ferzOn();
+    const r=citySpend.stylePurchase({money:ferzFree?Math.max(player.money||0,1e9):player.money||0,inv:typeof invList==='function'?invList():[],wear:typeof wearState==='function'?wearState():{}},it,reward);
     if(r.err==='funds'){due=r.need;paint();return;}
     if(!r.ok){due=0;paint();return;}
     due=0;
     if(typeof styleTryStop==='function')styleTryStop();
-    player.money=r.money;
+    player.money=ferzFree?(player.money||0):r.money;
     const on=typeof invAdd==='function'?invAdd(it):false;
     if(typeof progSave==='function')progSave();
     if(typeof saveState==='function')saveState();

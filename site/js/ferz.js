@@ -1,6 +1,10 @@
 // Ферзь — хан на чёрном Урусе, номера ХАН 999. Живёт своим днём: дом на Федосеевской,
 // дорогие столы, бары, клубы и прогулки. Охрана рядом. Сам подходит поговорить.
 // Статус игрока (свой Урус) — player.ferzTill, покупка как раньше.
+const FERZ_PRICE=500; // настоящих ₽ в сутки
+function ferzUnlimited(){return ferzOn();}
+function ferzLacks(price){return !ferzOn()&&(player.money||0)<price;}
+function ferzCharge(price){if(ferzOn())return 0;player.money-=price;return price;}
 const FERZ={car:null,man:null,guards:[],memory:[],lifeNode:-1,goalKey:'',parked:false,arrived:false,approach:null,remote:null,serverAt:0,greetId:0,warnAt:0,warnEvent:0,homeXY:null,localBucket:-1};
 function ferzOn(){return !!(player&&player.ferzTill&&player.ferzTill>Date.now());}
 function ferzGrant(ms){player.ferzTill=Date.now()+Math.max(60000,ms||86400000);if(typeof saveState==='function')saveState();return player.ferzTill;}
@@ -47,8 +51,9 @@ function ferzTalkOpen(){const ap=FERZ.approach,w=FERZ.man;if(!w||!ferzApproachMi
 function ferzPersona(){const p=typeof makePersona==='function'?makePersona('resident'):{name:'Ферзь',clothes:'#141414',skin:'#E8C4A0',hair:'#111',memory:[],pants:'#111',hairStyle:0};
   p.name='Ферзь';p.age=34;p.female=false;p.job='казанский хан, Урус ХАН 999';p.clothes='#141414';p.pants='#1A1408';p.hair='#111';p.hairStyle=0;
   p.ferz=true;p.mood='отличное';p.trait='авторитетный, расслабленный, щедрый на понты';
-  p.ctx='Ты Ферзь. Дом на Федосеевской, 36. Ешь только в дорогих местах. Охрана рядом: к тебе не подходят, говоришь ты сам. Коротко, по-казански, без мата и угроз. Не обещай идти за собеседником и не зови к себе.';
-  p.lines=['Слушаю.','Говори короче.','ХАН 999, и этого достаточно.','Нормально сидим.','Охрана рядом, ты говори.'];
+  p.trait='расслабленный, щедрый, весёлый, кайфует по жизни';
+  p.ctx='Ты Ферзь, казанский хан. Дом на Федосеевской, 36. Ты кайфуешь по жизни и делаешь что хочешь: рестораны, чайханы, бары, лаунжи, клубы — у тебя безлимит на всё. Охрана рядом и не пускает вплотную, но написать тебе может любой, и ты отвечаешь охотно и по-доброму. Коротко, по-казански, без мата и угроз. Не обещай идти за собеседником и не зови к себе.';
+  p.lines=['Слушаю, дорогой. Как настроение?','Пиши, я как раз отдыхаю.','ХАН 999 на связи. Что нового?','Нормально сидим.','Кайфую потихоньку. А ты как?'];
   p.memory=FERZ.memory;return p;}
 function ferzGuardPersona(i){const p=typeof makePersona==='function'?makePersona('guard'):{name:'Охрана',clothes:'#141414',memory:[],pants:'#111'};
   p.name='Охрана';p.age=28+i;p.female=false;p.job='охрана Ферзя';p.clothes='#141414';p.pants='#111';p.hair='#111';p.hairStyle=0;p.role='guard';return p;}
@@ -89,7 +94,7 @@ function ferzManGo(x,y){const w=FERZ.man;if(!w)return;
 function ferzSyncPlan(){const Life=ferzLife();if(!Life)return;
   let s=Life.slot(ferzNow());
   const remote=FERZ.remote&&FERZ.remote.plan;
-  if(remote&&remote.until>Date.now()){const p=Life.place(remote.id);if(p&&p.kind===s.kind)s=Object.assign({},s,{place:p,src:remote.src||'llm',until:remote.until});}
+  if(remote&&remote.until>Date.now()){const p=Life.place(remote.id);if(p&&s.kind!=='home'&&(Life.leisure?Life.leisure(p):p.kind===s.kind||p.kind===s.place.kind))s=Object.assign({},s,{place:p,kind:p.kind,src:remote.src||'llm',until:remote.until});}
   if(FERZ.slot&&FERZ.slot.place&&s.place&&FERZ.slot.place.id!==s.place.id){FERZ.arrived=false;FERZ.parked=false;FERZ.goalKey='';}
   FERZ.slot=s;}
 function ferzSyncApproach(){const Life=ferzLife();if(!Life)return;
@@ -174,6 +179,8 @@ function ferzTick(){try{ferzPlayerRide();}catch(e){}
   if(typeof scene!=='undefined'&&scene==='interior'){ferzSyncInside();ferzChatRange();return;}
   ferzOnFoot(tgt);ferzPin();ferzHi();ferzChatRange();}
 function ferzChatRange(){if(typeof chatNpc==='undefined'||!chatNpc||!(chatNpc.ferzMan||(chatNpc.p&&chatNpc.p.ferz)))return;
+  if(FERZ.chatFar){const at=ferzWhere();const d=at?ferzWriteDist():Infinity;
+    if(d>(at&&at.inside?FERZ_WRITE_IN+3:FERZ_WRITE_M+30)&&typeof closeChat==='function')closeChat();return;}
   const near=scene==='interior'?dist(chatNpc.x,chatNpc.y,player.ix,player.iy)<3.2:!!(FERZ.man&&dist(FERZ.man.x,FERZ.man.y,player.x,player.y)<12);
   if(!near&&typeof closeChat==='function')closeChat();}
 function ferzPlayerAction(){if(!ferzOn()||!player.vehicle||player.vehicle.kind!=='own')return null;
@@ -183,18 +190,55 @@ function ferzPlayerAction(){if(!ferzOn()||!player.vehicle||player.vehicle.kind!=
 function ferzPlayerRide(){const w=FERZ.playerGuest;if(!w)return;FERZ.playerT=(FERZ.playerT||0)+1;
   if(!player.vehicle||!ferzOn()||FERZ.playerT>40){w.ferzRide=false;if(w.state==='companion')w.state='idle';w.x=player.x+2;w.y=player.y;const t='Спасибо, что прокатил.';w.say={t,ttl:5};addEvent(`${w.p.name}: ${t}`,'say');FERZ.playerGuest=null;return;}
   w.x=player.x-(player.hy||0)*0.2;w.y=player.y+(player.hx||0)*0.2;w.state='companion';}
-function ferzOpenTalk(){const w=FERZ.man||(interior&&interior.npcs&&interior.npcs.find(n=>n.ferzMan));if(!w||typeof openChat!=='function')return;openChat(w);}
-function ferzAction(){if(typeof scene==='undefined'||player.busy)return null;
-  if(scene==='city'){if(!FERZ.man||!ferzApproachMine(FERZ.approach))return null;const d=dist(FERZ.man.x,FERZ.man.y,player.x,player.y);if(d>9)return null;return {d,label:'Ответить Ферзю',run:ferzOpenTalk};}
-  if(scene==='interior'&&interior){const man=interior.npcs&&interior.npcs.find(n=>n.ferzMan);if(!man||!ferzApproachMine(FERZ.approach))return null;
-    const d=dist(man.x,man.y,player.ix,player.iy);if(d>2.2)return null;return {d,label:'Ответить Ферзю',run:ferzOpenTalk};}
+// Написать Ферзю можно в любой момент с разумной дистанции: охрана по-прежнему не пускает вплотную.
+const FERZ_WRITE_M=60,FERZ_WRITE_IN=9;
+function ferzInsideMan(){return typeof scene!=='undefined'&&scene==='interior'&&interior&&interior.npcs?interior.npcs.find(n=>n.ferzMan)||null:null;}
+function ferzWhere(){
+  if(typeof scene!=='undefined'&&scene==='interior'){const m=ferzInsideMan();return m?{x:m.x,y:m.y,inside:true}:null;}
+  if(FERZ.man&&walkers.includes(FERZ.man))return {x:FERZ.man.x,y:FERZ.man.y};
+  if(FERZ.car&&cars.includes(FERZ.car))return {x:FERZ.car.x,y:FERZ.car.y};
+  const slot=FERZ.slot;if(slot&&slot.place){const xy=ferzPlaceXY(slot.place);return {x:xy[0],y:xy[1]};}
   return null;}
+function ferzWriteDist(){const at=ferzWhere();if(!at||!player)return Infinity;
+  if(at.inside)return dist(at.x,at.y,player.ix,player.iy);
+  return dist(at.x,at.y,player.x,player.y);}
+function ferzCanWrite(){const at=ferzWhere();if(!at)return false;return ferzWriteDist()<=(at.inside?FERZ_WRITE_IN:FERZ_WRITE_M);}
+function ferzProxy(){if(!FERZ.proxy){const p=ferzPersona();FERZ.proxy={p,x:player.x,y:player.y,hx:0,hy:1,ferzMan:true,ferzProxy:true,state:'idle',memory:p.memory,ttl:1e9};}
+  const at=ferzWhere();if(at){FERZ.proxy.x=at.x;FERZ.proxy.y=at.y;}FERZ.proxy.p.memory=FERZ.memory;FERZ.proxy.memory=FERZ.memory;return FERZ.proxy;}
+function ferzChatBody(){if(typeof scene!=='undefined'&&scene==='interior'){const m=ferzInsideMan();if(m)return m;}
+  if(FERZ.man&&walkers.includes(FERZ.man))return FERZ.man;
+  return ferzProxy();}
+function ferzOpenTalk(){const w=ferzChatBody();if(!w||typeof openChat!=='function')return;
+  FERZ.chatFar=true;openChat(w);}
+function ferzWrite(){if(!player||player.busy)return;if(!ferzCanWrite()){if(typeof setHint==='function')setHint('Ферзь далеко. Подойдите ближе к его Урусу или к заведению, где он сейчас, — и можно написать.');return;}
+  ferzOpenTalk();}
+function ferzTap(wx,wy){if(typeof scene==='undefined'||scene!=='city'||!player||player.busy)return false;
+  const z=typeof cam!=='undefined'&&cam.z||1,hit=Math.max(3,22/z);
+  let best=Infinity;
+  if(FERZ.man&&walkers.includes(FERZ.man))best=Math.min(best,dist(FERZ.man.x,FERZ.man.y,wx,wy));
+  if(FERZ.car&&cars.includes(FERZ.car))best=Math.min(best,dist(FERZ.car.x,FERZ.car.y,wx,wy)-1.5);
+  for(const g of FERZ.guards||[])if(walkers.includes(g))best=Math.min(best,dist(g.x,g.y,wx,wy));
+  const slot=FERZ.slot;
+  if(FERZ.arrived&&slot&&slot.place&&/^(eat|bar|club)$/.test(slot.kind)){const xy=ferzPlaceXY(slot.place);best=Math.min(best,dist(xy[0],xy[1],wx,wy));}
+  if(!(best<hit))return false;
+  if(!ferzCanWrite()){if(typeof setHint==='function')setHint('👑 Ферзь далеко. Подойдите ближе — и можно ему написать.');return true;}
+  ferzOpenTalk();return true;}
+function ferzTapInside(x,y){if(typeof scene==='undefined'||scene!=='interior'||!player||player.busy)return false;
+  const m=ferzInsideMan();if(!m)return false;
+  let best=dist(m.x,m.y,x,y);for(const n of interior.npcs)if(n.ferzGuard)best=Math.min(best,dist(n.x,n.y,x,y));
+  if(!(best<1.1))return false;ferzOpenTalk();return true;}
+function ferzAction(){if(typeof scene==='undefined'||player.busy)return null;
+  if(scene!=='city'&&scene!=='interior')return null;
+  const at=ferzWhere();if(!at)return null;const d=ferzWriteDist();
+  if(d>(at.inside?FERZ_WRITE_IN:FERZ_WRITE_M))return null;
+  const mine=ferzApproachMine(FERZ.approach)&&(at.inside?d<3:d<12);
+  return {d,label:mine?'Ответить Ферзю':'Написать Ферзю',run:ferzOpenTalk};}
 function ferzCard(){const on=ferzOn();const left=on?Math.max(1,Math.round((player.ferzTill-Date.now())/3600000))+' ч':'не куплен';
-  const text=on?`Статус ваш ещё ${left}. Чёрный Урус, номера ХАН 999, пробки объезжаете. Девушки рядом могут попросить прокатить.`
-    :'1 000 ₽ в сутки. Свой чёрный Урус, номера ХАН 999, пробки не ваши. Девушки сами просят прокатить — или вы зовёте.';
+  const text=on?`Статус ваш ещё ${left}. Безлимит на всё в игре: покупки в барах, ресторанах и магазинах не списывают игровые деньги. Чёрный Урус, номера ХАН 999, пробки объезжаете. Девушки рядом могут попросить прокатить.`
+    :'500 ₽ в сутки. Безлимит на всё в игре: бары, рестораны, магазины и другие покупки — игровые деньги не списываются. Свой чёрный Урус, номера ХАН 999, пробки не ваши. Девушки сами просят прокатить — или вы зовёте.';
   const choices=[{t:'Понятно',run:()=>{}}];
-  if(!on)choices.unshift({t:'Стать Ферзем · 1 000 ₽',primary:true,run:()=>{
-    if(typeof payResume==='function'){payResume();const s=document.getElementById('shopSum');if(s){s.value='1000';s.dispatchEvent(new Event('input'));}}
+  if(!on)choices.unshift({t:'Стать Ферзем · 500 ₽',primary:true,run:()=>{
+    if(typeof payResume==='function'){payResume();const s=document.getElementById('shopSum');if(s){s.value=String(FERZ_PRICE);s.dispatchEvent(new Event('input'));}}
     else setHint('Пополнение откроется в меню.');
   }});
   if(typeof sitCard==='function')sitCard({icon:'👑',title:'Статус Ферзя',text,ttl:0,choices});
@@ -229,5 +273,7 @@ if(typeof Car==='function'&&Car.prototype.newGoal&&!Car.prototype.newGoal.ferz){
   const wrapped=function(goalNode){if(this.ferz&&(goalNode==null||goalNode<0)&&FERZ.lifeNode>=0)goalNode=FERZ.lifeNode;return g0.call(this,goalNode);};
   wrapped.ferz=1;Car.prototype.newGoal=wrapped;
   const p0=Car.prototype.pickNode;Car.prototype.pickNode=function(){if(this.ferz){const n=FERZ.lifeNode;if(n>=0&&world.nodes[n]){this.x=world.nodes[n][0];this.y=world.nodes[n][1];return n;}return this.node;}return p0.call(this);};}
-window.ferzOn=ferzOn;window.ferzGrant=ferzGrant;
+window.ferzOn=ferzOn;window.ferzGrant=ferzGrant;window.ferzTap=ferzTap;window.ferzTapInside=ferzTapInside;window.ferzWrite=ferzWrite;window.ferzCanWrite=ferzCanWrite;
+window.ferzUnlimited=ferzUnlimited;window.ferzLacks=ferzLacks;window.ferzCharge=ferzCharge;window.FERZ_PRICE=FERZ_PRICE;
+if(typeof closeChat==='function'&&!closeChat._ferzFar){const c0=closeChat;const cw=function(){FERZ.chatFar=false;return c0.apply(this,arguments);};cw._ferzFar=1;closeChat=cw;window.closeChat=cw;}
 window.ferzDebugApproach=function(){const Life=ferzLife();if(!Life)return;const until=Date.now()+Life.BUDGET.approachHoldMs;FERZ.debugUntil=until;FERZ.approach={id:'local',x:player.x,y:player.y,until,line:Life.line(Date.now()),name:player.name||''};FERZ.greetId=0;FERZ.parked=false;FERZ.goalKey='';};

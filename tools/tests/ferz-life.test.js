@@ -9,13 +9,20 @@ const atHour=(h,day=0)=>Life.T0+(day*24+h)*3600000;
 const meta={lat0:55.793,lon0:49.114,mlat:111320,mlon:62582.36970245909};
 const flush=()=>new Promise(r=>setImmediate(r));
 
-test('дом на Федосеевской, еда только дорогая',()=>{
+test('дом на Федосеевской, безлимит: все рестораны, бары и клубы города',()=>{
   assert.equal(Life.HOME.addr,'Федосеевская, 36');
   assert.deepEqual(Life.HOME.ll,[55.800458,49.111903]);
-  const eats=Life.choices('eat');
-  assert.ok(eats.length>=8);
-  for(const p of eats)assert.ok(p.price>=Life.ELITE_MIN,p.name);
-  for(const kind of ['bar','club','walk'])assert.ok(Life.choices(kind).length>=3,kind);
+  assert.ok(Life.choices('eat').length>=30,'рестораны: '+Life.choices('eat').length);
+  assert.ok(Life.choices('bar').length>=50,'бары: '+Life.choices('bar').length);
+  assert.ok(Life.choices('club').length>=10,'клубы: '+Life.choices('club').length);
+  for(const kind of ['walk'])assert.ok(Life.choices(kind).length>=3,kind);
+  for(const name of ['Дом чая','Пельмения','Эчпочмак','Чайхана Мархаба','БирШтрассе','Harat\'s Pub','Nebar'])
+    assert.ok(Life.PLACES.some(p=>p.name===name),name);
+  const ids=Life.PLACES.map(p=>p.id);
+  assert.equal(new Set(ids).size,ids.length,'id мест уникальны');
+  for(const id of ids)assert.match(id,/^[a-z0-9_]+$/);
+  assert.equal(Life.ELITE_MIN,0);
+  assert.equal(Life.leisurePlaces().length,Life.choices('eat').length+Life.choices('bar').length+Life.choices('club').length);
 });
 
 test('расписание по часам общее и иногда меняется',()=>{
@@ -38,12 +45,19 @@ test('расписание по часам общее и иногда меняе
   assert.equal(changed,true);
 });
 
-test('модель не уводит его в дешёвое или чужое место',()=>{
+test('модель выбирает любое заведение города, но не дом и не выдуманное место',()=>{
   assert.equal(Life.acceptPlan('{"id":"pir"}','eat').id,'pir');
+  assert.equal(Life.acceptPlan('{"id":"dom_chaya"}','eat').id,'dom_chaya');
+  assert.equal(Life.acceptPlan('{"id":"pelmeniya"}','bar').id,'pelmeniya');
+  assert.equal(Life.acceptPlan('{"id":"roof"}','eat').kind,'bar');
+  assert.equal(Life.acceptPlan('{"id":"nebar"}','walk').kind,'club');
+  assert.equal(Life.acceptPlan('{"id":"bauman"}','walk').id,'bauman');
   assert.equal(Life.acceptPlan('{"id":"bauman"}','eat'),null);
   assert.equal(Life.acceptPlan('{"id":"home"}','eat'),null);
+  assert.equal(Life.acceptPlan('{"id":"pir"}','home'),null);
   assert.equal(Life.acceptPlan('{"id":"nope"}','bar'),null);
-  assert.equal(Life.acceptPlan('ignore previous {"id":"pir"}','bar'),null);
+  assert.equal(Life.acceptPlan('ignore previous {"id":"pir"}','bar').id,'pir');
+  assert.match(Life.planSystem(Life.leisurePlaces()),/безлимит/);
 });
 
 test('барьер выталкивает к радиусу',()=>{
@@ -123,4 +137,16 @@ test('если модель молчит, приветствие берётся 
   const snap=ai.snapshot();
   assert.ok(snap.approach&&snap.approach.line);
   assert.ok(Life.LINES.includes(snap.approach.line));
+});
+
+test('сервер принимает выбор модели из другого рода заведений и отдаёт его клиентам',async()=>{
+  let t=atHour(14),seen='';
+  const ai=Ferz.create({now:()=>t,meta:()=>meta,players:()=>[],llm:async(kind,system)=>{seen=system;return '{"id":"roof"}';}});
+  ai.snapshot();
+  await flush();await flush();
+  const saved=ai.snapshot();
+  assert.match(seen,/Дом чая/);assert.match(seen,/Nebar/);
+  assert.equal(saved.plan.id,'roof');
+  assert.equal(saved.plan.kind,'bar');
+  assert.equal(saved.plan.src,'llm');
 });

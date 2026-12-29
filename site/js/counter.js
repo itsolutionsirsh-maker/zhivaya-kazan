@@ -232,8 +232,8 @@ function counterFulfill(w,place,o){
       setTimeout(()=>{if(typeof closeChat==='function'&&typeof chatNpc!=='undefined'&&chatNpc)closeChat();openOwnRoom();},400);
       return 'Ключ уже у вас, второй раз не беру. Провожаю в номер.';
     }
-    if(player.money<o.price)return `«${o.short}» — ${fmtMoney(o.price)}. На карте ${fmtMoney(player.money)}, не хватает ${fmtMoney(o.price-player.money)}. Как будет сумма — скажите «беру», оформлю сразу.`;
-    player.money-=o.price;
+    if(player.money<o.price&&!(typeof ferzOn==='function'&&ferzOn()))return `«${o.short}» — ${fmtMoney(o.price)}. На карте ${fmtMoney(player.money)}, не хватает ${fmtMoney(o.price-player.money)}. Как будет сумма — скажите «беру», оформлю сразу.`;
+    if(!(typeof ferzOn==='function'&&ferzOn()))player.money-=o.price;
     counterLock=Date.now()+2000;
     addEvent(`«${place.name}»: ${o.title} −${fmtMoney(o.price)}. На карте ${fmtMoney(player.money)}`,'say');
     setTimeout(()=>{if(typeof closeChat==='function'&&typeof chatNpc!=='undefined'&&chatNpc)closeChat();counterEnterStay(it,o);},650);
@@ -261,8 +261,8 @@ function counterFulfill(w,place,o){
     return (she?line:line.replace('Записала','Записал').replace('приняла','принял'));
   }
   if(o.price>0){
-    if(player.money<o.price)return `«${o.short}» стоит ${fmtMoney(o.price)}. На карте ${fmtMoney(player.money)} — не хватает ${fmtMoney(o.price-player.money)}.`;
-    player.money-=o.price;
+    if(player.money<o.price&&!(typeof ferzOn==='function'&&ferzOn()))return `«${o.short}» стоит ${fmtMoney(o.price)}. На карте ${fmtMoney(player.money)} — не хватает ${fmtMoney(o.price-player.money)}.`;
+    if(!(typeof ferzOn==='function'&&ferzOn()))player.money-=o.price;
   }
   counterEffect(o);
   addEvent(`«${place.name}»: ${o.title}${o.price?' −'+fmtMoney(o.price):''}`,'say');
@@ -341,8 +341,8 @@ function counterInstall(){
       if(typeof staySame==='function'&&staySame(it.name))return {label:'В свой номер',run:()=>openOwnRoom()};
       const h=counterHotel(it.name),p=h.price;
       return {label:`Снять стандарт · ${fmtMoney(p)}`,run:()=>{
-        if(player.money<p){setHint(`Нужно ${fmtMoney(p)}`);return;}
-        player.money-=p;addEvent(`«${it.name}»: стандарт −${fmtMoney(p)}`,'say');
+        if(player.money<p&&!(typeof ferzOn==='function'&&ferzOn())){setHint(`Нужно ${fmtMoney(p)}`);return;}
+        if(!(typeof ferzOn==='function'&&ferzOn()))player.money-=p;addEvent(`«${it.name}»: стандарт −${fmtMoney(p)}`,'say');
         counterEnterStay(it,{id:'std',title:'стандарт',price:p,style:h.style||'classic'});
       }};
     }

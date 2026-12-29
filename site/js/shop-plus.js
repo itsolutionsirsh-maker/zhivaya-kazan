@@ -5,8 +5,8 @@
   function priceText(n){return typeof fmtGame==='function'?fmtGame(n):n+' игровых ₽';}
   function buy(id){
     const c=COSMETICS.find(x=>x.id===id);if(!c||has(id))return;
-    if((player.money||0)<c.price){setHint('Не хватает '+priceText(c.price));return;}
-    player.money-=c.price;player.cosmetics=player.cosmetics||{};player.cosmetics[id]=1;
+    if((player.money||0)<c.price&&!(typeof ferzOn==='function'&&ferzOn())){setHint('Не хватает '+priceText(c.price));return;}
+    if(!(typeof ferzOn==='function'&&ferzOn()))player.money-=c.price;player.cosmetics=player.cosmetics||{};player.cosmetics[id]=1;
     addEvent('Купили: '+c.name,'say');saveState();if(typeof pushPresence==='function')pushPresence();paint();
   }
   function paint(){

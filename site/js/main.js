@@ -240,7 +240,7 @@ function venueDoor(label,src){
   if(free<=0)return {label:label+' · мест нет',run:()=>{const msg='Пока нет места: внутри уже '+cap+'. Подождите на улице.';addEvent(msg);setHint(msg);}};
   return {label:label+' · свободно '+free,run:()=>enterInterior(src)};
 }
-function spend(amount,fn){if(player.money<amount){setHint(`Не хватает денег: нужно ${amount} ₽`);return;}player.money-=amount;fn();}
+function spend(amount,fn){if(typeof ferzOn==='function'&&ferzOn()){fn();return;}if(player.money<amount){setHint(`Не хватает денег: нужно ${amount} ₽`);return;}player.money-=amount;fn();}
 // спать — вечером и ночью (с 21:00 до 7:00) или когда совсем устали; часы общие, поэтому сон не перематывает время, а возвращает силы
 function canSleep(){const h=(clock.minutes/60)%24;return h>=21||h<7||player.energy<35;}
 function sleep(h){if(!canSleep()){setHint('Спать пока рано: лечь можно с 21:00 до 7:00 или когда совсем нет сил');return false;}
@@ -555,9 +555,11 @@ canvas.addEventListener('pointerup',e=>{ptrs.delete(e.pointerId);if(pinch){if(pt
     if(prop&&Math.abs(x-prop.x)<.65&&Math.abs(y-prop.y)<.65&&dist(player.ix,player.iy,prop.x,prop.y)<1.9){
       player.iwp=null;window.cityCafeStories.openSolo(prop.story);return;
     }
+    if(typeof ferzTapInside==='function'&&ferzTapInside(x,y))return;
     player.iwp=[x,y];return;}
   const wx=cam.x+(e.clientX-innerWidth/2)/cam.z,wy=cam.y+(e.clientY-innerHeight/2)/cam.z;
   if(scene==='city'&&window.cityStatues?.tap(wx,wy))return;
+  if(scene==='city'&&typeof ferzTap==='function'&&ferzTap(wx,wy))return;
   if(scene==='city')showLook(e.clientX,e.clientY,1600);
   if(pickingDest){pickDestAt(wx,wy);return;}
   if(typeof pickingHome!=='undefined'&&pickingHome){claimHomeAt(wx,wy);return;}

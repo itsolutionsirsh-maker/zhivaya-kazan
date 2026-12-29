@@ -32,6 +32,7 @@ function faActsFor(f){const h=faHour(),out=[];const at=f.at,day=h>=8&&h<22;
     if(a==='sell'&&!(at==='work'&&h>=8&&h<21))continue;
     if((a==='ask_food'||a==='ask_change'||a==='complain'||a==='help_ask'||a==='gossip'||a==='tip')&&!day)continue;
     if((a==='film'||a==='challenge')&&!(h>=10&&h<22))continue;
+    if((a==='film'||a==='challenge')&&typeof zkGraceActive==='function'&&zkGraceActive())continue;   // первые 3 минуты новичка без «снимает вас на телефон» и споров блогера для канала
     if(a==='drink_invite'&&!((h>=17||h<1)&&(player.drunk||0)<45))continue;
     if(a==='sing'&&!(at==='work'&&h>=10&&h<22))continue;
     if(a==='yard_ask'&&!(at==='work'&&h>=14&&h<23))continue;

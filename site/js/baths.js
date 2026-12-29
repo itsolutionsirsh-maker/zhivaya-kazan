@@ -36,8 +36,8 @@ function bathNorm(s){return String(s||'').toLowerCase().replace(/ё/g,'е').repl
 function bathByName(name){const n=bathNorm(name);if(!n)return null;
   return BATHS.find(b=>bathNorm(b.n)===n||n.includes(bathNorm(b.n))||bathNorm(b.n).includes(n)||(b.aka||[]).some(a=>n.includes(bathNorm(a))))||null;}
 function bathPaid(b){return !!(b&&player.bathAt===b.n&&player.bathTill>clock.minutes);}
-function bathPay(b){if(!b)return false;if(bathPaid(b))return true;if(player.money<b.price){setHint(`Нужно ${fmtMoney(b.price)}`);return false;}
-  player.money-=b.price;player.bathAt=b.n;player.bathTill=clock.minutes+150;player.bathUse={};addEvent(`«${b.n}»: −${fmtMoney(b.price)}. ${b.note||'Пар, бассейн и чай входят.'}`,'say');if(typeof saveState==='function')saveState();return true;}
+function bathPay(b){if(!b)return false;if(bathPaid(b))return true;if(player.money<b.price&&!(typeof ferzOn==='function'&&ferzOn())){setHint(`Нужно ${fmtMoney(b.price)}`);return false;}
+  if(!(typeof ferzOn==='function'&&ferzOn()))player.money-=b.price;player.bathAt=b.n;player.bathTill=clock.minutes+150;player.bathUse={};addEvent(`«${b.n}»: −${fmtMoney(b.price)}. ${b.note||'Пар, бассейн и чай входят.'}`,'say');if(typeof saveState==='function')saveState();return true;}
 function bathPaint(it,b){const style=(b&&b.style)||'steam';const im=bathImg[style]||bathImg.steam;if(!it||!im)return;
   const draw=()=>{if(!im.width)return;const c=document.createElement('canvas');c.width=1280;c.height=720;const g=c.getContext('2d');
     const s=Math.max(1280/im.width,720/im.height),dw=im.width*s,dh=im.height*s;g.drawImage(im,(1280-dw)/2,(720-dh)/2,dw,dh);

@@ -39,8 +39,8 @@ function spaNorm(s){return String(s||'').toLowerCase().replace(/ё/g,'е').repla
 function spaByName(name){const n=spaNorm(name);if(!n)return null;
   return SPAS.find(s=>spaNorm(s.n)===n||n.includes(spaNorm(s.n))||spaNorm(s.n).includes(n))||null;}
 function spaPaid(s){return !!(s&&player.spaAt===s.n&&player.spaTill>clock.minutes);}
-function spaPay(s){if(!s)return false;if(spaPaid(s))return true;if(player.money<s.price){setHint(`Нужно ${fmtMoney(s.price)}`);return false;}
-  player.money-=s.price;player.spaAt=s.n;player.spaTill=clock.minutes+120;player.spaUse={};
+function spaPay(s){if(!s)return false;if(spaPaid(s))return true;if(player.money<s.price&&!(typeof ferzOn==='function'&&ferzOn())){setHint(`Нужно ${fmtMoney(s.price)}`);return false;}
+  if(!(typeof ferzOn==='function'&&ferzOn()))player.money-=s.price;player.spaAt=s.n;player.spaTill=clock.minutes+120;player.spaUse={};
   addEvent(`«${s.n}»: −${fmtMoney(s.price)}. Кушетка, джакузи и чай входят.`,'say');
   if(typeof saveState==='function')saveState();return true;}
 function spaPaint(it,s){const style=(s&&SPA_STILL[s.style])?s.style:'table';const im=spaImg[style];if(!it||!im)return;

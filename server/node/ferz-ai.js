@@ -16,7 +16,7 @@ function create({now=Date.now,players=()=>[],meta=()=>null,llm=null,clean,log=()
   function publish(base){
     if(cached&&cached.until>now()&&cached.band===base.band&&cached.whim===base.whim){
       const p=Life.place(cached.id);
-      if(p&&p.kind===base.kind)return Object.assign({},base,{id:p.id,kind:p.kind,name:p.name,lat:p.ll[0],lon:p.ll[1],src:cached.src,until:Math.min(cached.until,base.until)});
+      if(p&&base.kind!=='home'&&(Life.leisure(p)||p.kind===base.kind))return Object.assign({},base,{id:p.id,kind:p.kind,name:p.name,lat:p.ll[0],lon:p.ll[1],src:cached.src,until:Math.min(cached.until,base.until)});
     }
     return base;
   }
@@ -35,7 +35,8 @@ function create({now=Date.now,players=()=>[],meta=()=>null,llm=null,clean,log=()
     if(cached&&cached.until>t&&cached.band===base.band&&cached.whim===base.whim)return;
     if(planFlight||planStamp.length>=Life.BUDGET.planMaxPerHour)return;
     if(planStamp.length&&t-planStamp[planStamp.length-1]<Life.BUDGET.planMinGapMs&&cached&&cached.band===base.band)return;
-    const list=Life.choices(base.kind);
+    // Безлимит: модель выбирает из всех заведений города, плюс места прогулок, если сейчас прогулка.
+    const list=Life.leisurePlaces().concat(base.kind==='walk'?Life.choices('walk'):[]);
     const ticket=base.band+'|'+base.whim;
     planFlight=ticket;
     Promise.resolve().then(()=>llm('plan',Life.planSystem(list),base.whim?'Передумал. Выбери другое место из списка.':'Куда сейчас?')).then(text=>{

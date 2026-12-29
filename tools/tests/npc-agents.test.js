@@ -141,7 +141,7 @@ test('смена карточки блокирует ответ фонового
   assert.equal(signal.aborted,true);late.resolve({reply:'Старый ответ'});await first;assert.equal(f.spoken.length,0);
   f.advance(21000);f.g.chatNpc=null;f.g.SIT.card={s};f.g.sampleFn.json=()=>new Promise(()=>{});
   const again=f.g.faSay(s,'просишь еды',null);await flush();
-  [...f.timers.values()].find(x=>x.ms===3000).f();await again;assert.match(f.spoken[0][1],/поесть/);assert.equal(f.timers.size,0);
+  [...f.timers.values()].find(x=>x.ms===5500).f();await again;assert.match(f.spoken[0][1],/поесть/);assert.equal(f.timers.size,0);
 });
 test('толпа отвечает одним запросом, от имени реальных участников с разными номерами',async()=>{
   const f=fixture(),r=f.rally(['Алсу','Алсу','Ильдар']),req=[];

@@ -15,7 +15,7 @@ async function npcAmbientSample(prompt,request){
   const now=performance.now();
   if(!sampleFn?.json||now<ambientNext||document.hidden||chatNpc||request.signal.aborted)return null;
   ambientNext=now+20000;
-  return npcSampleWithin(request,3000,()=>sampleFn.json(prompt,{kind:'ambient',modelTier:'quick',cache:false,signal:request.signal}));
+  return npcSampleWithin(request,5500,()=>sampleFn.json(prompt,{kind:'ambient',modelTier:'quick',cache:false,signal:request.signal}));
 }
 function npcShortLine(value,limit){
   if(typeof value!=='string')return '';

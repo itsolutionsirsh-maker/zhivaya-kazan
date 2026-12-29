@@ -119,7 +119,7 @@ function enterHotelRoom(c){const hotel=c.hotel,who=c.w;c.inRoom=true;c.staysInRo
   addEvent(`Вы в номере «${hotel.n}». Можно говорить. Уйти может любой.`,'say');}
 function maybeEnterHotelTogether(){const c=companion;if(!c||!c.hotelVisit||!c.hotel||!c.dest||player.inside||player.vehicle||player.bus)return false;
   if(dist(player.x,player.y,c.dest.x,c.dest.y)>26)return false;
-  if(!c.hotelPaid){if(player.money<c.hotel.price){if(!c.hotelBroke){c.hotelBroke=true;setHint(`Номер ${fmtMoney(c.hotel.price)} — не хватает`);addEvent(`${c.w.p.name}: номер ${fmtMoney(c.hotel.price)}. Давай, когда будут деньги`,'say');}c.hotelVisit=false;c.homeVisit=false;c.arrived=true;return true;}
+  if(!c.hotelPaid){if(player.money<c.hotel.price&&!(typeof ferzOn==='function'&&ferzOn())){if(!c.hotelBroke){c.hotelBroke=true;setHint(`Номер ${fmtMoney(c.hotel.price)} — не хватает`);addEvent(`${c.w.p.name}: номер ${fmtMoney(c.hotel.price)}. Давай, когда будут деньги`,'say');}c.hotelVisit=false;c.homeVisit=false;c.arrived=true;return true;}
     spend(c.hotel.price,()=>{c.hotelPaid=true;addEvent(`Номер в «${c.hotel.n}»: −${fmtMoney(c.hotel.price)}`);});if(!c.hotelPaid)return true;}
   c.hotelVisit=false;c.homeVisit=false;c.arrived=true;enterHotelRoom(c);return true;}
 function hotelPlayerLeaves(){const c=companion;if(!c||!c.inRoom)return;if(typeof chatNpc!=='undefined'&&chatNpc)closeChat();

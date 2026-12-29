@@ -27,8 +27,8 @@ function metroAction(){if(!world||player.vehicle||player.bus)return null;metroIn
   if(!best)return null;const s=best.s;const d=bd;
   if(!metroOpen())return {d,at:best.e,tk:'metro',label:`Метро «${stName(s)}» закрыто · откроется в 6:00`,run:()=>setHint('Метро работает с 6:00 до полуночи. Ночью — такси')};
   return {d,at:best.e,tk:'metro',label:`Спуститься в метро «${stName(s)}» · ${METRO.fare} ₽`,run:()=>{
-    if(player.money<METRO.fare){setHint(`На проезд нужно ${METRO.fare} ₽`);return;}
-    player.money-=METRO.fare;METRO.ride=null;METRO.at=s.id;METRO.ent=best.e;
+    if(player.money<METRO.fare&&!(typeof ferzOn==='function'&&ferzOn())){setHint(`На проезд нужно ${METRO.fare} ₽`);return;}
+    if(!(typeof ferzOn==='function'&&ferzOn()))player.money-=METRO.fare;METRO.ride=null;METRO.at=s.id;METRO.ent=best.e;
     enterInterior({kind:'metro',name:`Станция «${stName(s)}»`,key:'metro:'+s.id,x:player.x,y:player.y});
     setHint(`Турникет: −${METRO.fare} ₽. Подойдите к краю платформы (E) и выберите станцию`);}};}
 // знак «М» у входов
