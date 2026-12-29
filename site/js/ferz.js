@@ -179,8 +179,8 @@ function ferzTick(){try{ferzPlayerRide();}catch(e){}
   if(typeof scene!=='undefined'&&scene==='interior'){ferzSyncInside();ferzChatRange();return;}
   ferzOnFoot(tgt);ferzPin();ferzHi();ferzChatRange();}
 function ferzChatRange(){if(typeof chatNpc==='undefined'||!chatNpc||!(chatNpc.ferzMan||(chatNpc.p&&chatNpc.p.ferz)))return;
-  if(FERZ.chatFar){const at=ferzWhere();const d=at?ferzWriteDist():Infinity;
-    if(d>(at&&at.inside?FERZ_WRITE_IN+3:FERZ_WRITE_M+30)&&typeof closeChat==='function')closeChat();return;}
+  // Написали Ферзю издалека — это переписка: Урус может уехать, разговор не обрываем.
+  if(FERZ.chatFar)return;
   const near=scene==='interior'?dist(chatNpc.x,chatNpc.y,player.ix,player.iy)<3.2:!!(FERZ.man&&dist(FERZ.man.x,FERZ.man.y,player.x,player.y)<12);
   if(!near&&typeof closeChat==='function')closeChat();}
 function ferzPlayerAction(){if(!ferzOn()||!player.vehicle||player.vehicle.kind!=='own')return null;
