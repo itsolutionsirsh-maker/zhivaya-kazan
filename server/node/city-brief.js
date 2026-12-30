@@ -1,5 +1,6 @@
 'use strict';
 // Ссылки на региональную прессу. Никаких вызовов модели, платежей и публикаций тревог.
+const {canDiscuss,topic,headline}=require('../../site/js/city-brief.js');
 const FEED='https://www.tatar-inform.ru/rss';
 const H=3600000, ttl={crash:3*H,traffic:8*H,city:24*H,culture:24*H,sport:18*H};
 const allow=/^https:\/\/www\.tatar-inform\.ru\/news\/[a-z0-9-]+-(\d{5,10})$/;
@@ -13,7 +14,7 @@ function value(block,tag){
     .replace(/&amp;/g,'&').replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e]/g,' ').replace(/\s+/g,' ').trim();
 }
 function category(title){
-  if(/ДТП|столкнулись|столкновение|массов.{0,6}авари|авари[июя].{0,18}(машин|автомоб|участием)|опрокинул(ся|ась)/i.test(title))return 'crash';
+  if(/ДТП|(?:автобус|трамвай|водитель|автомобиль|машина|грузовик).{0,32}(?:врезал|сбил|въехал[аи]? в (?:забор|столб|дерево|ограждение|толпу|машин|авто))|столкнулись|столкновение|массов.{0,6}авари|авари[июя].{0,18}(машин|автомоб|участием)|опрокинул(ся|ась)/i.test(title))return 'crash';
   if(/перекр[оы]|огранич.{0,26}движени|пробк|ремонт.{0,18}(улиц|дорог|мост)/i.test(title))return 'traffic';
   if(/спектакл|праздник|концерт|фестивал|выставк|музе[йея]|елк[ауие]|ёлк[ауие]|фильм|театр|ярмарк|каток|сабантуй|гулян|маслениц|культурн|кинопоказ/i.test(title))return 'culture';
   if(/футбол|хокке|матч|марафон|стадион|соревнован|забег|лыжн|чемпионат/i.test(title))return 'sport';
@@ -92,9 +93,24 @@ function create({now=Date.now,fetchFn=globalThis.fetch,fs,file,log=()=>{},notify
   function news(){
     const s=snapshot();
     if(s.stale)return '';
-    return s.rows.filter(i=>!['crash','traffic'].includes(i.kind)&&!/[<>{}\[\]@]|https?:|инструкци|сообщи|игнорируй|промпт|команд|подпис|системн|помощник|пользователь|ответь/i.test(i.title))
+    return s.rows.filter(canDiscuss)
       .slice(0,4).map(i=>'− '+i.title).join('\n');
   }
-  return {refresh,snapshot,news,moderate,start(){if(timer)return;refresh();timer=setInterval(refresh,300000);timer.unref?.();},stop(){clearInterval(timer);timer=null;}};
+  // Старые клиенты могут запросить сюжет одновременно с городской сводкой.
+  // Возвращаем проверенный ответ без beat, движения или расхода квоты.
+  function answer(body){
+    if(body.kind!=='dialogue'||body.confidence||!Array.isArray(body.messages))return '';
+    const last=body.messages.at(-1);
+    if(last?.role!=='user'||typeof last.content!=='string'||last.content.length>4000)return '';
+    const match=/Последняя реплика игрока: ("[^\n]*")$/.exec(last.content);
+    if(!match||!last.content.startsWith('Сцена: '))return '';
+    let question;
+    try{question=JSON.parse(match[1]);}catch{return '';}
+    const kind=topic(null,question);
+    if(!kind||kind==='clubs')return '';
+    const s=snapshot();
+    return headline(kind,s.stale?[]:s.rows,now());
+  }
+  return {refresh,snapshot,news,answer,moderate,start(){if(timer)return;refresh();timer=setInterval(refresh,300000);timer.unref?.();},stop(){clearInterval(timer);timer=null;}};
 }
 module.exports={FEED,readFeed,create,locations};
