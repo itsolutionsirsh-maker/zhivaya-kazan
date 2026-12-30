@@ -37,7 +37,11 @@ button{font:inherit;color:var(--fg);background:var(--panel);border:1px solid var
 <h2>Сейчас в игре</h2><div id="online"></div>
 <h2>Кошелёк игрока</h2><p class="msg">Деньги аккаунта хранятся на сервере. Имя для входа по PIN или номер Телеграма. Сверх потолков заработка сервер не засчитывает — это видно в журнале (запрошено → проведено).</p>
 <div class="row"><input id="wName" placeholder="Имя или номер Телеграма" autocomplete="off"><button id="wGo">Показать</button></div><div id="wOut"></div>
-<h2>Погода и тревоги МЧС</h2><p class="msg">Сервер сам берёт настоящую погоду (MET Norway) и сообщения официального канала ГУ МЧС по РТ в MAX. В игре текст МЧС показывается слово в слово. Отбой в канал приходит не всегда — тревога без отбоя гаснет сама через 3 часа. Если автоматика ошиблась — снимите тревогу или включите вручную, вставив текст МЧС как есть.</p>
+<h2>Новости на карте</h2>
+<p class="msg">Лента «Татар-информ». Заголовки ведут на публикации. Без точного адреса подсвечивается только улица, если её удалось определить. Уточняйте место только по проверенному источнику. Скрытая запись не возвращается при обновлении. Оповещения МЧС ведутся отдельно.</p>
+<button id="pressRefresh">Обновить список</button>
+<div id="pressList" class="msg"></div>
+<h2>Погода и тревоги МЧС</h2><p class="msg">Источник оповещений — канал ГУ МЧС по РТ в MAX. Истечение срока показа не означает отбой. Предел показа без отбоя — 12 часов, при потере связи сведения старше трёх часов скрываются. Если автоматика ошиблась, снимите плашку или вставьте проверенный текст МЧС вручную.</p>
 <div id="cOut" class="msg"></div>
 <div class="row"><button id="cOff" class="bad">Снять тревогу сейчас</button><button id="cAuto">Вернуть автоматически</button><button id="cRefresh">Обновить</button></div>
 <div class="row"><select id="cKind"><option value="drone">Беспилотная опасность</option><option value="missile">Ракетная опасность</option></select><input id="cText" placeholder="Текст МЧС слово в слово" autocomplete="off"><button id="cOn" class="go">Включить вручную</button></div>
@@ -202,12 +206,34 @@ async function sev(body){const j=await call(Object.assign({do:'sev'},body||{})).
   for(const e of j.list){const r=el('div','row');r.append(el('span',null,`${e.ped?'Сбили человека':'Столкновение'} · точка ${Math.round(e.x)}, ${Math.round(e.y)} · ${Math.round(e.age/60)} мин назад, ещё ${Math.round(e.left/60)} мин`));
     const b=el('button','bad','Снять');b.onclick=()=>sev({clear:1,id:e.id});r.append(b);O.append(r);}}
 $('#sRefresh').onclick=()=>sev();$('#sAll').onclick=()=>{if(confirm('Снять все аварии игроков?'))sev({clear:1});};
+async function pressList(fields={}){
+  const j=await call({do:'bulletin',...fields}).catch(()=>({err:'offline'}));
+  const box=$('#pressList');box.replaceChildren();
+  if(!j.ok){box.textContent='Не удалось обновить список. Проверьте доступ и подключение.';return;}
+  box.append(el('p','meta',j.checked?'Проверено '+mskT(j.checked)+(j.stale?' · устарело':''):'Источник пока не ответил'));
+  for(const item of j.items){
+    const row=el('div','card'),a=el('a','',item.title+' ↗');
+    a.href=item.url;a.target='_blank';a.rel='noopener noreferrer';
+    row.append(a,el('p','meta',mskT(item.at)+(item.hide?' · скрыто':item.pin?' · ручная метка':' · автоматически')));
+    const input=el('input');input.placeholder='Широта, долгота';input.value=item.pin?.join(', ')||'';
+    const buttons=el('div','row');buttons.append(input);
+    for(const [name,op] of [['Уточнить место','pin'],['Скрыть','hide'],['Сбросить правки','reset']]){
+      const b=el('button','',name);buttons.append(b);b.onclick=()=>{
+        const pin=input.value.trim().split(/[,\s]+/).map(Number);
+        if(op==='pin'&&(pin.length!==2||!pin.every(Number.isFinite)||pin[0]<55.63||pin[0]>55.97||pin[1]<48.80||pin[1]>49.43)){input.setCustomValidity('Укажите широту и долготу в Казани через запятую');input.reportValidity();input.oninput=()=>input.setCustomValidity('');return;}
+        if(confirm(name+' для всех игроков?'))pressList({id:item.id,op,pin});
+      };
+    }
+    row.append(buttons);box.append(row);
+  }
+}
+$('#pressRefresh').onclick=()=>pressList();
 $('#cRefresh').onclick=()=>city();$('#cAuto').onclick=()=>city({mode:'auto'});
 $('#cOff').onclick=()=>{if(confirm('Снять тревогу в игре до нового сообщения МЧС?'))city({mode:'off'});};
 $('#cOn').onclick=()=>{const text=$('#cText').value.trim();if(!text){alert('Вставьте текст сообщения МЧС');return;}if(confirm('Включить тревогу у всех игроков?'))city({mode:'on',kind:$('#cKind').value,text});};
 $('#wGo').onclick=()=>{const n=$('#wName').value.trim();if(n)wallet(n);};
-$('#load').onclick=()=>{load();loadStats();city();};
-$('#tok').addEventListener('keydown',e=>{if(e.key==='Enter'){load();loadStats();}});if($('#tok').value){load();loadStats();city();sev();}
+$('#load').onclick=()=>{load();loadStats();city();pressList();};
+$('#tok').addEventListener('keydown',e=>{if(e.key==='Enter'){load();loadStats();}});if($('#tok').value){load();loadStats();city();pressList();sev();}
 </script>
 <script src="js/courtyard-mod.js"></script>
 </body>
