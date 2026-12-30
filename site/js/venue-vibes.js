@@ -134,6 +134,8 @@ if(typeof enterInterior==='function'&&!enterInterior._vibe){
     const r=_enter.apply(this,arguments);
     setTimeout(()=>{
       const cur=(typeof interior!=='undefined'&&interior)||info;if(!cur)return;
+      // За столиком уже ждёт знакомый. Ролик не должен перекрывать путь и приглашение.
+      if(cur.npcs?.some(n=>n.residentMeet))return;
       const k=(cur.kind||cur.type)||'';
       const nm=(cur.name||'').toLowerCase();
       const night=typeof isNightNow==='function'&&isNightNow();

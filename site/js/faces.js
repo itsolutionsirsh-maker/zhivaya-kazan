@@ -29,10 +29,33 @@ function npcFaceUrl(p){if(!p)return null;const age=+p.age||30;
   if(typeof p.photo==='string'&&p.photo&&!faceTooOld(p.photo,age))return p.photo;
   if(typeof p.look==='string'&&p.look&&!faceTooOld(p.look,age))return p.look;
   const id=npcFaceId(p);return id?'img/faces/'+id+'.jpg':null;}
-function npcFaceImg(p){if(p&&p.lookImg&&p.lookImg.width&&!faceTooOld(p.lookImg.src||p.photo||'',p.age))return p.lookImg;const id=npcFaceId(p);return id&&faceImg[id]||null;}
-(function loadFaces(){const ids=[].concat(...FACE_BANDS.f,...FACE_BANDS.m,...FACE_TEENS.f,...FACE_TEENS.m);for(const id of ids){const im=new Image();im.onload=()=>{faceImg[id]=im;};im.src='img/faces/'+id+'.jpg';}})();
+// Загружаем портрет при встрече. Диалог и общий кадр используют одно изображение.
+function requestNpcFace(p,url){
+  const own=p.lookImg;
+  if(own&&(own.width||!own.complete)&&!faceTooOld(own.src||p.photo,p.age))return own;
+  const key='url:'+url;
+  if(faceImg[key])return faceImg[key];
+  const im=faceImg[key]=new Image();
+  im.onerror=()=>{delete faceImg[key];};
+  im.src=url;
+  return im;
+}
+function npcFaceImg(p){
+  const url=npcFaceUrl(p);if(!url)return null;
+  const im=requestNpcFace(p,url);
+  if(im.complete)return im.width?im:null;
+  // Если вошли в комнату до загрузки фото, заменяем инициалы только в том же кадре.
+  const it=typeof interior!=='undefined'&&interior;
+  const who=typeof companion!=='undefined'&&companion&&companion.w;
+  if(it&&who&&who.p===p)im.addEventListener('load',()=>{
+    if(interior!==it||!companion||companion.w!==who)return;
+    if(it.kind==='hotelroom'&&it.hotelRef&&typeof paintHotelFaces==='function')paintHotelFaces(it,it.hotelRef,who);
+    if(it.kind==='home'&&typeof paintHomeTogether==='function')paintHomeTogether(it);
+  },{once:true});
+  return null;
+}
 function paintNpcFace(p){const f=$('#npcFace');if(!f||!p)return;const url=npcFaceUrl(p);
-  if(url){f.style.backgroundImage=`url("${url}")`;f.style.backgroundSize='cover';f.style.backgroundPosition='center 18%';f.style.backgroundColor='#24302a';f.textContent='';f.classList.add('photo');}
+  if(url){requestNpcFace(p,url);f.style.backgroundImage=`url("${url}")`;f.style.backgroundSize='cover';f.style.backgroundPosition='center 18%';f.style.backgroundColor='#24302a';f.textContent='';f.classList.add('photo');}
   else{f.style.backgroundImage='';f.style.background=p.clothes||'#2F9E6B';f.textContent=(p.name||'?')[0];f.classList.remove('photo');}}
 let tableFrame=null,tableFrameKey='',tableFrameBg=null;
 function tableMates(){if(scene!=='interior'||!interior||typeof peerRender==='undefined')return null;

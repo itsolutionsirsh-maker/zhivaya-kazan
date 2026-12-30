@@ -39,7 +39,7 @@
     if(n>0){
       const hot=Array.isArray(data.hotspots)&&data.hotspots[0]&&data.hotspots[0].name;
       const people=fmtPeople(n);
-      return hot?('В городе сейчас: '+people+' · '+hot):('В городе сейчас: '+people+' · живой центр Казани');
+      return hot?('В городе сейчас: '+people+' · '+hot):('В городе сейчас: '+people);
     }
     const today=Math.max(0,Number(data&&data.today)||0);
     const events=Math.max(0,Number(data&&data.events)||0);
@@ -57,20 +57,29 @@
     return cnt>0?(cnt+' в городе'):'Кто рядом';
   }
 
-  function peerCoords(p){
+  // An explicit room ('' for the street) scopes the live list. The unscoped
+  // helper also accepts older map-only profiles without interior coordinates.
+  function peerCoords(p,room){
     const pr=p&&p.presence;
-    if(!pr||!Number.isFinite(pr.x)||!Number.isFinite(pr.y))return null;
-    return {x:pr.x,y:pr.y,room:pr.room||'',name:(p.profile&&p.profile.name)||pr.name||'Игрок'};
+    if(!pr||p.blocked||pr.blocked||p.isMe)return null;
+    if(typeof modIgnored==='function'&&modIgnored(p.peer))return null;
+    if(room!==undefined&&((pr.room||'')!==room||(!room&&(pr.b||pr.v))))return null;
+    const x=room?pr.ix:pr.x,y=room?pr.iy:pr.y;
+    if(!Number.isFinite(x)||!Number.isFinite(y))return null;
+    const raw=pr.n||p.profile?.name||pr.name||'Игрок';
+    return {key:p.peer,x,y,room:pr.room||'',name:typeof modName==='function'?modName(raw):String(raw).slice(0,24)};
   }
 
-  function nearbyPeers(peersList,me){
+  function nearbyPeers(peersList,me,room){
     if(!Array.isArray(peersList)||!me)return [];
+    const x=room?me.ix:me.x,y=room?me.iy:me.y;
+    if(!Number.isFinite(x)||!Number.isFinite(y))return [];
     const out=[];
     for(const p of peersList){
-      const c=peerCoords(p);
+      const c=peerCoords(p,room);
       if(!c)continue;
-      const d=Math.hypot(c.x-me.x,c.y-me.y);
-      out.push({name:c.name,x:c.x,y:c.y,room:c.room,dist:Math.round(d)});
+      const d=Math.hypot(c.x-x,c.y-y);
+      out.push({...c,dist:Math.round(d),chat:!!room||!!me.vehicle||d<=15});
     }
     out.sort((a,b)=>a.dist-b.dist);
     return out;
@@ -93,7 +102,34 @@
   let introTimer=null;
   let graceUntil=Date.now()+GRACE_MS;
 
+  // Одна отметка за этап. Никаких текстов диалогов, имён и координат в отчёте.
+  const sent=new Set();
+  function milestone(st){
+    if((st!=='start'&&!sent.has('start'))||sent.has(st)||root.zkNoSave)return;
+    if(typeof myCid==='undefined'||!myCid||typeof fetch!=='function')return;
+    sent.add(st);
+    try{
+      fetch('api.php',{method:'POST',headers:{'Content-Type':'application/json'},keepalive:true,
+        body:JSON.stringify({a:'story',s:'startflow',id:myCid,src:netSrc(),st})}).catch(()=>{});
+    }catch(_){}
+  }
+  function recordStart(){
+    if(sent.has('start'))return;
+    milestone('start');
+    if(!sent.has('start'))return;
+    // Считаем видимое время в игре, исключаем видео, анкету и свёрнутую вкладку.
+    let elapsed=0,last=performance.now();
+    const timer=setInterval(()=>{
+      const now=performance.now(),dt=now-last;last=now;
+      if(doc.hidden||dt>2500||!doc.getElementById('arrivalIntroModal')?.hidden||
+         !doc.getElementById('profileModal')?.hidden||typeof gameStarted==='undefined'||!gameStarted)return;
+      elapsed+=dt;
+      if(elapsed>=180000){clearInterval(timer);milestone('engaged');}
+    },1000);
+  }
+
   function markNewcomerEntry(){
+    recordStart();
     graceUntil=Date.now()+GRACE_MS;
     root.zkNewcomerStartAt=Date.now();
   }
@@ -110,8 +146,87 @@
     try{localStorage.setItem(INTRO_KEY,'1');}catch(e){}
   }
 
+  // Один и тот же эпизод живёт в приветствии, телефоне и за столиком.
+  const host='caliya',photo='img/faces/color/aliya.jpg';
+  function prepareRoutes(){
+    const b=doc.getElementById('arrivalMeet');
+    if(b){
+      b.hidden=!root.residentLife?.opening?.offer();
+      if(!b.hidden)doc.getElementById('arrivalGuestFace').src=photo;
+    }
+    refreshNearbyButton();
+  }
+
+  function refreshNearbyButton(){
+    const nearby=doc.getElementById('arrivalNearby');
+    if(nearby)nearby.hidden=!livePeers().length;
+  }
+
+  function openingCard(text,hint,choices){
+    const line=doc.getElementById('openingLine'),actions=doc.getElementById('openingActions');
+    line.textContent=text;
+    if(hint){const note=doc.createElement('small');note.textContent=hint;line.append(note);}
+    actions.replaceChildren();
+    choices.forEach(([label,run,style],i)=>{
+      const b=doc.createElement('button');b.type='button';
+      b.className='btn '+(style||(!i?'primary':''));b.textContent=label;
+      b.addEventListener('click',()=>{if(b.isConnected)run();});
+      actions.append(b);
+    });
+    doc.getElementById('arrivalStory').scrollTop=0;
+    actions.firstElementChild?.focus({preventScroll:true});
+  }
+
+  function startOpening(){
+    const life=root.residentLife,episode=life?.opening?.offer();
+    if(!episode){prepareRoutes();return;}
+    milestone('route');
+    const routes=doc.getElementById('arrivalRoutesStage'),box=doc.getElementById('arrivalStory');
+    routes.hidden=true;box.hidden=false;
+    doc.getElementById('openingPhoto').src=photo;
+    const back=()=>{box.hidden=true;routes.hidden=false;prepareRoutes();};
+    const people=()=>{closeIntro();root.cityPhone?.open('people');};
+    const finish=()=>{
+      milestone('finish');
+      closeIntro();
+      root.cityObjectives?.refresh();
+    };
+    const invite=()=>{
+      if(!life.opening.invite()){
+        finish();root.cityPhone?.open('people');return;
+      }
+      const v=life.current(host).venue,me=gamePlayer();
+      const meters=Math.round(Math.hypot(v.x-me.x,v.y-me.y));
+      const walk=meters<=180;
+      openingCard(life.message(host),'До кафе около '+meters+' м · Алия расскажет за столиком, что было дальше.',[
+        [walk?'Встретиться · пойти пешком':'Встретиться · выбрать транспорт',()=>{
+          if(!life.reply(host,'accept'))return people();
+          finish();life.reply(host,walk?'walk':'route');
+        }],
+        ['Договориться на завтра',()=>{
+          if(!life.reply(host,'later'))return people();
+          finish();root.setHint?.('Алия напишет в один из следующих игровых дней · Сегодня → Люди',7);
+        }],
+        ['Оставить приглашение в телефоне',finish,'defer']
+      ]);
+    };
+    const answer=i=>{
+      if(!life.opening.answer('story'+(i+1)))return back();
+      milestone('choice');
+      openingCard(life.message(host),'Алия запомнила ваш совет. Её ответы — в «Сегодня» → «Люди».',[
+        ['Узнать, что попало в кадр',invite],
+        ['Пока погулять по городу',finish]
+      ]);
+    };
+    openingCard(episode.ask,'Ваш ответ изменит историю снимка.',[
+      ...episode.choices.map((c,i)=>[c.label,()=>answer(i)]),
+      ['Выбрать другое занятие',back,'defer']
+    ]);
+  }
+
   function stopIntroVideo(v){
     if(!v)return;
+    v.onended=v.onerror=v.onplaying=null;
     try{v.pause();}catch(e){}
     v.removeAttribute('src');
     try{v.load();}catch(e){}
@@ -124,7 +239,7 @@
     stopIntroVideo(v);
     markIntroSeen();
     if(modal)modal.hidden=true;
-    if(typeof root.player==='object'&&root.player)root.player.busy=false;
+    const me=gamePlayer();if(me)me.busy=!!doc.querySelector('.modal:not([hidden]), #zkTodayPanel:not([hidden])');
   }
 
   function showIntroRoutes(){
@@ -135,6 +250,7 @@
     stopIntroVideo(v);
     if(stage)stage.hidden=true;
     if(routes)routes.hidden=false;
+    prepareRoutes();
   }
 
   function goToLL(ll,label){
@@ -271,17 +387,43 @@
 
   function setStarterRoute(kind,title,goal){
     root.zkStarterRoute={kind,title,goal,step:1,done:false,total:3};
-    if(typeof root.updateQuestBtn==='function')try{root.updateQuestBtn();}catch(e){}
+    refreshQuestBtn();
   }
 
   function refreshQuestBtn(){
+    if(typeof PROG!=='undefined'&&root.zkStarterRoute){
+      const {kind,step,done}=root.zkStarterRoute;
+      PROG.starter={kind,step,done};progSave();
+    }
     if(typeof root.updateQuestBtn==='function')try{root.updateQuestBtn();}catch(e){}
+  }
+
+  // Сохраняем только идентификатор и шаг, а все подписи восстанавливаем из игры.
+  function resumeRoute(){
+    if(typeof PROG==='undefined')return;
+    const s=PROG.starter;
+    if(!s||!Object.hasOwn(STARTER_STEPS,s.kind)||![1,2,3].includes(s.step))return;
+    const title={bauman:'Прогулка по Баумана',yards:'Свой двор и район',statue:'Путь к своей статуе'}[s.kind];
+    root.zkStarterRoute={kind:s.kind,step:s.step,done:s.done===true,total:3,title,
+      goal:starterSteps(s.kind)[s.step]?.text||title};
+  }
+
+  let nextStepTimer;
+  function scheduleStep(ms){
+    clearTimeout(nextStepTimer);
+    const sr=root.zkStarterRoute,n=sr.step;
+    nextStepTimer=setTimeout(()=>{
+      if(sr!==root.zkStarterRoute||sr.step!==n||doc.hidden||gamePlayer()?.busy)return;
+      if(sr.done)showFinale(sr.goal);
+      else openStarterStep(false);
+    },ms);
   }
 
   function showFinale(text){
     if(typeof root.sitCard==='function'){
       root.sitCard({icon:'🏆',tone:'good',title:'Маршрут пройден!',text:text,ttl:0,choices:[
-        {t:'Продолжить гулять по Казани',primary:true,run:()=>{}}
+        {t:'Посмотреть, кто рядом',primary:true,run:openNearbyModal},
+        {t:'Продолжить прогулку'}
       ]});
     }
     if(typeof root.addEvent==='function')root.addEvent('🏆 '+text,'say');
@@ -291,17 +433,20 @@
   function completeStarterStep(nextHint){
     const sr=root.zkStarterRoute;
     if(sr&&!sr.done&&(sr.step||1)<=1){
+      milestone('choice');
       sr.step=2;
       const st=starterSteps(sr.kind);
       if(st&&st[2])sr.goal=st[2].text;
     }
     if(typeof root.setHint==='function'&&nextHint)root.setHint(nextHint);
     refreshQuestBtn();
-    if(sr&&!sr.done&&sr.step===2)setTimeout(()=>openStarterStep(false),5200);
+    if(sr&&!sr.done&&sr.step===2)scheduleStep(5200);
   }
 
   function finishStarterStep(stepNo,choice,routeKind){
     const sr=root.zkStarterRoute;
+    if(!sr||sr.done||sr.step!==stepNo||sr.kind!==routeKind)return;
+    milestone('choice');
     const st=starterSteps(routeKind);
     const step=st&&st[stepNo];
     if(choice.place&&PLACES[choice.place])goToLL(PLACES[choice.place].ll,'Идём: '+PLACES[choice.place].label);
@@ -309,17 +454,17 @@
     if(choice.nearby&&typeof openNearbyModal==='function')try{openNearbyModal();}catch(e){}
     const money=choice.money||0,fame=choice.fame||0;
     grantStarterReward(money,fame,choice.mood||0,(choice.why||'Шаг маршрута')+' (+'+fame+' известности, +'+money+' ₽).');
-    if(!sr||sr.kind!==routeKind)return;
     if(stepNo>=3){
+      milestone('finish');
       sr.step=3;sr.done=true;sr.goal=(step&&step.finale)||'Маршрут пройден!';
       refreshQuestBtn();
-      setTimeout(()=>showFinale(sr.goal),5200);
+      scheduleStep(5200);
     }else{
       sr.step=stepNo+1;
       const nx=st&&st[sr.step];
       if(nx)sr.goal=nx.text;
       refreshQuestBtn();
-      setTimeout(()=>openStarterStep(false),5200);
+      scheduleStep(5200);
     }
   }
 
@@ -327,6 +472,8 @@
   function openStarterStep(force){
     const sr=root.zkStarterRoute;
     if(!sr||sr.done)return false;
+    clearTimeout(nextStepTimer);
+    if(typeof SIT!=='undefined'&&(SIT.card||SIT.queue?.length))return false;
     if((sr.step||1)===1&&sr.kind==='statue'){openStatueStarterScene();return true;}
     if((sr.step||1)===1&&sr.kind==='yards'){openYardGuestScene();return true;}
     const st=starterSteps(sr.kind);
@@ -335,7 +482,7 @@
     if(!step)return false;
     if(!force&&typeof root.showVibe==='function'){
       const v=doc.getElementById('vibeShot');
-      if(v&&!v.hidden){setTimeout(()=>openStarterStep(false),1200);return true;}
+      if(v&&!v.hidden){scheduleStep(1200);return true;}
     }
     if(typeof root.sitCard!=='function')return false;
     root.sitCard({
@@ -414,28 +561,23 @@
 
   function chooseRoute(kind){
     closeIntro();
-    markNewcomerEntry();
+    if(root.zkStarterRoute){
+      if(!root.zkStarterRoute.done)return openStarterStep(true);
+      return;
+    }
+    milestone('route');
     if(kind==='bauman'){
       setStarterRoute('bauman','🚶 Прогулка по Баумана','Дойдите до Баумана и познакомьтесь с городом');
-      const live=nearbyPeers(root.Net&&root.Net.peers,root.player);
-      if(live.length&&typeof root.walkTo==='function'){
-        root.walkTo(live[0].x,live[0].y);
-        if(typeof root.setHint==='function')root.setHint('Идём к '+live[0].name+' ('+live[0].dist+' м)');
-        if(typeof root.addEvent==='function')root.addEvent('Маршрут к живому игроку: '+live[0].name,'say');
-      }else{
-        goToLL(BAUMAN_LL,'Идём на улицу Баумана — сердце Казани. Нажмите «Кто рядом», чтобы видеть игроков.');
-        if(typeof root.showVibe==='function')root.showVibe('bauman','Улица Баумана · сердце живой Казани.');
-        if(typeof root.addEvent==='function')root.addEvent('Вы выбрали маршрут на Баумана — центр живой Казани.','say');
-      }
-      setTimeout(openBaumanStarterScene,4800);
+      // Выбор прогулки не даёт согласия следовать за случайным человеком.
+      openBaumanStarterScene();
     }else if(kind==='yards'){
       setStarterRoute('yards','🏘 Свой двор и район','Познакомьтесь с соседями и осмотрите свой двор');
       if(typeof root.addEvent==='function')root.addEvent('Дворы и районы Казани открыты с первой минуты — знакомьтесь с соседями.','say');
-      setTimeout(openYardGuestScene,150);
+      openStarterStep(true);
     }else if(kind==='statue'){
       setStarterRoute('statue','🏛 Путь к своей статуе','Сделайте первый бесплатный шаг к славе на Баумана');
       if(typeof root.addEvent==='function')root.addEvent('Цель: собрать имя в городе и поставить свою статую в Казани — начинаем с первого шага на Баумана.','say');
-      setTimeout(openStatueStarterScene,150);
+      openStarterStep(true);
     }
   }
 
@@ -448,11 +590,11 @@
     if(!modal||!stage||!routes||!v)return false;
     markIntroSeen();
     modal.hidden=false;
-    if(typeof root.player==='object'&&root.player)root.player.busy=true;
+    const me=gamePlayer();if(me)me.busy=true;
+    doc.getElementById('arrivalStory').hidden=true;
     const reduce=root.matchMedia&&root.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if(reduce){
-      stage.hidden=true;
-      routes.hidden=false;
+      showIntroRoutes();
       return true;
     }
     const pick=pickIntroVideo(isMobileViewport(root));
@@ -463,12 +605,16 @@
     v.poster=pick.poster;
     v.src=pick.src;
     v.currentTime=0;
-    v.onended=showIntroRoutes;
-    v.onerror=showIntroRoutes;
+    // Просроченный play() после пропуска не должен открывать выбор поверх диалога.
+    const next=()=>{if(v.onended===next&&!stage.hidden&&!modal.hidden)showIntroRoutes();};
+    v.onended=v.onerror=next;
+    v.onplaying=()=>{
+      v.onplaying=null;
+      clearTimeout(introTimer);introTimer=setTimeout(next,14500);
+    };
     clearTimeout(introTimer);
-    introTimer=setTimeout(showIntroRoutes,14500);
-    const p=v.play();
-    if(p&&p.catch)p.catch(()=>{});
+    introTimer=setTimeout(next,2700);
+    try{v.play()?.catch(next);}catch(_){next();}
     return true;
   }
 
@@ -481,26 +627,69 @@
     btn.textContent=muted?'🔇 Звук':'🔊 Звук';
   }
 
+  function gameNet(){
+    return typeof Net==='object'&&Net?Net:root.Net;
+  }
+
+  function onlineCount(){
+    const net=gameNet();
+    const count=net?.mode==='ws'&&Number.isFinite(net.online)?net.online:lastPulse.online;
+    return Math.max(count||0,net?.peers?.length?net.peers.length+1:0);
+  }
+
   function renderPulseUI(){
-    const peersCnt=Array.isArray(root.Net&&root.Net.peers)?root.Net.peers.length:0;
-    const online=Math.max(lastPulse.online||0,peersCnt>0?peersCnt+1:0);
+    const online=onlineCount();
     const merged={online:online,hotspots:lastPulse.hotspots||[],events:lastPulse.events||0,today:lastPulse.today||0};
     const wEl=doc.getElementById('welcomePulseText');
     if(wEl)wEl.textContent=formatPulseText(merged);
     const hudLbl=doc.getElementById('cityPulseLabel');
     if(hudLbl)hudLbl.textContent=formatHudPulse(online);
+    if(doc.getElementById('arrivalRoutesStage')?.hidden===false&&!doc.getElementById('arrivalIntroModal')?.hidden)refreshNearbyButton();
   }
 
+  function livePeers(){
+    const net=gameNet(),me=gamePlayer();
+    const room=typeof sharedRoomId==='function'?sharedRoomId()||'':me?.room||'';
+    if(!me||!net||net.mode==='off'||me.bus||(me.inside&&!room))return [];
+    // nearest() on the server removes both sides of a block. Use its latest
+    // snapshot, never the chat archive or the interpolated map positions.
+    return nearbyPeers(net.peers,me,room).filter(p=>p.key&&p.key!==net.pid&&p.key!==net.me);
+  }
+
+  function selectNearby(peer){
+    if(doc.getElementById('nearbyPlayersModal')?.hidden)return;
+    const now=livePeers().find(p=>p.key===peer.key);
+    if(!now||now.room!==peer.room||now.chat!==peer.chat){renderNearbyModal();return;}
+    closeNearbyModal();
+    if(now.chat){root.openChatPanel('dm',now.key,false);return;}
+    if(root.walkTo(now.x,now.y)!==false)root.setHint?.('Идём к '+now.name+' ('+now.dist+' м)');
+  }
+
+  let nearbyTimer=null,nearbyLayout='';
   function renderNearbyModal(){
     const listEl=doc.getElementById('nearbyPlayersList');
     const sumEl=doc.getElementById('nearbyPulseSummary');
     if(!listEl||!sumEl)return;
-    const peers=nearbyPeers(root.Net&&root.Net.peers,root.player);
-    const online=Math.max(lastPulse.online||0,peers.length>0?peers.length+1:0);
-    sumEl.textContent=formatPulseText({online:online,hotspots:lastPulse.hotspots||[]});
-    listEl.innerHTML='';
+    const peers=livePeers(),online=onlineCount(),me=gamePlayer(),net=gameNet();
+    const rows=peers.slice(0,12),canChat=!!net&&net.mode!=='off';
+    sumEl.textContent=(online?'В городе '+fmtPeople(online):'Пульс Казани')+
+      (peers.length?' · рядом '+fmtPeople(peers.length):'')+
+      (peers.length>rows.length?' · показаны 12 ближайших':'');
+    for(const id of ['nearbyGoBauman','nearbyOpenYards']){
+      const button=doc.getElementById(id);
+      if(button)button.hidden=!!(me?.inside||me?.bus||me?.vehicle);
+    }
+    // Keep the actual buttons under the user's finger when only distances change.
+    const layout=JSON.stringify([canChat,!!me?.inside,!!me?.bus,rows.map(p=>[p.key,p.name,p.room,p.chat])]);
+    const distance=p=>p.dist?p.dist+' м от вас':'Рядом с вами';
+    if(layout===nearbyLayout){
+      rows.forEach((p,i)=>{listEl.children[i].querySelector('small').textContent=distance(p);});
+      return;
+    }
+    nearbyLayout=layout;
+    listEl.replaceChildren();
     if(peers.length){
-      for(const p of peers.slice(0,12)){
+      for(const p of rows){
         const row=doc.createElement('div');
         row.className='nearby-peer-row';
         const info=doc.createElement('div');
@@ -508,44 +697,58 @@
         const nm=doc.createElement('b');
         nm.textContent=p.name;
         const meta=doc.createElement('small');
-        meta.textContent=p.room?(p.room+' · '+p.dist+' м'):(p.dist+' м от вас');
+        meta.textContent=distance(p);
         info.append(nm,meta);
         const go=doc.createElement('button');
         go.type='button';
         go.className='btn primary';
-        go.textContent='Подойти';
-        go.addEventListener('click',()=>{
-          const m=doc.getElementById('nearbyPlayersModal');
-          if(m)m.hidden=true;
-          if(typeof root.player==='object'&&root.player)root.player.busy=false;
-          if(typeof root.walkTo==='function')root.walkTo(p.x,p.y);
-          if(typeof root.setHint==='function')root.setHint('Идём к '+p.name+' ('+p.dist+' м)');
-        });
+        go.textContent=p.chat?'Написать':'Подойти';
+        go.addEventListener('click',()=>selectNearby(p));
         row.append(info,go);
         listEl.append(row);
       }
     }else{
       const empty=doc.createElement('p');
       empty.className='nearby-empty';
-      empty.textContent='Сейчас рядом пока тихо — вы первый в этом районе. Загляните на Баумана, откройте свой двор или позовите друга.';
+      empty.textContent=!canChat?'Сейчас вы играете без сети. Когда город подключится, здесь появятся игроки.':
+        me?.bus?'Выйдите на остановке, чтобы увидеть игроков рядом.':
+        me?.inside?'В этом зале пока не с кем познакомиться. Предложите встретиться в городском чате.':
+        'Рядом пока тихо. Предложите встретиться на Баумана в городском чате.';
       listEl.append(empty);
+      if(canChat){
+        const chat=doc.createElement('button');
+        chat.type='button';
+        chat.className='btn';
+        chat.textContent='Открыть городской чат';
+        chat.addEventListener('click',()=>{closeNearbyModal();root.openChatPanel('city',null,false);});
+        listEl.append(chat);
+      }
     }
   }
 
   function openNearbyModal(){
     const m=doc.getElementById('nearbyPlayersModal');
-    if(!m)return;
-    fetchPulse().finally(()=>{
-      renderNearbyModal();
-      m.hidden=false;
-      if(typeof root.player==='object'&&root.player)root.player.busy=true;
-    });
+    if(!m||!m.hidden)return;
+    m.hidden=false;
+    const me=gamePlayer();
+    if(me)me.busy=true;
+    nearbyLayout='';
+    renderNearbyModal();
+    fetchPulse().then(()=>{if(!m.hidden)renderNearbyModal();});
+    clearInterval(nearbyTimer);
+    nearbyTimer=setInterval(()=>{
+      if(m.hidden){clearInterval(nearbyTimer);return;}
+      if(!doc.hidden)renderNearbyModal();
+    },800);
   }
 
   function closeNearbyModal(){
     const m=doc.getElementById('nearbyPlayersModal');
-    if(m)m.hidden=true;
-    if(typeof root.player==='object'&&root.player)root.player.busy=false;
+    if(!m||m.hidden)return;
+    m.hidden=true;
+    clearInterval(nearbyTimer);
+    const me=gamePlayer();
+    if(me)me.busy=!!doc.querySelector('.modal:not([hidden]), #zkTodayPanel:not([hidden])');
   }
 
   function fetchPulse(){
@@ -561,10 +764,19 @@
   }
 
   function init(){
+    resumeRoute();
+    root.cityObjectives?.register({priority:85,read(){
+      const sr=root.zkStarterRoute;
+      if(!sr||sr.done)return null;
+      return {id:'starter-'+sr.kind,context:'Маршрут · '+sr.step+' из 3',title:sr.title,
+        text:sr.goal,label:'Продолжить маршрут',run:()=>openStarterStep(true)};
+    }});
     const skipBtn=doc.getElementById('arrivalSkipBtn');
     const muteBtn=doc.getElementById('arrivalMuteBtn');
     const toRoutesBtn=doc.getElementById('arrivalToRoutesBtn');
     const routesCloseBtn=doc.getElementById('arrivalRoutesClose');
+    doc.getElementById('arrivalMeet')?.addEventListener('click',startOpening);
+    doc.getElementById('arrivalNearby')?.addEventListener('click',()=>{closeIntro();openNearbyModal();});
     if(skipBtn)skipBtn.addEventListener('click',showIntroRoutes);
     if(muteBtn)muteBtn.addEventListener('click',()=>{
       const v=doc.getElementById('arrivalIntroVideo');
@@ -584,8 +796,8 @@
     const nearbyYards=doc.getElementById('nearbyOpenYards');
     if(pulseBtn)pulseBtn.addEventListener('click',openNearbyModal);
     if(nearbyClose)nearbyClose.addEventListener('click',closeNearbyModal);
-    if(nearbyBauman)nearbyBauman.addEventListener('click',()=>{closeNearbyModal();chooseRoute('bauman');});
-    if(nearbyYards)nearbyYards.addEventListener('click',()=>{closeNearbyModal();chooseRoute('yards');});
+    if(nearbyBauman)nearbyBauman.addEventListener('click',()=>{closeNearbyModal();goToLL(BAUMAN_LL,'Идём на Баумана');});
+    if(nearbyYards)nearbyYards.addEventListener('click',()=>{closeNearbyModal();doc.getElementById('territoryBtn')?.click();});
     doc.addEventListener('keydown',e=>{
       if(e.key!=='Escape')return;
       const nm=doc.getElementById('nearbyPlayersModal');
@@ -601,6 +813,7 @@
     setInterval(renderPulseUI,4000);
   }
 
+  api.recordMeeting=()=>milestone('meeting');
   api.openIntro=openIntro;
   api.closeIntro=closeIntro;
   api.showIntroRoutes=showIntroRoutes;

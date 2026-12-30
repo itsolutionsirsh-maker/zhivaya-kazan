@@ -48,7 +48,7 @@
     }
     return best;
   }
-  function route(venue){
+  function route(venue,walk=false){
     const p=pin(venue);
     const stop=text=>{setHint(text);return false;};
     if(!world||!p)return stop('Адрес кафе не найден. Выберите другое место.');
@@ -59,7 +59,7 @@
     if(local&&!poiOpen(local))return stop('«'+local.n+'» '+opensText(local)+'.');
     if(local&&!player.vehicle){
       // Используем настоящую точку входа, проверки расстояния и стандартный выбор транспорта.
-      window.cityNearbyPlaces.visitRoom(toVenue(local));
+      window.cityNearbyPlaces.visitRoom(toVenue(local),walk);
     }else{
       const target=local||p;
       openRouteModal({x:target.x,y:target.y,n:target.n,kind:'кафе',
@@ -159,6 +159,7 @@
     if(!table)return fail('full','Все столики заняты. Попробуйте вернуться попозже.');
     active={ok:true,it,venue:plan.venue,people:[],table,friend:null};
     active.host=place(active,f,'host');
+    if(walkButton)walkButton.textContent='К столику · '+f.name;
     return active;
   }
   function addFriend(it,id){
@@ -171,9 +172,70 @@
     active.friend=place(active,f,'friend');
     return active.friend;
   }
+  // Внутри небольшого зала строим путь один раз по нажатию. Те же препятствия
+  // и радиус, что у moveInside. Финиш возле свободного стула, разговор — отдельно.
+  function chairPath(it,table){
+    const step=.36,dx=player.ix,dy=player.iy;
+    const nodes=[{i:0,j:0,from:null}],seen=new Set(['0,0']);
+    const axes=[[1,0],[-1,0],[0,-1],[0,1]];
+    for(let k=0;k<nodes.length&&k<4096;k++){
+      const n=nodes[k],x=dx+n.i*step,y=dy+n.j*step;
+      if(Math.min(Math.hypot(x-table.x+1.05,y-table.y),Math.hypot(x-table.x,y-table.y-1.05))<.75){
+        const path=[];
+        for(let p=n;p.from;p=p.from){
+          if(p===n||p.axis!==p.next)path.push([dx+p.i*step,dy+p.j*step]);
+          p.from.next=p.axis;
+        }
+        return path.reverse();
+      }
+      for(const axis of axes){
+        const i=n.i+axis[0],j=n.j+axis[1],key=i+','+j;
+        if(seen.has(key))continue;
+        seen.add(key);
+        const nx=dx+i*step,ny=dy+j*step;
+        if(ny>it.h-.45||blockedInside(nx,ny,.32))continue;
+        nodes.push({i,j,from:n,axis});
+      }
+    }
+    return [];
+  }
+  function guide(){
+    if(!active||active.it!==interior||scene!=='interior'||player.busy||player.state!=='ok'||
+       window.socialEvenings?.seated(myPid(),interior))return;
+    const path=chairPath(interior,active.table);
+    if(!path.length){setHint('Подойдите к свободному стулу сбоку или снизу от столика.');return;}
+    active.path=path;
+    player.iwp=path[0];
+  }
+  const walkButton=typeof document!=='undefined'&&document.getElementById('residentWalk');
+  if(walkButton&&typeof defWatch==='function'){
+    walkButton.onclick=guide;
+    defWatch(()=>{
+      if(!active)return;
+      const m=active;
+      const ready=m.it===interior&&scene==='interior'&&!player.busy&&player.state==='ok'&&
+        !window.socialEvenings?.seated(myPid(),interior)&&!m.greeted;
+      if(m.path){
+        const point=m.path[0],d=Math.hypot(player.ix-point[0],player.iy-point[1]);
+        // Ручное движение, клик на полу или открытие окна прерывают автопуть.
+        if(!ready||player.iwp!==point&&(player.iwp||d>=.16)){
+          if(player.iwp===point)player.iwp=null;
+          m.path=null;
+        }else if(!player.iwp){
+          m.path.shift();player.iwp=m.path[0]||null;
+          if(!player.iwp)m.path=null;
+        }
+      }
+      const hide=!ready||!!m.path||!!nearby(m.it);
+      if(walkButton.hidden!==hide)walkButton.hidden=hide;
+    });
+  }
+
   function leave(it){
     if(!active||active.it!==it)return false;
     const {table,host,friend,people}=active;
+    if(walkButton)walkButton.hidden=true;
+    if(active.path&&player.iwp===active.path[0])player.iwp=null;
     active=null;
     it.npcs=it.npcs.filter(n=>n!==host&&n!==friend);
     if(table.comp===host){table.comp=null;table.ordered=null;table.taken=false;}
@@ -203,6 +265,7 @@
       player.ihx=chair.x<active.table.x?1:0;player.ihy=player.ihx?0:-1;
     }
     player.iwp=null;
+    active.greeted=true;
     openChat(actor);
     return true;
   }
