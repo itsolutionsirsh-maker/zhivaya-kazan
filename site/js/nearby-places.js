@@ -377,24 +377,26 @@
   }
   $('nearbyPlacesClose').addEventListener('click',close);
   $('nearbyPlacesBtn').addEventListener('click',openNearby);
-  function visit(place){
+  function visit(place,walk=false){
     if(!onFoot()){setHint('Сначала выйдите на улицу пешком.');return;}
     const action=doorAction(place);
-    if(action)action.run();else routeTo(place);
+    if(action){action.run();return;}
+    if(walk===true&&dist(player.x,player.y,place.x,place.y)<=180&&startWalkNav(destination(place)))return;
+    routeTo(place);
   }
-  function visitRoom({room,kind,x,y,name}){
+  function visitRoom({room,kind,x,y,name},walk=false){
     if(!onFoot()){setHint('Сначала выйдите на улицу пешком.');return;}
     const target={x,y,t:kind,n:name};
     if(!room||VenueRoom.key(kind,target,name)!==room){setHint('Заведение из приглашения не найдено.');return;}
     const matches=p=>p&&p.t===kind&&Math.hypot(p.x-x,p.y-y)<.12&&VenueRoom.key(p.t,p,p.n)===room;
     const pin=placesAround(x,y,1).find(matches);
-    if(pin){visit(pin);return;}
+    if(pin){visit(pin,walk);return;}
     let venue=null;
     world.bgrid.query(x-1,y-1,x+1,y+1,b=>{
       const place=fromBuilding(b);
       if(matches(place))venue=place;
     });
-    if(venue){visit(venue);return;}
+    if(venue){visit(venue,walk);return;}
     // An invite can arrive before the district's map tiles are loaded.
     openRouteModal({x,y,n:name,kind:kindName(target)});
   }

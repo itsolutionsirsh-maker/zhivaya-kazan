@@ -132,8 +132,12 @@
   button.id='firstNeighborBtn';button.className='btn';button.textContent='📷 Первое знакомство';button.hidden=true;menu.after(button);
   button.onclick=()=>{document.getElementById('menuClose')?.click();window.cityPhone?.close();open();};
   defWatch(dt=>{
-    tick+=dt;if(tick<.5)return;const delta=tick;tick=0;if(!ready())return;
+    tick+=dt;if(tick<.5)return;const delta=tick;tick=0;
+    // Сохраняем право на знакомство до открытия шага tut-talk, иначе выход
+    // в первые минуты навсегда превращает новичка в старого игрока.
+    if(acct&&!Net.syncReady)return;
     if(!state())save({stage:fresh?'pending':'old'});
+    if(!ready())return;
     if(state().stage==='pending'){
       if(!free())return;elapsed+=delta;if(elapsed<8)return;
       const points=locate();if(!points)return;

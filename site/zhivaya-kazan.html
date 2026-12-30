@@ -639,6 +639,8 @@ body:has(#menuModal:not([hidden]) #actionFilmsList:not([hidden])) #vibeShot{disp
 #socialModal .ui-sheet-body{display:flex;flex-direction:column;gap:12px;min-height:0;overflow:auto;overscroll-behavior:contain}
 #socialModal .ui-sheet-foot{display:block;flex:none}
 #socialModal .btn,#socialText,#socialCopy input,#socialInsideBtn{min-height:44px}
+#residentWalk{position:fixed;top:max(118px,calc(106px + env(safe-area-inset-top)));left:50%;transform:translateX(-50%);border:1px solid #9ff9c3;background:#64e6a1;color:#0b2d1d;border-radius:24px;font-weight:750;min-height:46px;pointer-events:auto;box-shadow:0 5px 16px #0017084d;max-width:85vw}
+@media(max-height:510px){#residentWalk{top:auto;bottom:12px;left:12px;transform:none;max-width:34vw}}
 #socialInsideBtn{pointer-events:auto;margin-bottom:6px;max-width:100%}
 @media(max-width:640px),(pointer:coarse) and (max-height:500px){
   #socialInsideBtn{position:absolute;right:0;bottom:114px;width:max-content;max-width:calc(100% - 104px);margin:0;padding:0 12px;border:1px solid #5b736d;border-radius:12px;background:#1f3633;color:#eef7ef}
@@ -1001,14 +1003,31 @@ body:has(#zkTodayPanel:not([hidden])) #hud #feed{visibility:hidden}
 .arrival-caption h2{margin:0;display:flex;align-items:center;gap:9px;font-size:clamp(20px,5vw,28px);line-height:1.2;text-shadow:0 2px 10px rgba(0,0,0,.6)}
 .arrival-caption p{margin:0;font-size:15px;line-height:1.4;color:#e7f6ee;text-shadow:0 1px 6px rgba(0,0,0,.65)}
 #arrivalToRoutesBtn{justify-self:start;min-height:44px;padding:10px 18px;border-radius:12px;border:0;background:#45d58c;color:#072d1a;font:700 15px/1.2 var(--font-ui,system-ui);cursor:pointer}
-#arrivalRoutesStage{width:min(520px,calc(100vw - 24px));max-height:calc(100dvh - 28px);overflow-y:auto;box-sizing:border-box;background:rgba(14,28,23,.95);border:1px solid rgba(160,224,188,.25);border-radius:18px;padding:20px;color:#eefaf3;box-shadow:0 20px 52px rgba(0,0,0,.55);display:grid;gap:12px}
+#arrivalStory,#arrivalRoutesStage{width:min(520px,calc(100vw - 24px));max-height:calc(100dvh - 28px);overflow-y:auto;box-sizing:border-box;background:rgba(14,28,23,.95);border:1px solid rgba(160,224,188,.25);border-radius:18px;padding:20px;color:#eefaf3;box-shadow:0 20px 52px rgba(0,0,0,.55);display:grid;gap:12px}
 #arrivalRoutesStage h2{margin:0;display:flex;align-items:center;gap:9px;font-size:21px;line-height:1.25}
-#arrivalRoutesStage .arrival-lead{margin:0;font-size:14.5px;line-height:1.45;color:#cbe5d7}
+#arrivalIntroModal:has(#arrivalVideoStage[hidden]){background:linear-gradient(180deg,#07171062,#061710e0 85%),url("img/video/loc-bauman.webp") center/cover}
+#arrivalStory,#arrivalRoutesStage{padding:18px;gap:10px;max-height:calc(100dvh - 22px - env(safe-area-inset-top) - env(safe-area-inset-bottom));overscroll-behavior:contain}
+#arrivalMeet,.arrival-author{display:flex;align-items:center;gap:10px}
+#arrivalMeet{display:grid;grid-template-columns:auto 1fr;padding:14px;border-radius:14px;color:#fff;background:linear-gradient(130deg,#19593e,#103324);text-align:left;font:inherit;border:1px solid #58df9b;cursor:pointer}
+#arrivalMeet:hover{background:#1b6041}
+#arrivalMeet img,.arrival-author img{object-fit:cover;border-radius:50%;box-shadow:0 0 0 2px #96ecb8;background:#215d45}
+#arrivalMeet b,.arrival-author strong{display:block;font-size:16px;line-height:1.25}
+.arrival-author strong{font-size:21px}
+#arrivalMeet small,.arrival-author small{display:block;color:#a9efc8;font-size:12px;margin-bottom:4px}
+.arrival-quote{grid-column:1/-1;line-height:1.36;font-size:15px}
+#openingLine{font-size:18px;line-height:1.42;margin:8px 0;overflow-wrap:anywhere}
+#openingLine small{display:block;margin-top:12px;font-size:14px;color:#b8dac7}
+#openingActions{display:grid;gap:9px}
+#openingActions .btn,#arrivalNearby{min-height:48px;white-space:normal;line-height:1.3;padding:11px 13px;font-size:15px;color:#fff;background:#214436;border:1px solid #498469;border-radius:12px}
+#openingActions .primary{background:#64e6a1;color:#082316;font-weight:750}
+#openingActions .defer{background:transparent;color:#c3e5d2;border-color:transparent}
+@media(max-height:740px){#arrivalRoutesStage,#arrivalStory{gap:7px;padding:13px}#arrivalRoutesStage .arrival-route-card{padding:9px 11px}#arrivalMeet{padding:10px}.arrival-routes-grid{gap:6px}}
 .arrival-routes-grid{display:grid;gap:10px}
 .arrival-route-card{width:100%;text-align:left;display:grid;gap:4px;padding:13px 14px;min-height:58px;border-radius:14px;border:1px solid rgba(154,216,184,.28);background:rgba(28,53,43,.88);color:#fff;cursor:pointer;font:inherit}
 .arrival-route-card:hover{border-color:#69e5a6;background:rgba(35,66,53,.96)}
 .arrival-route-card b{font-size:15.5px;line-height:1.25;color:#fff}
 .arrival-route-card small{font-size:13px;line-height:1.35;color:#bde0ce}
+@media(max-height:480px){#arrivalStory .arrival-author img{width:42px;height:42px}#openingLine{font-size:16px;line-height:1.3;margin:2px 0}#openingLine small{margin-top:6px}#openingActions{gap:6px}#openingActions .btn{min-height:44px;padding:8px 12px}}
 #arrivalRoutesClose{min-height:44px;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:transparent;color:#d6eee1;font:600 14px/1 var(--font-ui,system-ui);cursor:pointer}
 #nearbyPlayersModal .box{padding-top:16px;width:min(420px,calc(100vw - 20px));max-height:86dvh;overflow-y:auto;box-sizing:border-box;display:grid;gap:12px}
 #nearbyPulseSummary{margin:0;padding:8px 11px;border-radius:10px;background:rgba(69,213,140,.12);border:1px solid rgba(69,213,140,.28);font-size:13.5px;color:#dff8ea}
@@ -1116,6 +1135,7 @@ body:has(#zkTodayPanel:not([hidden])) #hud #feed{visibility:hidden}
   </div>
   <div class="bottom">
     <div id="joy"><i></i></div>
+    <button type="button" id="residentWalk" class="btn" hidden>К столику</button>
     <div id="action"><div id="sitCard" hidden><div class="sc-head"><span id="scIcon">❗</span><b id="scTitle"></b><button id="scX" aria-label="Скрыть">×</button></div><p id="scText"></p><div id="scBtns"></div><i id="scTimer"></i></div><div id="tripBox" hidden><span id="tripLbl"></span><button class="btn" id="tripResume" hidden>Продолжить</button><button class="btn" id="tripDriver" hidden>Водитель</button><button class="btn" id="tripCancel">Отменить</button></div><div id="compBox" hidden><span id="compLbl"></span><button class="btn" id="compTalk" title="Поговорить">💬</button><button class="btn" id="compFollow" hidden>Идти самому</button><button class="btn" id="compBye">Отпустить</button></div><div id="vehBox" hidden><span id="vehLbl"></span></div><button class="btn" id="socialInsideBtn" type="button" aria-controls="socialModal" hidden>Вечер вместе</button><button class="btn" id="sceneLookBtn" hidden>Посмотреть подробнее</button><button class="btn primary" id="actBtn" hidden><kbd aria-hidden="true">E</kbd><span></span></button><div id="walkTip" hidden>Нажмите на карту, чтобы идти</div><div id="hint" hidden></div></div>
     <div class="side">
       <canvas id="mini" class="card" width="420" height="300"></canvas>
@@ -1701,23 +1721,33 @@ body:has(#zkTodayPanel:not([hidden])) #hud #feed{visibility:hidden}
       <button type="button" id="arrivalToRoutesBtn">Выбрать маршрут →</button>
     </div>
   </div>
+  <div id="arrivalStory" hidden>
+    <div class="arrival-author"><img id="openingPhoto" width="64" height="64" alt=""><div><small>Жительница Казани · Баумана</small><strong>Алия</strong></div></div>
+    <div id="openingLine" aria-live="polite"></div>
+    <div id="openingActions"></div>
+  </div>
   <div id="arrivalRoutesStage" hidden>
     <h2><svg class="tt-flag-badge" viewBox="0 0 30 15" width="24" height="12" aria-label="Флаг Татарстана" role="img"><rect width="30" height="7" fill="#009246"/><rect y="7" width="30" height="1" fill="#FFFFFF"/><rect y="8" width="30" height="7" fill="#CE1126"/></svg>С чего начнём в Казани?</h2>
-    <p class="arrival-lead">Выберите живой маршрут на первую минуту — город и дворы уже открыты.</p>
+    <button type="button" id="arrivalMeet" hidden>
+      <img width="56" height="56" alt="" id="arrivalGuestFace">
+      <span><small>Жительница Казани · Баумана</small><b>Ответить Алие →</b></span>
+      <span class="arrival-quote">«Нужен совет! Тут целая очередь и один очень наглый голубь…»</span>
+    </button>
     <div class="arrival-routes-grid">
       <button type="button" class="arrival-route-card" data-arrival-route="bauman">
-        <b>🔥 В центр на Баумана — к живым игрокам</b>
-        <small>Сразу в гущу города: знакомства, общие столы, бары и парные игры.</small>
+        <b>Прогулка по Баумана</b>
+        <small>Посмотреть центр и уличные выступления</small>
       </button>
       <button type="button" class="arrival-route-card" data-arrival-route="yards">
-        <b>🏘 В свой двор и район — к соседям</b>
-        <small>Районы и дворы открыты с первой минуты: выберите свой двор и познакомьтесь со своими.</small>
+        <b>Свой двор</b>
+        <small>Узнать, чем живут соседи</small>
       </button>
       <button type="button" class="arrival-route-card" data-arrival-route="statue">
-        <b>🏛 Быстрый старт и путь к своей статуе</b>
-        <small>Узнайте, как прославиться на Баумана и поставить свою именную статую в центре Казани.</small>
+        <b>Путь к своей статуе</b>
+        <small>Сделать первый шаг к известности</small>
       </button>
     </div>
+    <button type="button" id="arrivalNearby" class="btn" hidden>Кто из игроков рядом?</button>
     <button type="button" id="arrivalRoutesClose">Просто осмотреться на карте</button>
   </div>
 </div>

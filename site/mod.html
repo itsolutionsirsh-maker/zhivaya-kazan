@@ -27,6 +27,9 @@ button{font:inherit;color:var(--fg);background:var(--panel);border:1px solid var
 <p class="msg" id="st"></p>
 <h2>Цифры по дням (время московское)</h2><p class="msg" id="sum"></p><p class="msg" id="boot"></p><div class="wrap"><table id="days"></table></div><p class="msg" id="srcs"></p>
 <section id="llm" class="card" aria-label="Статистика ИИ жителей" hidden></section>
+<h2>Первый день по источникам · 21 день</h2>
+<p class="msg">30 крупнейших источников. Учитываем новые устройства с запуска отчёта. Для каждого действия показаны число и доля устройств, выполнивших его в день первого подключения по Москве. Встреча — разговор за столиком по приглашению. Три минуты считаются при открытой игре после вступления. D1 — вернулись на следующий день среди тех, у кого этот день уже закончился.</p>
+<div class="wrap"><table id="startFlow" style="white-space:nowrap"></table></div>
 <h2>Истории (за 3 недели; новичок — устройства, «Чужой двор» — аккаунты)</h2><div class="wrap"><table id="funnel"></table></div>
 <h2>Жалобы (новые сверху)</h2><div id="reps"></div>
 <h2>Отключён чат (после жалоб)</h2><div id="mutes"></div>
@@ -137,11 +140,28 @@ function renderNpcStats(L){
     panel.append(details);
   }
 }
+function renderStartFlow(rows){
+  const table=$('#startFlow');
+  table.replaceChildren();
+  if(!rows?.length){table.append(el('caption','msg','Пока нет новых подключений'));return;}
+  const header=el('tr');
+  for(const label of ['Источник','Новых','Вошли в город','Выбрали маршрут','Первый выбор','Завершили','Встреча с жителем','3 мин на экране','D1'])header.append(el('th',null,label));
+  table.append(header);
+  const pct=(n,d)=>Math.round(n/d*100)+'%';
+  for(const r of rows){
+    const tr=el('tr');
+    tr.append(el('td',null,r.src||'—'),el('td',null,r.n));
+    for(const step of ['start','route','choice','finish','meeting','engaged'])tr.append(el('td',null,r[step]+' · '+pct(r[step],r.n)));
+    tr.append(el('td',null,r.eligible?r.returned+'/'+r.eligible+' · '+pct(r.returned,r.eligible):'…'));
+    table.append(tr);
+  }
+}
 async function loadStats(){let j;try{j=await call({do:'stats',days:21});}catch(e){return;}if(!j.ok){$('#sum').textContent=j.err==='no_sqlite'?'Цифры есть только с базой SQLite (Node 22+)':'';renderNpcStats(null);return;}
   const pc=(a,b,ready)=>!ready?'…':b?Math.round(a/b*100)+'%':'—';
   $('#sum').textContent=`Всего игроков за всё время: ${j.everyone} · сейчас в игре: ${j.online} · пик сегодня: ${j.peakToday}${j.wallet?` · кошельков на сервере: ${j.wallet.n}, денег у игроков: ${Number(j.wallet.total).toLocaleString('ru-RU')} ₽`:''}. «…» — день ещё не наступил.`;
   const b=j.boot,sec=v=>v==null?'—':(v/1000).toFixed(1).replace('.',',')+' с',pair=k=>b[k]?`${sec(b[k][0])} (у 9 из 10 — до ${sec(b[k][1])})`:'—';
   renderNpcStats(j.llm);
+  renderStartFlow(j.startFlow);
   $('#boot').textContent=!b||!b.n?'Загрузка игры: за сутки замеров ещё нет (появятся после заходов игроков; после перезапуска сервера счёт начинается заново).':
     `Загрузка игры за сутки, ${b.n} заходов (из Телеги ${b.tg}, медленный интернет ${b.slow}), от открытия страницы: скрипты — ${pair('scripts')}; карта улиц пришла — ${pair('base')}; построена — ${pair('build')}; дома вокруг — ${pair('chunks')}; игра на экране — ${pair('shown')}.`;
   const T=$('#days');T.innerHTML='';const h=el('tr');for(const t of ['День','Игроков','Новых','Вернулись на 2-й день','Вернулись через неделю'])h.append(el('th',null,t));T.append(h);

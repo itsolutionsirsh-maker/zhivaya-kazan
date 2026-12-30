@@ -169,6 +169,34 @@
     }
     save();return true;
   }
+  // Публичный вопрос Алии в начале игры. В историю попадает лишь явный ответ.
+  // Обычные приглашения и встречи продолжают ту же ветку, в том числе после перезагрузки.
+  const openingId='caliya';
+  function canInviteNow(){
+    return !meeting&&!active()&&!Object.values(people).some(p=>p.phase==='invite');
+  }
+  const opening={
+    offer(){
+      if(current(openingId)||!canInviteNow()||!available({folk:openingId})?.a)return null;
+      return episode(openingId,'a');
+    },
+    answer(action){
+      if(!['story1','story2'].includes(action)||!opening.offer())return false;
+      const p=people[openingId]=record('waiting');
+      p.told=bits.a;p.arc={key:'a',choice:0};p.opening=true;
+      director?.mark(p,'talk',day());
+      return decide(openingId,action);
+    },
+    invite(){
+      const p=current(openingId);
+      if(root.zkNoSave||!p?.opening||p.phase!=='waiting'||p.muted||p.request||p.chapter||!canInviteNow())return false;
+      const venue=cleanVenue(meet.pick(openingId));
+      if(!venue)return false;
+      setPhase(p,'invite');p.venue=venue;p.unread=true;lastSent=day();save();
+      return true;
+    }
+  };
+
   function paintStory(w,suggestion){
     if(typeof document==='undefined'||typeof chatNpc==='undefined'||chatNpc!==w||w.residentMeet)return;
     const log=document.getElementById('chatLog');if(!log)return;
@@ -253,7 +281,9 @@
           if(!p.venue||p.muted){p.phase='friendly';p.unread=false;delete p.venue;}
           else if(p.phase==='accepted'&&active())p.phase='invite';
         }
-        restoreArc(id,p,s);director?.restore(p,s,day());requests?.restore(id,p,s,day());people[id]=p;
+        restoreArc(id,p,s);
+        if(id===openingId&&s.opening===true&&p.arc?.key==='a'&&p.arc.choice&&['invite','waiting'].includes(p.phase))p.opening=true;
+        director?.restore(p,s,day());requests?.restore(id,p,s,day());people[id]=p;
       }
     }
     root.cityPhone?.refreshPeople?.();
@@ -272,6 +302,7 @@
     }
     if(p.phase==='done'&&p.arc?.choice&&phase!=='done')p.lastArc=p.arc;
     if(p.arc&&(!p.arc.choice&&phase!=='waiting'||p.phase==='done'&&phase!=='done'||phase==='hurt'||phase==='declined'))delete p.arc;
+    if(phase!=='waiting'&&phase!=='invite'||!p.arc)delete p.opening;
     p.phase=phase;p.day=day();p.unread=false;
     if(phase!=='accepted'&&phase!=='invite')delete p.venue;
     if(phase!=='friendly')delete p.apologized;
@@ -523,14 +554,14 @@
       const next=cleanVenue(meet.pick(id,p.venue.room));
       if(!next||next.room===p.venue.room)return false;
       p.venue=next;
-    }else if(action==='route'&&p.phase==='accepted'){
+    }else if((action==='route'||action==='walk')&&p.phase==='accepted'){
       root.cityPhone?.close?.();
       if(typeof interior!=='undefined'&&interior&&meet.isHere(interior,p.venue)){
         if(!meeting)onEnter(interior);
         if(meeting&&!meet.seat(interior,id))hint('Подойдите к столику. Там вас ждёт '+label(id)+'.');
         return !!meeting;
       }
-      return meet.route(p.venue);
+      return meet.route(p.venue,action==='walk');
     }else return false;
     if(p.phase!=='accepted'&&meeting?.id===id&&!meeting.started)leave(meeting.it);
     save();return true;
@@ -548,7 +579,7 @@
     const result=meet.enter(it,src,{id,venue:p.venue});
     if(!result?.ok){if(result?.message)hint(result.message);return;}
     meeting={it,id,host:result.host,friend:null,started:false};
-    hint(label(id)+' уже за столиком. Подойдите и выберите «Сесть рядом».');
+    hint(label(id)+' уже здесь. Подойдите к столику и нажмите «Сесть рядом».');
   }
   function leave(it){
     if(!meeting||it!==meeting.it)return;
@@ -617,6 +648,7 @@
       if(p.request?.step==='invite'){p.request.step='table';p.request.day=day();}
       if(p.bond?.hurt&&p.bond.history?.filter(m=>['apology','hurt','pressure'].includes(m.event)).at(-1)?.event==='apology')director?.mark(p,'reconcile',day());
       director?.mark(p,'table',day());
+      root.CityPulse?.recordMeeting?.();
       m.started=true;p.metAt=day();p.metPlace=p.venue.name;setPhase(p,'met');
       const opening=line(m.id,'meet');
       remember(w.p,'[Встреча в кафе «'+p.metPlace+'»]',opening);
@@ -678,13 +710,18 @@
     return '';
   }
   function goal(){
-    const id=active();if(!id||meeting)return null;
+    const id=active();
+    if(!id&&!meeting&&current(openingId)?.opening&&current(openingId).phase==='invite'){
+      return {id:'opening-invite',context:'Приглашение в кафе',title:'Алия ждёт ответа',
+        text:message(openingId),label:'Открыть приглашение',run:()=>root.cityPhone?.open('people')};
+    }
+    if(!id||meeting)return null;
     const p=people[id];
     return {id:'resident-'+id,context:'Встреча в кафе',title:label(id)+' · '+p.venue.name,
       text:'Подойдите к столику. Изменить договорённость можно в «Сегодня» → «Люди».',
       label:'К месту встречи',run:()=>reply(id,'route')};
   }
-  root.residentLife={canAsk,writeBack,thread,refusal,advice,direction,profile,chapterActions,canDate,offers,fallback,decisions,typedChoice,paintStory,load,dump,read,tick,onTurn,onChat,onEnter,leave,quickReply,context,boundary,reply,list,current,message,active,label,
+  root.residentLife={opening,canAsk,writeBack,thread,refusal,advice,direction,profile,chapterActions,canDate,offers,fallback,decisions,typedChoice,paintStory,load,dump,read,tick,onTurn,onChat,onEnter,leave,quickReply,context,boundary,reply,list,current,message,active,label,
     atTable:id=>meeting?.id===id,unread:()=>list().filter(id=>current(id).unread)};
   root.cityObjectives?.register({priority:105,read:goal});
 })(window);
