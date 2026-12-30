@@ -28,22 +28,36 @@ function rwFirst(){const pm=$('#profileModal');if(!RW.firstPending||!weather.rea
 function rwSay(path){const L=rwLines(path);if(!L)return;let best=null,bd=30;
   for(const w of walkers){if(w.bus||w.inside||w.state==='hurt'||w.sitBy||w===chatNpc)continue;const d=dist(w.x,w.y,player.x,player.y);if(d<bd){bd=d;best=w;}}
   if(best)say(best,pick(L),6);}
+function rwSourceOld(){return !RW.snap?.checkedAt||rwAge(RW.snap.checkedAt)>10*60e3;}
 function rwAlerts(j){const list=j.alerts||[];const key=list.map(a=>a.kind+':'+a.at).join('|');
   if(key!==RW.key){const had=!!RW.key;RW.key=key;
-    if(list.length){RW.min=false;const a=list[0];addEvent(`⚠️ ${a.title}. Сообщение: ${a.src}, ${rwTime(a.at)} по Москве`,'alert');rwSay(['alert','start']);}
-    else if(had&&!(j.ended||[]).length)addEvent('Плашка тревоги снята: новых сообщений МЧС нет. Проверьте приложение «МЧС России»');}
+    if(list.length){RW.min=false;const a=list[0];addEvent(`⚠️ ${a.title}. Сообщение: ${a.src}, ${rwTime(a.at)} по Москве`,'alert');}
+    else if(had&&!(j.ended||[]).length)addEvent('Срок показа истёк или сообщение снято. Это не отбой. Сверьтесь с МЧС.');}
   const end=(j.ended||[]).filter(e=>!list.some(a=>a.kind===e.kind));const ek=end.map(e=>e.kind+':'+e.at).join('|');
-  if(ek&&ek!==RW.endKey){RW.endKey=ek;addEvent(`✅ ${end[0].title}: отбой. ${end[0].src}, ${rwTime(end[0].at)} по Москве`);rwSay(['alert','end']);}
+  if(ek&&ek!==RW.endKey){RW.endKey=ek;addEvent(`✅ ${end[0].title}: отбой. ${end[0].src}, ${rwTime(end[0].at)} по Москве`);}
   rwRender();}
 function rwRender(){const bar=$('#alertBar');if(!bar)return;const list=(RW.snap&&RW.snap.alerts)||[];
   document.body.classList.toggle('rw-alert',list.length>0);if(!list.length){bar.hidden=true;return;}
   bar.hidden=false;bar.classList.toggle('min',RW.min);const a=list[0];
-  $('#alertTitle').textContent='⚠️ '+list.map(x=>x.title).join(' · ')+(RW.lost?' · нет связи':'');
+  const old=RW.lost||rwSourceOld();
+  $('#alertTitle').textContent='⚠ '+list.map(x=>x.title).join(' · ')+(old?' · данные могли устареть':'');
   $('#alertText').textContent=list.map(x=>x.text).join('\n');
-  $('#alertSrc').textContent=`${a.src}, ${rwTime(a.at)} по Москве. Это настоящее оповещение, игра его не заменяет: следите за приложением «МЧС России» и сигналами в городе.`+(RW.lost?` Связи с сервером игры нет с ${rwTime(RW.t)} — сведения могли устареть.`:'');
-  bar.classList.toggle('stale',!!RW.lost);
+  const src=$('#alertSrc');src.replaceChildren();
+  for(const x of list){
+    const link=document.createElement('a');
+    link.href=/^https:\/\/max\.ru\/mchs_tatarstan\/[\w-]+$/.test(x.url||'')?x.url:'https://max.ru/mchs_tatarstan';
+    link.target='_blank';link.rel='noopener noreferrer';link.style.color='inherit';
+    link.textContent='Открыть МЧС';
+    const date=new Date(x.at+10800000);
+    src.append(x.src+' · '+date.getUTCDate()+'.'+String(date.getUTCMonth()+1).padStart(2,'0')+' в '+rwTime(x.at)+' МСК · ',link,document.createElement('br'));
+  }
+  src.append('Игра не заменяет официальные оповещения. Сверяйтесь с МЧС.'+(old?' Данные могли устареть.':''));
+  bar.classList.toggle('stale',!!old);
   $('#alertMin').textContent=RW.min?'Подробнее':'Свернуть';$('#alertMin').setAttribute('aria-expanded',String(!RW.min));}
-function rwApply(j){if(!j||!j.ok)return;RW.snap=j;RW.t=Date.now();RW.lost=false;rwWeather(j.weather);rwAlerts(j);
+function rwApply(j){if(!j||!j.ok||RW.snap&&j.at<RW.snap.at)return;RW.snap=j;RW.t=Date.now();RW.lost=false;
+  if(rwSourceOld()&&j.alerts)j.alerts=j.alerts.filter(a=>rwAge(a.at)<RW_OLD_MS);
+  rwWeather(j.weather);rwAlerts(j);
+  if(j.bulletin)window.cityBrief?.apply(j.bulletin,j.at);
   if(Array.isArray(j.sev)&&typeof sevApply==='function')sevApply(j.sev);}   // опрос a=city несёт и общие события рядом (shared-layer.js)
 // связь с сервером пропала (телефон без сети, сервер недоступен): сведения не должны выглядеть свежими.
 // Через 10 минут без ответа — на плашке «связи нет с …»; тревога и погода старше трёх часов (как на сервере) — убираются.
@@ -51,11 +65,12 @@ function rwApply(j){if(!j||!j.ok)return;RW.snap=j;RW.t=Date.now();RW.lost=false;
 const RW_LOST_MS=10*60e3,RW_OLD_MS=3*3600e3;
 function rwAge(at){const s=RW.snap;return s&&Number.isFinite(s.at)&&Number.isFinite(at)?s.at-at+(Date.now()-RW.t):0;}
 function rwCheckStale(){const s=RW.snap;if(!s||!RW.t)return;const lost=Date.now()-RW.t>RW_LOST_MS;
-  if(lost!==!!RW.lost){RW.lost=lost;rwRender();}if(!lost)return;
+  const old=rwSourceOld();if(lost!==!!RW.lost||old!==RW.old){RW.lost=lost;RW.old=old;rwRender();}
+  if(!lost&&!old)return;
   const was=s.alerts||[],keep=was.filter(a=>rwAge(a.at)<RW_OLD_MS);
   if(keep.length!==was.length){s.alerts=keep;RW.key=keep.map(a=>a.kind+':'+a.at).join('|');rwRender();
-    addEvent('Связи с сервером игры нет больше трёх часов — старую плашку тревоги убрали. Проверьте приложение «МЧС России»');}
-  if(s.weather&&rwAge(s.weather.at)>=RW_OLD_MS){s.weather=null;rwWeather(null);}}
+    addEvent('Старое сообщение скрыто. Это не отбой. Проверьте официальный канал МЧС.');}
+  if(lost&&s.weather&&rwAge(s.weather.at)>=RW_OLD_MS){s.weather=null;rwWeather(null);}}
 async function rwPoll(){try{const r=await fetch('api.php?a=city',{cache:'no-store'});if(!r.ok)return;rwApply(await r.json());}catch(e){}}
 // скорость машин: погода и пробки по модели — час пик на больших улицах, снег и гололёд сильнее (настоящих данных о пробках нет)
 function roadSlow(r){let k=1;const w=weather.kind;
@@ -65,8 +80,8 @@ function roadSlow(r){let k=1;const w=weather.kind;
 $('#alertMin')&&$('#alertMin').addEventListener('click',()=>{RW.min=!RW.min;rwRender();});
 $('#alertTitle')&&$('#alertTitle').addEventListener('click',()=>{if(RW.min){RW.min=false;rwRender();}});
 if(/^https?:/.test(location.protocol)){setTimeout(rwPoll,3000);setInterval(rwPoll,120000);setInterval(rwCheckStale,15000);}
-// во время тревоги прохожие рядом время от времени говорят спокойные фразы (если они есть в данных)
-if(typeof defWatch==='function')defWatch(dt=>{rwFirst();if(!rwAlertOn()||scene!=='city')return;RW.sayT-=dt||0;if(RW.sayT>0)return;RW.sayT=rnd(40,80);rwSay(['alert','during']);});
+// Оповещения и отбой не озвучиваем от лица вымышленных жителей.
+if(typeof defWatch==='function')defWatch(dt=>{rwFirst();});
 // таксист, водитель автобуса и прохожие у большой улицы — о пробке и погоде (realworld-lines.js данных города), раз в минуту-полторы;
 // начало часа пик — строка в ленте (пробки по модели: rushHour и roadSlow)
 RW.tT=40;RW.rush=false;

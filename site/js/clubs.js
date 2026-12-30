@@ -1,5 +1,5 @@
 // Десять ночных клубов центра. Вход: каждый раз «есть 18», потом фейс.
-// Жребий один на игрока: 0 и 1 из 0–9 — охрана не пускает ни в один клуб.
+// Строгий вход в два клуба на одну игровую ночь. Остальные двери доступны после проверки возраста.
 const CLUBS=[
   {n:'RV Club',ll:[55.78770,49.12070],style:'neon',addr:'Баумана, 82 · Свита Холл',note:'Ретро-зал на Баумана. Стойка, танцпол и свет как в девяностых.'},
   {n:'Extra Lounge',ll:[55.79355,49.14990],style:'velvet',addr:'Ершова, 1А · Корстон',note:'Лаунж в «Корстоне». Бархат, низкий свет, длинная стойка.'},
@@ -36,7 +36,36 @@ function clubNorm(s){return String(s||'').toLowerCase().replace(/ё/g,'е').repl
 function clubByName(name){const n=clubNorm(name);if(!n)return null;return CLUBS.find(c=>clubNorm(c.n)===n)||null;}
 function clubStyleOf(name){const c=clubByName(name);return c?c.style:'neon';}
 function clubFace(){try{let v=localStorage.getItem('zk.clubface');if(v==null||!/^\d$/.test(v)){v=String(Math.floor(Math.random()*10));localStorage.setItem('zk.clubface',v);}return Number(v);}catch(e){return 7;}}
-function clubRefused(){return clubFace()<2;}
+// Ночь до 06:00 относится к вечеру накануне. Одинаковое расписание для карточки и двери.
+const clubHours={a:17,b:30};
+function clubShift(h=cityHour(),day=clock.day){
+  const open=h>=clubHours.a||h<clubHours.b-24;
+  return {open,day:day-(h<clubHours.b-24?1:0),closing:open&&h>=5.5&&h<6,
+    show:!open?'Открытие в 17:00':h>=17&&h<22?'Сбор гостей':h>=22||h<2?'Ночной сет':h<5.5?'Танцы до утра':'Финальный сет'};
+}
+function clubRefused(name,shift=clubShift()){
+  const idx=CLUBS.indexOf(clubByName(name));
+  return idx>=0&&(clubFace()+idx+shift.day)%10<2;
+}
+function clubCrowd(name,at){
+  const room=VenueRoom.key('club',at,name);
+  const n=Net.rooms?.get(room)||0,cap=room&&VenueRoom.capacity(room);
+  return {n,full:!!cap&&n>=cap};
+}
+function clubCheck(src){
+  const shift=clubShift();
+  if(!shift.open){setHint('Клуб закрыт до 17:00 по игровым часам.');return false;}
+  if(scene!=='city'||player.bus||player.inside||player.vehicle||player.state!=='ok'){
+    setHint('Ко входу нужно подойти пешком.');return false;
+  }
+  // Время, положение игрока и свободные места могли измениться, пока открыта карточка.
+  if(src.venueAt&&(src.venueAt.building?polyEdgeDist(src.venueAt.building.p,player.x,player.y):poiDist(src.venueAt,player.x,player.y))>=11){
+    setHint('Вернитесь ко входу в клуб.');return false;
+  }
+  if(clubCrowd(src.name,src.venueAt).full){setHint('В зале пока нет свободных мест.');return false;}
+  return true;
+}
+
 function clubPersona(it,job,clothes,female){
   const p=makePersona(job==='охранник'?'guard':'staff');
   p.job=job;p.clothes=clothes;p.pants='#141414';p.female=!!female;p.bag=null;
@@ -92,18 +121,22 @@ function clubPaint(it,style){
 }
 function clubEnter(src){
   clubIn0(src);
-  if(!(interior&&src&&src.kind==='club'))return;
+  if(!(interior&&src&&src.kind==='club'&&interior.kind==='club'))return;
   clubPaint(interior,clubStyleOf(src.name));
-  const c=clubByName(src.name);
-  if(c&&c.note)setHint(c.note+' На выходе можно сделать фото на память.');
+  const shift=clubShift();
+  interior.clubNight=shift.open?shift.day:null;
+  interior.warned=false;
+  if(shift.open)setHint(shift.show+' · «Танцпол» для игры, «Вечер вместе» для знакомства.',7);
 }
 function clubGate(src){
+  if(!clubCheck(src))return;
   const name=src&&src.name?src.name:'Клуб';
-  sitCard({icon:'🚪',title:'На входе',text:`«${name}». Охрана смотрит паспорт: «Есть 18?» Без этого внутрь не пускают.`,ttl:0,choices:[
+  sitCard({entryGate:true,icon:'🚪',title:'На входе',text:`«${name}». Охрана смотрит паспорт: «Есть 18?» Без этого внутрь не пускают.`,ttl:0,choices:[
     {t:'Да, есть 18',primary:true,run:()=>{
-      if(clubRefused()){
+      if(!clubCheck(src))return;
+      if(clubRefused(name)){
         addEvent(`«${name}»: фейс-контроль не пропустил.`,'say');
-        sitCard({icon:'🕶️',title:'Охрана не пускает',text:`У двери «${name}» качают головой: «Сегодня не ваш вечер». Это не одна дверь — в остальные клубы тоже не пройдёте.`,ttl:0,choices:[{t:'Понятно',primary:true,run:()=>setHint('Фейс не прошёл. Клубы сегодня закрыты для вас.')}]});
+        sitCard({icon:'🕶️',title:'Охрана не пускает',text:`У двери «${name}» качают головой: «Сегодня не ваш вечер». Можно попробовать другую дверь. Посмотреть, куда ещё можно зайти?`,ttl:0,choices:[{t:'Другие клубы',primary:true,run:openClubList},{t:'Погулять'}]});
         return;
       }
       clubEnter(src);
@@ -169,12 +202,16 @@ if(typeof venueStyleId==='function'){const clubStyleId0=venueStyleId;venueStyleI
 if(typeof drawFurniture==='function'){const clubDraw0=drawFurniture;drawFurniture=function(f,it,t){if(f&&(f.t==='pole'||f.t==='neon'||f.t==='booth'||f.t==='frame')){clubDrawProp(f,it,t);return;}return clubDraw0(f,it,t);};}
 if(typeof spotAction==='function'){const clubSpot0=spotAction;spotAction=function(f,it){
   if(it&&it.kind==='club'&&f&&f.spot==='counter')return {label:'Бар: коктейли и закуски',run:()=>openOrder(f,it)};
-  if(it&&it.kind==='club'&&f&&f.spot==='dance')return {label:'Потанцевать',run:()=>{player.mood=clamp(player.mood+12,0,100);player.energy=clamp(player.energy-8,0,100);spendTime(25);setHint('Танцпол. Настроение +12');addEvent(`Потанцевали в «${it.name}». Настроение +12`);}};
+  if(it&&it.kind==='club'&&f&&f.spot==='dance')return {label:'Потанцевать',run:()=>clubDance(it)};
   if(it&&it.kind==='club'&&f&&f.spot==='lens')return {label:'Фото на память',run:()=>openClubLook(it)};
   return clubSpot0(f,it);};}
 if(typeof placeOrder==='function'){const clubOrder0=placeOrder;placeOrder=function(m,treat){const f=orderCtx&&orderCtx.f;const before=player.money;clubOrder0(m,treat);
   if(f&&f.spot==='counter'&&interior&&interior.kind==='club'&&player.money!==before){player.ix=f.x;player.iy=f.y+f.h/2+0.75;player.ihx=0;player.ihy=-1;}};}
-if(typeof poiHours==='function'){const clubHours0=poiHours;poiHours=function(p){if(p&&p.t==='club')return {a:17,b:30};return clubHours0(p);};}
+if(typeof poiHours==='function'){const clubHours0=poiHours;poiHours=function(p){if(p&&p.t==='club')return clubHours;return clubHours0(p);};}
+if(typeof opensText==='function'){const oldOpens=opensText;opensText=function(p){
+  if(p?.t==='club'&&!clubShift().open)return 'откроется в 17:00';
+  return oldOpens(p);
+};}
 if(typeof venueBusy==='function'){const clubBusy0=venueBusy;venueBusy=function(kind,h){if(kind==='club'){h=h==null?cityHour():h;if(h>=22||h<2)return 1;if(h>=17||h<6)return 0.75;return 0.15;}return clubBusy0(kind,h);};}
 let clubIn0=function(){};
 if(typeof enterInterior==='function'){clubIn0=enterInterior;enterInterior=function(src){if(src&&src.kind==='club'){clubGate(src);return;}return clubIn0(src);};}
@@ -231,35 +268,56 @@ function closeClubLook(){
   if(typeof player!=='undefined'&&(typeof chatNpc==='undefined'||!chatNpc))player.busy=false;
 }
 function clubListHtml(){
-  const box=document.getElementById('clubList');if(!box)return;box.innerHTML='';
-  for(const c of CLUBS){
+  const box=document.getElementById('clubList');if(!box)return;
+  const current=clubShift(),heading=document.getElementById('clubHours');
+  box.dataset.show=current.show;
+  const ready=c=>Number.isFinite(c.x)&&Number.isFinite(c.y);
+  const rows=CLUBS.map(c=>{
+    const d=ready(c)?Math.round(Math.hypot(c.x-player.x,c.y-player.y)):Infinity;
+    const {n,full}=clubCrowd(c.n,c);
+    return {c,d,n,full,strict:current.open&&clubRefused(c.n,current)};
+  });
+  rows.sort((a,b)=>Number(a.full||a.strict)-Number(b.full||b.strict)||b.n-a.n||a.d-b.d);
+  heading.textContent=(current.open?current.show+' · до 06:00':'Закрыто · сегодня с 17:00')+
+    ' по игровым часам. На входе спрашивают паспорт. Только 18+.';
+  const pos=box.scrollTop;
+  box.replaceChildren();
+  for(const {c,d,n,full,strict} of rows){
     const b=document.createElement('button');b.type='button';b.className='order-item';
-    const left=document.createElement('div');
+    const left=document.createElement('div');left.style.minWidth='0';
     const title=document.createElement('span');title.textContent=c.n;
-    const sub=document.createElement('i');sub.textContent=c.addr+' · 17:00–06:00';
-    left.append(title,sub);
-    const go=document.createElement('b');go.textContent='Идти';
+    const sub=document.createElement('i');
+    sub.textContent=c.addr+(ready(c)?' · '+(d>=1000?(d/1000).toFixed(1)+' км':d+' м'):'');
+    const state=document.createElement('small');
+    state.textContent=!current.open?'Открытие в 17:00':full?'Мест нет':strict?'Сегодня не пройти фейс-контроль':
+      (n?'Игроков в зале · '+n+' · ':'')+({neon:'Неон',velvet:'Лаунж',jungle:'Тропики'}[c.style])+' · танцы';
+    state.style.color=current.open&&!strict&&!full?'#74dfac':'#e9cb95';
+    left.append(title,sub,state);
+    const go=document.createElement('b');go.textContent=!current.open||strict||full?'Место':'К входу';
     b.append(left,go);
     b.onclick=()=>{
-      document.getElementById('clubModal').hidden=true;if(player)player.busy=false;
-      if(!c.x&&c.x!==0){setHint('Карта ещё собирается. Секунду.');return;}
-      if(typeof scene!=='undefined'&&(scene!=='city'||player.inside||player.vehicle||player.bus)){setHint('Сначала на улицу, пешком.');return;}
-      if(window.cityNearbyPlaces?.showDestination({n:c.n,t:'club',x:c.x,y:c.y}))return;
-      if(typeof startWalkNav==='function')startWalkNav({n:c.n,x:c.x,y:c.y});
-      else setHint(c.addr);
+      document.getElementById('clubModal').hidden=true;player.busy=false;
+      if(!ready(c)){setHint('Карта ещё собирается. Секунду.');return;}
+      if(scene!=='city'||player.inside||player.vehicle||player.bus){setHint('Сначала выйдите на улицу пешком.');return;}
+      const place={n:c.n,t:'club',x:c.x,y:c.y};
+      if(!current.open||strict||full||!clubShift().open){window.cityNearbyPlaces.showDestination(place);return;}
+      window.cityNearbyPlaces.visit(place);
     };
     box.append(b);
   }
+  box.scrollTop=pos;
 }
 function openClubList(){
+  clubMount();
   let box=document.getElementById('clubModal');
   if(!box){
     if(!document.getElementById('clubCss')){const s=document.createElement('style');s.id='clubCss';s.textContent='@media (min-width:641px){#clubModal .ui-sheet-grip,#clubModal .ui-sheet-close{display:none}#clubList{max-height:46vh;overflow:auto}}';document.head.appendChild(s);}
     box=document.createElement('div');box.className='modal';box.id='clubModal';
-    box.innerHTML='<div class="box"><div class="ui-sheet-head"><span class="ui-sheet-grip"></span><h2>Ночные клубы</h2><button class="btn ui-sheet-close" id="clubClose" type="button" aria-label="Закрыть">×</button></div><div class="ui-sheet-body"><p>Десять клубов в центре. На входе спрашивают паспорт: только 18+. Фейс-контроль строгий, пускают не всех. Двери открыты с 17:00 до 6:00.</p><div id="clubList" class="order-list"></div></div><div class="ui-sheet-foot"><div class="row"><button class="btn" id="clubClose2" type="button">Закрыть</button></div></div></div>';
+    box.innerHTML='<div class="box"><div class="ui-sheet-head"><span class="ui-sheet-grip"></span><h2>Ночные клубы</h2><button class="btn ui-sheet-close" id="clubClose" type="button" aria-label="Закрыть">×</button></div><div class="ui-sheet-body"><p id="clubHours"></p><div id="clubList" class="order-list"></div></div><div class="ui-sheet-foot"><div class="row"><button class="btn" id="clubClose2" type="button">Закрыть</button></div></div></div>';
     document.body.append(box);
     const shut=()=>{box.hidden=true;if(player)player.busy=false;};
     box.querySelector('#clubClose').onclick=shut;
+    document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!box.hidden)shut();});
     box.querySelector('#clubClose2').onclick=shut;
     box.addEventListener('click',e=>{if(e.target===box)shut();});
   }
@@ -273,9 +331,117 @@ function mountClubButton(){
   b.onclick=openClubList;host.parentElement.insertBefore(b,host);
 }
 (function clubPics(){const L=document.getElementById('loading');if(L&&!L.hidden){setTimeout(clubPics,800);return;}
-  setTimeout(()=>{for(const k in CLUB_STILL){const im=new Image();im.src=CLUB_STILL[k];clubImg[k]=im;}
-    try{if(!localStorage.getItem('zk.clubhint')){localStorage.setItem('zk.clubhint','1');setHint('Ночные клубы на карте. Кнопка 🎧 — список. С 17:00, на входе 18 и фейс.');}}catch(e){}
-  },700);})();
+  setTimeout(()=>{for(const k in CLUB_STILL){const im=new Image();im.src=CLUB_STILL[k];clubImg[k]=im;}},700);})();
 mountClubButton();
 setTimeout(clubMount,1800);
 setTimeout(mountClubButton,1200);
+
+// Танцпол остаётся частью зала. Видны повороты игрока, общение — по явному выбору.
+function clubOnFloor(it){
+  const f=it.furn.find(f=>f.spot==='dance');
+  return !!f&&Math.abs(player.ix-f.x)<=f.w/2+1&&Math.abs(player.iy-f.y)<=f.h/2+1;
+}
+function clubDance(it){
+  const valid=()=>interior===it&&scene==='interior'&&clubShift().open&&clubOnFloor(it)&&!player.busy;
+  if(!valid()){setHint('Подойдите к центру танцпола.');return;}
+  const moves=['← Влево','↑ К сцене','Вправо →'];
+  const sequence=Array.from({length:3},()=>Math.floor(Math.random()*moves.length));
+  const combo=sequence.map(i=>moves[i].match(/[←↑→]/)[0]).join('   ');
+  let done=false;
+  const card=(title,text,choices,show=false)=>{
+    const o=sitCard({icon:'🎧',title,text,choices,s:it,tone:'good'});
+    if(show&&SIT.card===o){
+      const arrows=document.createElement('span');
+      arrows.style.cssText='display:block;text-align:center;line-height:1.2;font-size:28px;letter-spacing:8px;font-weight:800;color:#dfc4ff;margin-top:4px';
+      arrows.textContent=combo;
+      document.getElementById('scText').append(arrows);
+    }
+  };
+  function finish(){
+    if(!valid()||done)return;
+    done=true;
+    player.mood=clamp(player.mood+12,0,100);player.energy=clamp(player.energy-8,0,100);
+    spendTime(25);
+    addEvent('Вы попали в ритм в «'+it.name+'». Настроение +12','say');
+    card('Три из трёх!','Диджей кивает в вашу сторону. Настроение +12, энергия −8.',[
+      {t:'Вечер вместе · найти компанию',primary:true,run:()=>{if(valid())window.socialEvenings.open();}},
+      {t:'Остаться в зале'}
+    ]);
+  }
+  function turn(step){
+    if(!valid()||done)return;
+    if(step===sequence.length){finish();return;}
+    card('Танцпол · '+(step+1)+' из 3','Повторите движение по памяти.',moves.map((t,i)=>({t,run(){
+      if(!valid()||done)return;
+      player.ihx=i-1;player.ihy=i===1?-1:0;
+      if(i!==sequence[step]){
+        card('Чуть мимо','Попробуйте повторить движения ещё раз.',[
+          {t:'Повторить связку',primary:true,run:()=>turn(0)},{t:'Выйти из танца'}
+        ],true);
+      }else turn(step+1);
+    }})));
+  }
+  card(clubShift().show+' · '+it.name,'Запомните три движения и повторите их по порядку.',[
+    {t:'Начать танец',primary:true,run:()=>turn(0)},
+    {t:'Вечер вместе · найти компанию',run:()=>{if(valid())window.socialEvenings.open();}},
+    {t:'Остаться в зале'}
+  ],true);
+}
+function clubToFloor(it){
+  if(!it||it.kind!=='club'||scene!=='interior'||player.busy||!clubShift().open||SIT.card)return;
+  if(window.socialEvenings?.seated(myPid(),it)){setHint('Сначала встаньте из-за общего стола.');return;}
+  if(clubOnFloor(it))return clubDance(it);
+  const floor=it.furn.find(f=>f.spot==='dance');
+  if(!floor)return;
+  const dest=[floor.x,floor.y+.55];
+  player.iwp=dest;it.clubWalk=dest;
+  setHint('Идём на танцпол. Чтобы свернуть, нажмите на пол.');
+}
+
+(function clubProgram(){
+  const social=document.getElementById('socialInsideBtn');
+  if(!social||typeof defWatch!=='function')return;
+  const button=document.createElement('button');
+  button.type='button';button.id='clubFloor';button.className='btn';button.textContent='Танцпол';button.hidden=true;
+  button.onclick=()=>clubToFloor(interior);
+  social.before(button);
+  const css=document.createElement('style');
+  css.textContent='#clubFloor{pointer-events:auto;color:#28173e;background:#dfc4ff;border-radius:12px;font-weight:750;min-height:44px;padding:0 12px}'+
+    '@media(max-width:640px),(pointer:coarse) and (max-height:500px){#clubFloor{position:absolute;left:0;bottom:114px;max-width:32vw}}';
+  document.head.append(css);
+  let old=null,t=0;
+  defWatch(dt=>{
+    const it=scene==='interior'&&interior?.kind==='club'?interior:null;
+    if(old!==it){
+      if(old){old.clubWalk=null;closeSitCard(old);}
+      old=it;button.hidden=true;
+    }
+    t+=dt;if(t<.2)return;t=0;
+    const box=document.getElementById('clubModal');
+    if(!it&&(!box||box.hidden))return;
+    const shift=clubShift();
+    if(box&&!box.hidden){
+      if(document.getElementById('clubList').dataset.show!==shift.show)clubListHtml();
+    }
+    if(!it)return;
+    // После 06:00 завершаем вечер, но не рвём разговор, не сбрасываем незакрытый заказ.
+    if(it.clubNight!=null&&(!shift.open||it.clubNight!==shift.day)){
+      button.hidden=true;
+      if(SIT.card?.s===it)closeSitCard(it);
+      if(player.busy||SIT.card||document.querySelector('.modal:not([hidden]), #zkTodayPanel:not([hidden])'))return;
+      exitInterior();
+      setHint('Вечеринка закончилась. Следующий вечер с 17:00.',7);
+      addEvent('«'+it.name+'» · вечер завершён. Вы у выхода.','say');
+      return;
+    }
+    const free=shift.open&&!player.busy&&!SIT.card&&!window.socialEvenings?.seated(myPid(),it);
+    if(shift.closing&&!it.warned&&free){it.warned=true;setHint('Финальный сет. Клуб закрывается в 06:00.',7);}
+    if(it.clubWalk&&player.iwp!==it.clubWalk){
+      const arrived=!player.iwp&&Math.hypot(player.ix-it.clubWalk[0],player.iy-it.clubWalk[1])<.2;
+      it.clubWalk=null;
+      if(arrived&&free)clubDance(it);
+    }
+    const hide=!free||!!it.clubWalk||!!SIT.card||clubOnFloor(it)&&currentAction?.label==='Потанцевать';
+    if(button.hidden!==hide)button.hidden=hide;
+  });
+})();

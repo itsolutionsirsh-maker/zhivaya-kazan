@@ -5,7 +5,7 @@
   function night(){const h=hour();return h>=22.5||h<5;}
   function inWindow(a,b){const h=hour();return a<b?h>=a&&h<b:h>=a||h<b;}
   function findHint(hints){
-    if(!root.world||!world.pois)return null;
+    if(typeof world==='undefined'||!world?.pois)return null;
     const hs=(hints||[]).map(x=>String(x).toLowerCase());
     return world.pois.find(p=>p.n&&hs.some(h=>(p.n+' '+(p.st||'')).toLowerCase().includes(h)))||null;
   }
@@ -65,9 +65,15 @@
     if(typeof addEvent==='function')addEvent(line+' Настроение +12. Значок «Сова».','say');
     card('Звёзды над Суконкой',line,[{t:'Посидеть ещё',primary:true,run:()=>{}}]);
   }
-  function cards(){
-    if(!night())return [];
+  function cards(withClubs=false){
     const out=[];
+    if(withClubs&&typeof clubShift==='function'&&typeof openClubList==='function'&&typeof scene!=='undefined'&&scene==='city'){
+      const shift=clubShift();
+      if(shift.open||inWindow(16,17))out.push({title:'Клубы Казани · 18+',
+        text:shift.open?shift.show+' · танцпол и общие столы до 06:00':'Сегодня с 17:00 · расписание по часам игры',
+        label:'Выбрать клуб',run:openClubList});
+    }
+    if(!night())return out;
     if(inWindow(22.5,1))out.push({title:'Огни над Казанкой',text:'Кремлёвская набережная · 22:30–01:00 · настроение +10',label:'К воде',run:lights});
     if(inWindow(23,3))out.push({title:'Чайхана на Баумана',text:'Чак-чак и полуночники · 23:00–03:00',label:'Зайти',run:tea});
     if(inWindow(0,3))out.push({title:'Такси-разговоры',text:'Ночная смена · тариф ×1.3 · до 03:00',label:'На линию',run:taxiNight});
@@ -75,8 +81,8 @@
     return out;
   }
   function paintToday(panel){
-    if(!panel||!night())return;
-    const list=cards();if(!list.length)return;
+    if(!panel)return;
+    const list=cards(true);if(!list.length)return;
     const box=document.createElement('div');
     box.style.cssText='margin:8px 0;padding:8px 0;border-top:1px solid rgba(0,0,0,.08)';
     const h=document.createElement('b');h.textContent='Ночная Казань';box.append(h);

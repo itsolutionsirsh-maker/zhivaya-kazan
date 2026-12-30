@@ -1003,6 +1003,16 @@ body:has(#zkTodayPanel:not([hidden])) #hud #feed{visibility:hidden}
 .arrival-caption h2{margin:0;display:flex;align-items:center;gap:9px;font-size:clamp(20px,5vw,28px);line-height:1.2;text-shadow:0 2px 10px rgba(0,0,0,.6)}
 .arrival-caption p{margin:0;font-size:15px;line-height:1.4;color:#e7f6ee;text-shadow:0 1px 6px rgba(0,0,0,.65)}
 #arrivalToRoutesBtn{justify-self:start;min-height:44px;padding:10px 18px;border-radius:12px;border:0;background:#45d58c;color:#072d1a;font:700 15px/1.2 var(--font-ui,system-ui);cursor:pointer}
+#zkTodayPanel .press-drawer{background:#e6eee6;color:#18392d!important;border-radius:14px;padding:0 12px;margin:8px 0;overflow:hidden;border:1px solid #c3d6c9}
+.press-drawer summary{font-size:15px;line-height:1.4;padding:12px 0;cursor:pointer;font-weight:730}
+.press-drawer article{border-top:1px solid #c2d3c7;padding:10px 0;display:grid;gap:6px;scroll-margin-top:48px}
+.press-drawer article a{color:#103e33;text-decoration:underline;text-decoration-color:#83a699;text-underline-offset:3px;line-height:1.45;font-size:15px}
+#zkTodayPanel .press-drawer article button{border:0;background:#145542;color:#fff!important;min-height:44px;border-radius:12px;font-size:14px;cursor:pointer}
+.press-drawer .press-info,.press-drawer small,.press-convoy{font-size:13px;color:#385948;line-height:1.4}
+#zkTodayPanel .press-drawer .press-info,#zkTodayPanel .press-drawer small{color:#355445!important}
+.press-drawer .press-info{margin:0 0 9px}
+.press-game{display:block;text-transform:uppercase;letter-spacing:.06em;font-size:11px;font-weight:750;margin:13px 0 4px;color:#446153}
+.press-convoy{margin:4px 0 10px}
 #arrivalStory,#arrivalRoutesStage{width:min(520px,calc(100vw - 24px));max-height:calc(100dvh - 28px);overflow-y:auto;box-sizing:border-box;background:rgba(14,28,23,.95);border:1px solid rgba(160,224,188,.25);border-radius:18px;padding:20px;color:#eefaf3;box-shadow:0 20px 52px rgba(0,0,0,.55);display:grid;gap:12px}
 #arrivalRoutesStage h2{margin:0;display:flex;align-items:center;gap:9px;font-size:21px;line-height:1.25}
 #arrivalIntroModal:has(#arrivalVideoStage[hidden]){background:linear-gradient(180deg,#07171062,#061710e0 85%),url("img/video/loc-bauman.webp") center/cover}
@@ -1775,6 +1785,7 @@ body:has(#zkTodayPanel:not([hidden])) #hud #feed{visibility:hidden}
 <script src="js/resident-secrets.js"></script>
 <script src="js/resident-confidence.js"></script>
 <script src="js/resident-life.js"></script>
+<script src="js/resident-initiative.js"></script>
 <script src="js/moto.js?v=2"></script>
 <script src="js/services.js?v=2"></script>
 <script src="js/clubs.js?v=5"></script>
@@ -1793,3 +1804,5 @@ body:has(#zkTodayPanel:not([hidden])) #hud #feed{visibility:hidden}
 <script src="js/local-goal.js"></script>
 <script src="js/nearby-places.js?v=4"></script><script src="js/club-beat.js"></script><script src="js/bar-duet.js?v=1"></script><script src="js/social-evenings.js?v=2"></script><script src="js/evening-match.js"></script>
 <script src="js/resident-company.js"></script>
+<script src="js/venue-company.js"></script>
+<script src="js/city-brief.js"></script>

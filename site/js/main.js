@@ -253,7 +253,7 @@ function busyFor(key,min){const T=player.cool||(player.cool={});const left=(T[ke
 // ---------- диалог ----------
 let chatNpc=null,chatRequest=null;
 const SCRIPTED={police:['Проходите, не задерживайтесь. Всё под контролем.','Документы при себе? Шучу. Хорошего дня.','Если видели ДТП — сообщите, пригодится.'],guard:['Сюда нельзя, пропуск нужен.','Стою тут с восьми. Погода ничего.','Камеры всё видят, имейте в виду.'],courier:['Извините, заказ стынет, бегу!','Весь день на самокате — ноги уже не чувствую.','На Баумана опять не проехать…'],staff:['Что будете заказывать?','Сегодня свежие эчпочмаки, рекомендую.','Минутку, сейчас подойду.'],resident:['Исәнмесез! Как сами?','Говорят, на Кольце пробка. Опять.','Вы не знаете, где тут нормальный кофе? Хотя я сама знаю, пойдёмте покажу.','Казань — лучший город, не спорьте.','Автобус десятый уже полчаса жду.','Рәхмәт за беседу, но я спешу.','Слышали, на набережной вечером салют?']};
-function openChat(w){cancelEntryPrompt();cancelChatReply();if(typeof cancelStreetTurn==='function')cancelStreetTurn();chatNpc=w;if(typeof folkOnChat==='function')folkOnChat(w);player.busy=true;$('#chatModal').hidden=false;if(typeof paintNpcFace==='function')paintNpcFace(w.p);else{const f=$('#npcFace');f.style.background=w.p.clothes;f.textContent=w.p.name[0];}$('#npcName').textContent=w.p.name+', '+w.p.age;$('#npcJob').textContent=w.p.job+' · настроение '+w.p.mood;const log=$('#chatLog');log.innerHTML='';
+function openChat(w){cancelEntryPrompt();cancelChatReply();if(typeof cancelStreetTurn==='function')cancelStreetTurn();chatNpc=w;if(typeof folkOnChat==='function')folkOnChat(w);player.busy=true;$('#chatModal').hidden=false;if(typeof paintNpcFace==='function')paintNpcFace(w.p);else{const f=$('#npcFace');f.style.background=w.p.clothes;f.textContent=w.p.name[0];}$('#npcName').textContent=w.p.name+', '+w.p.age;$('#npcJob').textContent='Персонаж игры · '+w.p.job+' · настроение '+w.p.mood;const log=$('#chatLog');log.innerHTML='';
   $('#chatOrder').hidden=!(w.tableF&&(w.companionOf&&w.tableF.ordered||w.residentMeet==='host'));
   $('#chatOrder').textContent=w.tableF?.ordered?'🍽 Заказать ещё':'🍽 Меню';
   if(w.p.memory.length){for(const m of w.p.memory){const sys=m.role==='user'&&m.content[0]==='[';appendMsg(sys?'sys':m.role==='user'?'me':'npc',sys?m.content.slice(1,-1):m.content);}}else{appendMsg('sys',`${w.p.name} ${w.seated?'поднимает глаза':'останавливается и смотрит на вас'}`);}
@@ -558,6 +558,7 @@ canvas.addEventListener('pointerup',e=>{ptrs.delete(e.pointerId);if(pinch){if(pt
     if(typeof ferzTapInside==='function'&&ferzTapInside(x,y))return;
     player.iwp=[x,y];return;}
   const wx=cam.x+(e.clientX-innerWidth/2)/cam.z,wy=cam.y+(e.clientY-innerHeight/2)/cam.z;
+  if(scene==='city'&&!pickingDest&&!(typeof pickingHome!=='undefined'&&pickingHome)&&window.cityBrief?.tap(e.clientX,e.clientY))return;
   if(scene==='city'&&window.cityStatues?.tap(wx,wy))return;
   if(scene==='city'&&typeof ferzTap==='function'&&ferzTap(wx,wy))return;
   if(scene==='city')showLook(e.clientX,e.clientY,1600);
