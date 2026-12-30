@@ -54,7 +54,7 @@
     return text===opener||/^(?:а |ну |слушай,? )?(?:расскаж(?:и|ешь),? (?:мне )?(?:историю|что-нибудь|что у тебя|про себя)|что (?:у тебя )?(?:случилось|интересного|новенького|нового)|есть (?:какая-нибудь )?история)(?:[ ,.!?]|$)/i.test(text.trim());
   }
   function offers(w,text){
-    if(!meaningful(text)||reaction(text)||/^(?:не |хватит|откаж|нет|никак|закончи|пока|до свидания)/i.test(text.trim()))return null;
+    if(root.cityBrief?.topic?.(w,text)||!meaningful(text)||reaction(text)||/^(?:не |хватит|откаж|нет|никак|закончи|пока|до свидания)/i.test(text.trim()))return null;
     return available(w);
   }
   function fallback(w,text,local,answer=local){
@@ -232,7 +232,7 @@
     const p=current(id);
     if(p&&director){
       const job=document.getElementById('npcJob');
-      if(job)job.textContent=[w.p.job,director.status(p)].filter(Boolean).join(' · ');
+      if(job)job.textContent=['Персонаж игры',w.p.job,director.status(p)].filter(Boolean).join(' · ');
     }
     if(!pending&&!available(w))return;
     const box=document.createElement('div');box.className='episode-options';
@@ -392,6 +392,7 @@
       text.slice(name.length).replace(/^[,\s!]+/,''):text;
   }
   function quickReply(w,text){
+    const city=root.cityBrief?.reply?.(w,text);if(city)return city;
     const id=idOf(w);if(!notes.get(id))return '';
     text=addressed(w,text);
     const p=current(id),r=reaction(text);
@@ -417,7 +418,7 @@
   }
   function onTurn(w,text,reply,beat,plan,liveAnswer=false){
     const id=idOf(w);
-    if(!notes.get(id)||!reply||!text||root.zkNoSave)return;
+    if(!notes.get(id)||!reply||!text||root.zkNoSave||root.cityBrief?.topic?.(w,text))return;
     const r=reaction(addressed(w,text));let p=current(id);
     if(!p&&!r&&!meaningful(text))return;
     if(!p)p=people[id]=record('waiting');

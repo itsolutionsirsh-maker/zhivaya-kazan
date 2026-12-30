@@ -690,7 +690,7 @@ function statsOut(days){const from=mskDay(-(days-1));const st=store.stats(from);
   let startFlow=[];try{startFlow=store.startFlow.stats(from,rows[0].d);}catch(e){log('отчёт по старту:',e.message);}
   return {ok:1,rows,startFlow,src:st.src,everyone:st.everyone,online:players.size,peakToday:peak.n,wallet:wsum,funnel:fun,boot:bootStats(),
     llm:{on:!!npcProvider,model:activeNpcModel(),today:npcUsage.today(),days:npcUsage.snapshot().days,
-      limits:{perPlayer:LLM.perPlayerDay,perDay:LLM.perDay},news:bulletin.news()?{text:bulletin.news(),t:bulletin.snapshot().checked,src:[require('./city-brief.js').FEED]}:{text:NEWS.text,t:NEWS.t,src:NEWS.src,err:NEWS.err}}};}
+      limits:{perPlayer:LLM.perPlayerDay,perDay:LLM.perDay},news:npcNews()}};}
 
 // ---------- совместимость с api.php (опрос раз в 0,8 с — для старых клиентов и малого онлайна) ----------
 function apiSync(body,ip){const priv=idstr(body.id);if(priv.length<8)return {err:'bad_id'};const id=pubOf(priv);const p=addPlayer(id,null);p.priv=priv;p.http=true;p.ip=ip;
@@ -761,11 +761,28 @@ const ferzAi=FerzAi.create({
   log
 });
 // ---------- новости Казани для жителей: раз в 12 часов короткая сводка через поиск Claude; только город, без политики ----------
-const NEWS={text:'',t:0,src:[],busy:false,err:null,file:path.join(DATA,'news.json')};
-try{const j=JSON.parse(fs.readFileSync(NEWS.file,'utf8'));if(j&&typeof j.text==='string'){NEWS.text=j.text;NEWS.t=+j.t||0;NEWS.src=Array.isArray(j.src)?j.src:[];}}catch(e){}
+const NEWS={text:'',t:0,src:[],busy:false,err:null,retryAt:0,file:path.join(DATA,'news.json')};
+const legacyNewsEnabled=ENV.RW_OFF!=='1'&&npcProvider==='anthropic';
+if(legacyNewsEnabled)try{
+  const j=JSON.parse(fs.readFileSync(NEWS.file,'utf8'));
+  if(typeof j?.text==='string'&&Number.isFinite(j.t)&&j.t>0&&j.t<=Date.now()){
+    NEWS.text=j.text;NEWS.t=j.t;NEWS.src=Array.isArray(j.src)?j.src:[];
+  }
+}catch(e){}
+function npcNews(){
+  const text=bulletin.news();
+  if(text)return {text,t:bulletin.snapshot().checked,src:[require('./city-brief.js').FEED]};
+  const age=Date.now()-NEWS.t;
+  if(legacyNewsEnabled&&NEWS.t>0&&age>=0&&age<3*86400e3)return {text:NEWS.text,t:NEWS.t,src:NEWS.src,err:NEWS.err};
+  return {text:'',t:0,src:[],err:NEWS.err};
+}
 const NEWS_BAD=/(президент|губернатор|раис|министр|депутат|выбор|партия|госдум|правительств|чиновник|мэр|санкци|войн|военн|арми|мобилиз|сво\b|фронт|теракт|убий|погиб|жертв|насил|суд\b|приговор|арест|митинг|протест|религи|мечет|церк|наци)/i;
 function newsLines(text){return String(text||'').split('\n').map(l=>l.trim()).filter(l=>/^[-–•]\s*/.test(l)).map(l=>clean(l.replace(/^[-–•]\s*/,''),160)).filter(l=>l.length>8&&!NEWS_BAD.test(l)).map(l=>Mod.clean(l)).slice(0,8);}
-async function newsRefresh(force){const cli=claudeClient();if(!cli||NEWS.busy||(!force&&Date.now()-NEWS.t<12*3600e3))return;NEWS.busy=true;
+async function newsRefresh(force){
+  const now=Date.now();
+  if(!legacyNewsEnabled||NEWS.busy)return;
+  if(!force&&(NEWS.retryAt?now<NEWS.retryAt:NEWS.t>0&&NEWS.t<=now&&now-NEWS.t<12*3600e3))return;
+  const cli=claudeClient();if(!cli)return;NEWS.busy=true;
   const ask=`Сегодня ${mskDay(0)} по Москве. Найди в интернете 5–7 свежих новостей городской жизни Казани за последние 2–3 дня: погода, транспорт и дороги (ремонт, перекрытия, новые маршруты), праздники и культура (концерты, выставки, ярмарки, ёлки), спорт («Рубин», «Ак Барс», УНИКС и другие), открытия парков, кафе и мест.
 Не бери: политику, выборы, власть и чиновников, войну и армию, преступления и происшествия с пострадавшими, религию, слухи.
 Каждую новость — одной короткой строкой, как сказал бы житель соседу («На Баумана поставили ёлку», «"Рубин" в субботу играет дома»), без имён частных людей и без ссылок в тексте. Только то, что есть на найденных страницах. Ответ — только строки, каждая с новой строки и с «- » в начале; если свежего нет — одна строка «- Новостей нет».`;
@@ -774,11 +791,16 @@ async function newsRefresh(force){const cli=claudeClient();if(!cli||NEWS.busy||(
       acc=acc.concat(r.content||[]);if(r.stop_reason!=='pause_turn')break;msgs.splice(1,1,{role:'assistant',content:acc});}   // поиск прервался на середине — продолжаем тот же ответ
     const text=(r.content||[]).filter(b=>b.type==='text').map(b=>b.text).join('');const lines=newsLines(text);
     const src=[];for(const b of acc)if(b.type==='text'&&Array.isArray(b.citations))for(const c of b.citations)if(c&&c.url&&!src.includes(c.url)&&src.length<12)src.push(String(c.url).slice(0,300));
-    if(r.stop_reason==='refusal'||!lines.length||/новостей нет/i.test(lines.join(' '))&&lines.length===1){NEWS.err=r.stop_reason==='refusal'?'refused':'empty';NEWS.t=Date.now()-11*3600e3;}   // пусто — попробуем через час
-    else{NEWS.text=lines.map(l=>'- '+l).join('\n');NEWS.t=Date.now();NEWS.src=src;NEWS.err=null;fs.writeFileSync(NEWS.file+'.tmp',JSON.stringify({text:NEWS.text,t:NEWS.t,src}));fs.renameSync(NEWS.file+'.tmp',NEWS.file);log('новости для жителей: '+lines.length+' строк');}}
-  catch(e){NEWS.err=e&&e.status?'api_'+e.status:'error';NEWS.t=Date.now()-11*3600e3;log('новости для жителей: не вышло',NEWS.err);}
-  finally{NEWS.busy=false;}}
-if(ENV.RW_OFF!=='1'&&npcProvider==='anthropic'){
+    if(r.stop_reason==='refusal'||!lines.length||/новостей нет/i.test(lines.join(' '))&&lines.length===1){NEWS.err=r.stop_reason==='refusal'?'refused':'empty';}
+    else{
+      const next={text:lines.map(l=>'- '+l).join('\n'),t:Date.now(),src};
+      fs.writeFileSync(NEWS.file+'.tmp',JSON.stringify(next));fs.renameSync(NEWS.file+'.tmp',NEWS.file);
+      Object.assign(NEWS,next,{err:null});log('новости для жителей: '+lines.length+' строк');
+    }}
+  catch(e){NEWS.err=e&&e.status?'api_'+e.status:'error';log('новости для жителей: не вышло',NEWS.err);}
+  // Повтор через час. Дата публикации меняется только после успешного обновления.
+  finally{NEWS.retryAt=NEWS.err?Date.now()+3600e3:0;NEWS.busy=false;}}
+if(legacyNewsEnabled){
   const legacy=()=>{if(!bulletin.news())newsRefresh();};
   setTimeout(legacy,60*1000);setInterval(legacy,30*60*1000);
 }
@@ -798,7 +820,9 @@ async function completeNpc(request,signal){
 async function apiLlm(body,ip,res){
   if(!npcProvider)return {err:'no_llm'};
   if(!allow('llm:'+ip,30,60))return {err:'rate_limited'};
-  const news=bulletin.news()||(Date.now()-NEWS.t<3*86400e3?NEWS.text:'');
+  const local=bulletin.answer(body);
+  if(local)return {text:JSON.stringify({reply:local,action:'none',place:''}),model:'city-brief',usage:{tin:0,tout:0,cached:0}};
+  const news=npcNews().text;
   const request=NpcDialogue.prepare(body,Mod.clean,news);
   if(!request)return {err:'empty'};
   const kind=request.kind,q=llmQuota(idstr(body.id)||ip,ip,kind);
