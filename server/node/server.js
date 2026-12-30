@@ -125,6 +125,7 @@ const store=(()=>{let sqlite=null;try{process.removeAllListeners('warning');sqli
     db.exec('CREATE TABLE IF NOT EXISTS accounts(k TEXT PRIMARY KEY,name TEXT,salt TEXT,pin TEXT,tok TEXT,state TEXT,profile TEXT,created REAL,updated REAL,fails INTEGER DEFAULT 0,lock_until REAL DEFAULT 0);CREATE INDEX IF NOT EXISTS acc_tok ON accounts(tok);CREATE TABLE IF NOT EXISTS tokens(tok TEXT PRIMARY KEY,k TEXT,t REAL);CREATE TABLE IF NOT EXISTS tgmap(id TEXT PRIMARY KEY,k TEXT);');
     // журнал заходов для цифр: только случайный номер устройства и день, без имён и адресов
     db.exec('CREATE TABLE IF NOT EXISTS visits(d TEXT,id TEXT,PRIMARY KEY(d,id)) WITHOUT ROWID;CREATE TABLE IF NOT EXISTS firsts(id TEXT PRIMARY KEY,d TEXT,src TEXT) WITHOUT ROWID;CREATE INDEX IF NOT EXISTS firsts_d ON firsts(d);');
+    const startFlow=require('./start-funnel.js').create(db);
     // воронка историй новичка (story.js): какой шаг прошёл игрок — только номер устройства (хэш) и день
     db.exec('CREATE TABLE IF NOT EXISTS funnel(s TEXT,st TEXT,id TEXT,d TEXT,PRIMARY KEY(s,st,id)) WITHOUT ROWID;CREATE INDEX IF NOT EXISTS funnel_d ON funnel(d);');
     for(const c of ['tg TEXT','city TEXT','refBy TEXT','invites TEXT','refCode TEXT','playSec REAL','playAt REAL','refPaid INTEGER','refFriend INTEGER','refNotes TEXT'])try{db.exec('ALTER TABLE accounts ADD COLUMN '+c);}catch(e){}
@@ -137,7 +138,7 @@ const store=(()=>{let sqlite=null;try{process.removeAllListeners('warning');sqli
       setRefCode:db.prepare('UPDATE accounts SET refCode=? WHERE k=?'),byRef:db.prepare('SELECT k FROM accounts WHERE refCode=?'),
       setPlay:db.prepare('UPDATE accounts SET playSec=?,playAt=? WHERE k=?'),setRefPaid:db.prepare('UPDATE accounts SET refPaid=1 WHERE k=?'),setRefFriend:db.prepare('UPDATE accounts SET refFriend=1 WHERE k=?'),setNotes:db.prepare('UPDATE accounts SET refNotes=? WHERE k=?'),
       rmAcc:db.prepare('DELETE FROM accounts WHERE k=?'),rmTok:db.prepare('DELETE FROM tokens WHERE k=?'),rmTg:db.prepare('DELETE FROM tgmap WHERE k=?'),
-      vis:db.prepare('INSERT OR IGNORE INTO visits(d,id) VALUES(?,?)'),first:db.prepare('INSERT OR IGNORE INTO firsts(id,d,src) VALUES(?,?,?)'),
+      vis:db.prepare('INSERT OR IGNORE INTO visits(d,id) VALUES(?,?)'),
       dau:db.prepare('SELECT d,COUNT(*) n FROM visits WHERE d>=? GROUP BY d'),nu:db.prepare('SELECT d,COUNT(*) n FROM firsts WHERE d>=? GROUP BY d'),
       ret:db.prepare("SELECT f.d,COUNT(*) n FROM firsts f JOIN visits v ON v.id=f.id AND v.d=date(f.d,'+'||?||' day') WHERE f.d>=? GROUP BY f.d"),
       src:db.prepare('SELECT src,COUNT(*) n FROM firsts WHERE d>=? GROUP BY src ORDER BY n DESC LIMIT 12'),everyone:db.prepare('SELECT COUNT(*) n FROM firsts'),
@@ -149,7 +150,7 @@ const store=(()=>{let sqlite=null;try{process.removeAllListeners('warning');sqli
       importAcc:a=>q.imp.run(a.k,a.name,a.salt||'',a.pin||'',JSON.stringify(a.state??null),JSON.stringify(a.profile??null),JSON.stringify(a.city??null),a.created||now(),a.updated||0,a.tg||null,a.refBy||null,JSON.stringify(a.invites||[])),
       importTok:(h,k,t)=>q.tokIns.run(h,k,t||now()),createTg:(k,name,id)=>q.insTg.run(k,name,now(),id),create:(k,name,salt,pin,tok)=>q.ins.run(k,name,salt,pin,tok,now()),setTok:(k,t)=>q.tok.run(t,k),
       remove:k=>{q.rmAcc.run(k);q.rmTok.run(k);q.rmTg.run(k);},setFail:(k,f,l)=>q.fail.run(f,l,k),save:(k,s,p,c)=>q.save.run(JSON.stringify(s),JSON.stringify(p),JSON.stringify(c??null),now(),k),count:()=>q.count.get().n,
-      visit:(id,d,src)=>{q.vis.run(d,id);q.first.run(id,d,src||'');},funnel:(s,st,id,d)=>q.fun.run(s,st,id,d),funnelStats:from=>q.funStat.all(from),
+      startFlow,visit:(id,d,src)=>{q.vis.run(d,id);startFlow.visit(id,d,src||'');},funnel:(s,st,id,d)=>q.fun.run(s,st,id,d),funnelStats:from=>q.funStat.all(from),
       stats:from=>{const m=rows=>Object.fromEntries(rows.map(r=>[r.d,r.n]));return {dau:m(q.dau.all(from)),nu:m(q.nu.all(from)),r1:m(q.ret.all(1,from)),r7:m(q.ret.all(7,from)),src:q.src.all(from),everyone:q.everyone.get().n};},
       backup:file=>db.exec("VACUUM INTO '"+file.replace(/'/g,"''")+"'")};}
   const F=path.join(DATA,'accounts.json');let acc={};try{acc=JSON.parse(fs.readFileSync(F,'utf8'));}catch(e){}let dirty=false;
@@ -666,7 +667,13 @@ function notePeak(){const d=mskDay();if(peak.d!==d){peak.d=d;peak.n=0;}if(player
 const BOOT=[],BOOT_K=['scripts','base','build','chunks','shown'];
 // шаг истории новичка (story.js): история, шаг и секрет устройства — храним только хэш от секрета
 const STORY_IDS=new Set(['plates','clofelin','eveningmatch']);
-function storyReport(body,ip){if(!allow('story:'+ip,40,600))return {ok:1};const s=String(body.s||''),st=String(body.st||''),id=idstr(body.id);
+function storyReport(body,ip){
+  if(body.s==='startflow'){
+    if(!allow('startflow:'+ip,160,600))return {ok:1};
+    try{if(store.startFlow&&!store.startFlow.report(body.id,mskDay(),body.st))return {err:'bad'};}catch(e){log('шаг старта:',e.message);}
+    return {ok:1};
+  }
+  if(!allow('story:'+ip,40,600))return {ok:1};const s=String(body.s||''),st=String(body.st||''),id=idstr(body.id);
   if(!STORY_IDS.has(s)||!/^[a-z]{2,12}$/.test(st)||id.length<8)return {err:'bad'};try{store.funnel(s,st,sha('fun:'+id).slice(0,16),mskDay());}catch(e){}return {ok:1};}
 function bootReport(body,ip){if(!allow('boot:'+ip,6,600))return {ok:1};const ms=body&&body.ms;if(!ms||typeof ms!=='object')return {err:'bad'};
   const o={t:now(),tg:!!body.tg,conn:clean(String(body.conn||''),8)};for(const k of BOOT_K)o[k]=Math.max(0,Math.min(600000,Math.round(+ms[k]||0)));
@@ -676,7 +683,8 @@ function bootStats(){const day=BOOT.filter(o=>now()-o.t<86400);const q=(a,p)=>{i
 function statsOut(days){const from=mskDay(-(days-1));const st=store.stats(from);if(!st)return {err:'no_sqlite'};const rows=[];
   for(let i=0;i<days;i++){const d=mskDay(-i);const nu=st.nu[d]||0;rows.push({d,dau:st.dau[d]||0,nu,r1:st.r1[d]||0,r7:st.r7[d]||0,r1ready:i>=1,r7ready:i>=7});}
   let wsum=null;try{wsum=wallet.summary();}catch(e){}let fun=[];try{fun=store.funnelStats(from);}catch(e){}
-  return {ok:1,rows,src:st.src,everyone:st.everyone,online:players.size,peakToday:peak.n,wallet:wsum,funnel:fun,boot:bootStats(),
+  let startFlow=[];try{startFlow=store.startFlow.stats(from,rows[0].d);}catch(e){log('отчёт по старту:',e.message);}
+  return {ok:1,rows,startFlow,src:st.src,everyone:st.everyone,online:players.size,peakToday:peak.n,wallet:wsum,funnel:fun,boot:bootStats(),
     llm:{on:!!npcProvider,model:activeNpcModel(),today:npcUsage.today(),days:npcUsage.snapshot().days,
       limits:{perPlayer:LLM.perPlayerDay,perDay:LLM.perDay},news:{text:NEWS.text,t:NEWS.t,src:NEWS.src,err:NEWS.err}}};}
 
@@ -920,9 +928,9 @@ async function handleReq(req,res){
   if(a==='pulse'){
     const spots=new Map();
     for(const p of players.values()){
-      const pr=p&&p.presence;
-      const nm=(pr&&pr.room&&String(pr.room).trim())||'Центр Казани';
-      const cur=spots.get(nm)||{name:nm,count:0,x:pr&&Number.isFinite(pr.x)?Math.round(pr.x):0,y:pr&&Number.isFinite(pr.y)?Math.round(pr.y):0};
+      // Только агрегаты: не публикуем ключи комнат и позиции отдельных игроков.
+      const nm=p.room?'В заведениях':'На улицах';
+      const cur=spots.get(nm)||{name:nm,count:0};
       cur.count++;spots.set(nm,cur);
     }
     const hotspots=[...spots.values()].sort((x,y)=>y.count-x.count).slice(0,4);
