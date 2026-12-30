@@ -77,7 +77,7 @@ async function npcReply(w,txt){
   const person=w.p,memory=person.memory,heard={role:'user',content:txt};
   memory.push(heard);
   const direct=(w.folk||person.folk)&&streetDirect(w,txt);
-  const personal=direct&&globalThis.residentLife?.quickReply(w,direct);
+  const personal=(direct&&globalThis.residentLife?.quickReply(w,direct))||globalThis.cityBrief?.reply?.(w,txt);
   const local=personal?{reply:personal,action:'none'}:typeof scriptedThink==='function'?scriptedThink(w,txt):null;
   const handled=!!local&&local.sure!==false;
   if(!asked&&!handled){w.p.memory.pop();return;}

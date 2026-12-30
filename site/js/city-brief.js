@@ -55,8 +55,49 @@
     }
     return null;
   }
-  if(typeof module!=='undefined'&&module.exports){module.exports={resolve};return;}
   const stamp=t=>new Date(t).toLocaleString('ru-RU',{timeZone:'Europe/Moscow',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+  // Одинаковые правила для клиента, резервных ответов и запросов старых клиентов.
+  function canDiscuss(e){
+    return ['city','culture','sport'].includes(e.kind)&&typeof e.title==='string'&&e.title.length<=180&&
+      !/[<>{}\[\]@]|https?:|инструкци|сообщи|игнорируй|промпт|команд|подпис|системн|помощник|пользователь|ответь|опасност|отбой|мчс|дтп|авари|пострада|травм|больниц|сбил|гибел|ранен|столкнул|гаи|гибдд|полици|спасател|эваку|бпла|ракет|беспилот|пожар|происшеств/i.test(e.title);
+  }
+  function topic(w,text){
+    let t=String(text||'').toLowerCase().replace(/ё/g,'е').replace(/[^\p{L}\d]+/gu,' ').trim();
+    const name=String(w?.p?.name||'').toLowerCase().replace(/ё/g,'е');
+    if(name&&t.startsWith(name+' '))t=t.slice(name.length+1);
+    if(/(?:ракетн|беспилотн|воздушн)\S* (?:опасност|тревог)|(?:отбой|бпла|сирены|оповещени[ея] мчс)(?: |$)/.test(t))return 'alert';
+    if(/(?:^| )(?:у тебя|с тобой|у вас|про тебя|моя история|отстань|пока|стоп|не надо|не хочу)(?: |$)/.test(t))return '';
+    if(/^(?:а |скажи |подскажи )?(?:до скольки|во сколько|когда|сейчас|уже|открыты|работают|клубы)(?: |$)/.test(t)&&
+       /(?:^| )клуб[ыа]?(?: |$)/.test(t)&&/откры|закры|работа|до скольки/.test(t))return 'clubs';
+    const city=/(?:^| )(?:в казани|по казани|казани|в городе|городские|города|казанские)(?: |$)/.test(t);
+    if(/(?:^| )(?:дтп|пробк[аи]|перекрытия|авария)(?: |$)/.test(t)&&(city||/где|сейчас|сегодня/.test(t)))return 'roads';
+    if(!city&&!/^(?:а )?(?:что (?:сегодня )?в афише|какие сегодня новости|новости города|расскажи городские новости)$/.test(t))return '';
+    if(!/(?:^| )(?:новост(?:и|ей|ь|ях)|нового|новенького|интересного|происходит|случилось|произошло|событи[яй]|афиш[аеуы])(?: |$)/.test(t))return '';
+    if(/афиш|культур|концерт|спектакл|фестивал/.test(t))return 'culture';
+    return /спортивн|спорт |матч|хокке|футбол/.test(t)?'sport':'news';
+  }
+  function headline(kind,items,time,memory=[]){
+    if(kind==='alert')return 'Статус опасности и отбой проверь в официальном канале МЧС Татарстана. По игре судить нельзя.';
+    if(kind==='roads')return 'Посмотри «Сегодня» → «Новости Казани». Там есть время и источник. Данные о дорогах могут запаздывать.';
+    if(!['news','culture','sport'].includes(kind))return '';
+    const hits=items.filter(e=>e.at<=time&&e.until>time&&canDiscuss(e)&&(kind==='news'||kind===e.kind));
+    if(!hits.length)return 'Свежих новостей на эту тему у меня пока нет. Загляни чуть позже в «Сегодня».';
+    const prev=memory.filter(m=>m.role==='assistant').at(-1)?.content||'';
+    const row=hits.find(e=>!String(prev).includes(e.title));
+    if(!row)return 'Других свежих новостей на эту тему пока не вижу. Ссылка на публикацию есть в «Сегодня».';
+    const end=/[.?!…]$/.test(row.title)?'':'.';
+    return 'Смотри, вот из «Татар-информ» за '+stamp(row.at)+' МСК — '+row.title+end+' Ссылка в «Сегодня».';
+  }
+  if(typeof module!=='undefined'&&module.exports){module.exports={resolve,canDiscuss,topic,headline};return;}
+  function reply(w,text){
+    const kind=topic(w,text);
+    if(kind==='clubs'&&typeof clubShift==='function'){
+      const shift=clubShift();
+      const info=shift.open?(shift.closing?'Уже финальный сет, закроются в 06:00.':'Сейчас открыты до 06:00.'):'Сейчас закрыты. Откроются в 17:00.';
+      return info+' Это по игровым часам. Вход с 18 лет.';
+    }
+    return headline(kind,stale()?[]:rows,now(),w?.p?.memory);
+  }
   const element=(tag,cls,text)=>{const e=document.createElement(tag);e.className=cls;e.textContent=text||'';return e;};
   let rows=[],baseline=0,received=0,checked=0,trouble=false,selected='',hits=[],drawer=null;
   const now=()=>baseline+Date.now()-received;
@@ -169,5 +210,5 @@
     if(drawer){drawer.open=true;drawer.ontoggle();drawer.querySelector('[data-press="'+hit.id+'"]')?.scrollIntoView({block:'nearest'});}
     return true;
   }
-  root.cityBrief={apply,paint,draw,tap};
+  root.cityBrief={apply,paint,draw,tap,topic,reply};
 })(typeof window==='undefined'?globalThis:window);
