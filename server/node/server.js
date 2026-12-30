@@ -177,6 +177,9 @@ function getTerritoryMeta(){const file=mapDir()?path.join(MAP_DIR,'base.json'):p
   if(file!==territoryMapFile||!territoryMeta){try{territoryMeta=JSON.parse(fs.readFileSync(file,'utf8')).meta;territoryMapFile=file;}catch(e){return null;}}return territoryMeta;}
 // настоящая Казань: погода MET Norway и тревоги ГУ МЧС по РТ (server/node/realworld.js); RW_OFF=1 — выключить (проверки без сети)
 const realworld=RealWorldLib.RealWorld({fs,file:path.join(DATA,'realworld.json'),log,off:ENV.RW_OFF==='1',weatherUrl:ENV.RW_WEATHER_URL,alertUrl:ENV.RW_ALERT_URL,alertEvery:+ENV.RW_ALERT_EVERY_MS||0});
+const bulletin=require('./city-brief.js').create({fs,file:path.join(DATA,'press-pins.json'),log,
+  notify(){const snapshot={t:'city',...realworld.snapshot(),bulletin:bulletin.snapshot()};
+    for(const p of players.values())wsSend(p,snapshot);}});
 // общие события рядом: ДТП с участием игрока видят все, у кого оно в радиусе (server/node/shared-events.js)
 const sev=SharedEventsLib.SharedEvents();
 function sevBroadcast(){const list=sev.snapshot();for(const p of players.values())wsSend(p,{t:'sev',list});}
@@ -634,6 +637,7 @@ function modAdmin(req,body){const key=String(ENV.MOD_TOKEN||'');const got=String
   if(key.length<16||!safeEq(got,key))return {err:'forbidden'};
   const t=now();const target=idstr(body.target||'');const act=String(body.do||'list');
   if(act==='stats')return statsOut(Math.min(60,Math.max(7,+body.days||14)));
+  if(act==='bulletin')return bulletin.moderate(body);
   if(act==='city')return body.mode?realworld.moderate(body):Object.assign({ok:1},realworld.status(),realworld.snapshot());
   if(act==='sev'){if(body.clear){const n=sev.clear(typeof body.id==='string'?body.id.slice(0,24):'');if(n)sevBroadcast();return {ok:1,cleared:n};}return {ok:1,list:sev.snapshot()};}
   if(act==='ban'&&target.length>=8){const h=Math.max(0,+body.hours||0);const until=h?t+h*3600:0;const pl=players.get(target);modState.bans[target]={until,why:clean(body.why,120),t:Math.floor(t)};
@@ -686,7 +690,7 @@ function statsOut(days){const from=mskDay(-(days-1));const st=store.stats(from);
   let startFlow=[];try{startFlow=store.startFlow.stats(from,rows[0].d);}catch(e){log('отчёт по старту:',e.message);}
   return {ok:1,rows,startFlow,src:st.src,everyone:st.everyone,online:players.size,peakToday:peak.n,wallet:wsum,funnel:fun,boot:bootStats(),
     llm:{on:!!npcProvider,model:activeNpcModel(),today:npcUsage.today(),days:npcUsage.snapshot().days,
-      limits:{perPlayer:LLM.perPlayerDay,perDay:LLM.perDay},news:{text:NEWS.text,t:NEWS.t,src:NEWS.src,err:NEWS.err}}};}
+      limits:{perPlayer:LLM.perPlayerDay,perDay:LLM.perDay},news:bulletin.news()?{text:bulletin.news(),t:bulletin.snapshot().checked,src:[require('./city-brief.js').FEED]}:{text:NEWS.text,t:NEWS.t,src:NEWS.src,err:NEWS.err}}};}
 
 // ---------- совместимость с api.php (опрос раз в 0,8 с — для старых клиентов и малого онлайна) ----------
 function apiSync(body,ip){const priv=idstr(body.id);if(priv.length<8)return {err:'bad_id'};const id=pubOf(priv);const p=addPlayer(id,null);p.priv=priv;p.http=true;p.ip=ip;
@@ -774,7 +778,10 @@ async function newsRefresh(force){const cli=claudeClient();if(!cli||NEWS.busy||(
     else{NEWS.text=lines.map(l=>'- '+l).join('\n');NEWS.t=Date.now();NEWS.src=src;NEWS.err=null;fs.writeFileSync(NEWS.file+'.tmp',JSON.stringify({text:NEWS.text,t:NEWS.t,src}));fs.renameSync(NEWS.file+'.tmp',NEWS.file);log('новости для жителей: '+lines.length+' строк');}}
   catch(e){NEWS.err=e&&e.status?'api_'+e.status:'error';NEWS.t=Date.now()-11*3600e3;log('новости для жителей: не вышло',NEWS.err);}
   finally{NEWS.busy=false;}}
-setTimeout(()=>newsRefresh(),60*1000);setInterval(()=>newsRefresh(),30*60*1000);
+if(ENV.RW_OFF!=='1'&&npcProvider==='anthropic'){
+  const legacy=()=>{if(!bulletin.news())newsRefresh();};
+  setTimeout(legacy,60*1000);setInterval(legacy,30*60*1000);
+}
 async function completeNpc(request,signal){
   if(npcProvider==='openai'){
     const cap=request.kind==='dialogue'?180:request.kind==='ambient'?280:400;
@@ -791,7 +798,7 @@ async function completeNpc(request,signal){
 async function apiLlm(body,ip,res){
   if(!npcProvider)return {err:'no_llm'};
   if(!allow('llm:'+ip,30,60))return {err:'rate_limited'};
-  const news=Date.now()-NEWS.t<3*86400e3?NEWS.text:'';
+  const news=bulletin.news()||(Date.now()-NEWS.t<3*86400e3?NEWS.text:'');
   const request=NpcDialogue.prepare(body,Mod.clean,news);
   if(!request)return {err:'empty'};
   const kind=request.kind,q=llmQuota(idstr(body.id)||ip,ip,kind);
@@ -944,7 +951,7 @@ async function handleReq(req,res){
     if(a==='courtyard'){const [status,result]=courtyard.handle(req,body,ip);return send(res,status,result);}
     if(a==='territory')return send(res,req.method==='POST'?200:405,req.method==='POST'?apiTerritory(body,ip):{err:'method'});
     if(a==='bench'){if(body.list)return send(res,200,{ok:1,notes:benches.list(body.list)});const who=accByToken(body.token);if(!who)return send(res,200,{err:'auth'});return send(res,200,benches.put(who.k,who.name,body.id,body.text));}
-    if(a==='city')return send(res,200,Object.assign({},realworld.snapshot(),{sev:sev.snapshot()}));
+    if(a==='city')return send(res,200,Object.assign({},realworld.snapshot(),{sev:sev.snapshot(),bulletin:bulletin.snapshot()}));
     if(a==='ferz'){if(!allow('ferz:'+ip,40,60))return send(res,200,{err:'rate'});return send(res,200,ferzAi.snapshot());}
     if(a==='ratings')return send(res,200,{ok:1,coffeeWeek:roles.top(),taxiWeek:taxi.top(),fame:fameBoard()});   // «Бариста недели», «Таксист недели» и известность тех, кто сейчас в городе
     if(a==='sync')return send(res,200,apiSync(body,ip));
@@ -1037,9 +1044,9 @@ realworld.onChange=snap=>{for(const p of players.values())wsSend(p,Object.assign
   // админу в Телегу: в игре включилась или снялась тревога — чтобы проверить и при ошибке снять в /mod.html
   const key=snap.alerts.map(a=>a.kind+':'+a.at).join('|');if(key!==rwAlertKey){const was=rwAlertKey;rwAlertKey=key;
     if(key)sendAdmin('⚠️ В игре плашка тревоги: '+snap.alerts.map(a=>a.title+' — «'+a.text+'» ('+a.src+')').join('; ')+'. Если ошибка — /mod.html, «Снять тревогу».');
-    else if(was)sendAdmin('✅ Плашка тревоги в игре снята'+(snap.ended.length?': отбой от МЧС.':' (отбоя в канале не было — прошло 3 часа или снял модератор).'));}};
-// источник тревог молчит полчаса — сказать админу один раз (зеркало канала могло поменять вёрстку)
-setInterval(()=>{const st=realworld.status();if(st.alertErrors>=20&&!rwDownTold){rwDownTold=true;sendAdmin('⚠️ Источник тревог МЧС (зеркало канала ГУ МЧС по РТ) не отвечает или не разбирается уже ~30 минут. Тревоги в игре сейчас не придут сами; включить вручную — /mod.html.');}
+    else if(was)sendAdmin('✅ Плашка тревоги в игре снята'+(snap.ended.length?': отбой от МЧС.':' (отбоя в канале не было — истекло время или снял модератор).'));}};
+// источник тревог молчит полчаса — сказать админу один раз (могла поменяться вёрстка канала)
+setInterval(()=>{const st=realworld.status();if(st.alertErrors>=20&&!rwDownTold){rwDownTold=true;sendAdmin('⚠️ Источник тревог МЧС (канал ГУ МЧС по РТ) не отвечает или не разбирается уже ~30 минут. Тревоги в игре сейчас не придут сами; включить вручную — /mod.html.');}
   if(st.alertErrors===0)rwDownTold=false;},5*60e3).unref();
 wss.on('connection',(ws,req)=>{const ip=ipOf(req);let me=null;ws.isAlive=true;ws.on('pong',()=>{ws.isAlive=true;});
   if(!allow('wsconn:'+ip,ENV.WS_CONN_PER_MIN?+ENV.WS_CONN_PER_MIN:20,60)){ws.close(1008,'rate');return;}
@@ -1147,6 +1154,7 @@ function dailyTick(){const d=mskDay(),h=mskHour();if(h>=4&&daily.backup!==d)doBa
 setInterval(dailyTick,300000).unref();setTimeout(dailyTick,60000).unref();
 
 realworld.start();
+if(ENV.RW_OFF!=='1')bulletin.start();
 server.listen(PORT,()=>{log(`Живая Казань: http://localhost:${PORT} · игра из ${ROOT} · аккаунты: ${store.kind} · ИИ: ${!npcProvider?'выключен (настройки ИИ на /setup)':activeNpcModel()+' (лимит '+LLM.perPlayerDay+'/игрок/день, '+LLM.perDay+'/день)'} · Телега: ${TG_TOKEN?'да':'нет'}`);tgSetup();});
 // остановка: JSON-хранилища (если без SQLite) дописать на диск — подтверждённые игрокам деньги не теряются
 for(const sig of ['SIGINT','SIGTERM'])process.on(sig,()=>{try{npcUsage.flush();}catch(e){}try{wallet.flush();}catch(e){}try{if(store.flush)store.flush();}catch(e){}process.exit(0);});
