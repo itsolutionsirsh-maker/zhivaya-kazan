@@ -7,7 +7,7 @@ const DEV=process.argv[2],PORT=+process.argv[3]||8966;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 let fails=0;const check=(ok,msg)=>{console.log((ok?'OK  ':'FAIL')+' '+msg);if(!ok)fails++;};
 (async()=>{
-  const srv=spawn('python3',['-m','http.server',String(PORT),'--bind','127.0.0.1'],{cwd:DEV,stdio:'ignore'});await sleep(800);
+  const srv=spawn(process.env.PYTHON||'python3',['-m','http.server',String(PORT),'--bind','127.0.0.1'],{cwd:DEV,stdio:'ignore'});await sleep(800);
   const b=await chromium.launch();const errors=[];
   try{
     const pg=await b.newPage({viewport:{width:1200,height:800}});
@@ -16,7 +16,9 @@ let fails=0;const check=(ok,msg)=>{console.log((ok?'OK  ':'FAIL')+' '+msg);if(!o
     const ev=s=>pg.evaluate(s);
     await pg.goto(`http://127.0.0.1:${PORT}/index.html`);
     await pg.waitForFunction('document.querySelector("#loading").hidden===true',null,{timeout:60000});await sleep(500);
-    await pg.fill('#pName','Тест');await pg.click('#startBtn');await sleep(500);await pg.click('#howtoClose');await sleep(1500);
+    await pg.fill('#pName','Тест');await pg.click('#startBtn');await pg.waitForSelector('#arrivalIntroModal');
+    if(await pg.isVisible('#arrivalSkipBtn'))await pg.click('#arrivalSkipBtn');
+    await pg.click('#arrivalRoutesClose');await sleep(1500);
     // задания дня не мешают считать деньги за шаги
     await ev("window.zkNoStory=true;PROG.q={day:mskDate(),ids:[],p:{},done:[]};progSave();");
     const L=await ev('cityTutorial.length');
@@ -26,7 +28,7 @@ let fails=0;const check=(ok,msg)=>{console.log((ok?'OK  ':'FAIL')+' '+msg);if(!o
       const b=document.querySelector('#nextGoal');return {shown:!b.hidden,ctx:document.querySelector('#goalContext').textContent,title:document.querySelector('#goalTitle').textContent,btn:document.querySelector('#questBtn').textContent};})()`);
     await ev('tutShow()');
     const g1=await goal();
-    check(g1.shown&&g1.ctx==='Первые шаги · 1 из 12'&&g1.title==='Выйди на улицу'&&g1.btn==='👣1',`карточка цели: ${JSON.stringify(g1)}`);
+    check(g1.shown&&g1.ctx==='Первые шаги · 1 из 12'&&g1.title==='Прогуляйся по району'&&g1.btn==='👣1',`карточка цели: ${JSON.stringify(g1)}`);
     check(await ev('PROG.tut.started===true'),'обучение отмечено начатым (иначе на третий день выключится само)');
     await ev('openQuests()');await sleep(200);
     const modal=await ev('({cards:document.querySelectorAll("#qList .rt-card").length,sub:document.querySelector("#qSub").textContent,title:document.querySelector("#qTitle").textContent})');
@@ -64,6 +66,8 @@ let fails=0;const check=(ok,msg)=>{console.log((ok?'OK  ':'FAIL')+' '+msg);if(!o
     // вечер скоро: шаг ждёт; пришёл на место — засчитан, обучение кончилось (+50 и +300)
     const day0=await ev('Math.floor(clock.minutes/1440)');
     await ev(`zkSetTime(${(day0+1)*1440+19*60+30})`);await sleep(300);
+    // После смены даты задания дня выбираются заново. Изолируем ровно +50 за обучение.
+    await ev("PROG.q={day:mskDate(),ids:[],p:{},done:[]};progSave();");
     await step(10,null,"cityTrack('taxi')",'такси');
     await sleep(2600);
     const w=await ev(`({i:PROG.tut.i,end:!!PROG.tut.end,list:eveningsToday().map(e=>e.d.hour+':'+e.d.title+':'+e.t.toFixed(2))})`);
@@ -82,7 +86,10 @@ let fails=0;const check=(ok,msg)=>{console.log((ok?'OK  ':'FAIL')+' '+msg);if(!o
     await ev(`(()=>{PROG.tut={i:11,p:0,end:false,started:true};PROG.ev={};progSave();updateQuestBtn();})()`);
     const m12=await ev('player.money');
     await ev(`zkSetTime(${(day0+2)*1440+9*60})`);await sleep(1600);
-    const sk=await ev(`({end:!!PROG.tut.end,i:PROG.tut.i,m:player.money,txt:document.body.innerText})`);
+    // На карте видны лишь две последние строки. Проверяем полный игровой журнал.
+    await pg.click('#logBtn');
+    const sk=await ev(`({end:!!PROG.tut.end,i:PROG.tut.i,m:player.money,txt:document.querySelector('#logList').innerText})`);
+    await pg.click('#logClose');
     check(sk.end&&sk.i===12&&sk.m-m12===300,`утром шаг «вечер» не держит: +${sk.m-m12}, конец обучения`);
     check(/Вечер сегодня в 2\d:00 — «/.test(sk.txt),'подсказка, во сколько вечер');
     // кто прошёл старые 8 шагов — обратно в обучение не попадает
