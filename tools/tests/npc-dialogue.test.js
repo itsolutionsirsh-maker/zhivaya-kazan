@@ -22,6 +22,55 @@ test('bounded history keeps the last question and omits unrelated news, links an
   const local=service.prepare({messages:[{role:'user',content:'Что нового в городе?'}]},clean,'Фестиваль');
   assert.match(local.system,/Фестиваль/);
 });
+function newsFixture(provider,age){
+  const src=fs.readFileSync(path.join(__dirname,'../../server/node/server.js'),'utf8');
+  const state={time:Date.UTC(2026,11,30,12),calls:0,feed:'',reply:''};
+  const cache={text:'Старый фестиваль',t:state.time-age,src:['old']};
+  const context={
+    path,DATA:'mock',Date:{now:()=>state.time},ENV:{},npcProvider:provider,
+    fs:{readFileSync:()=>JSON.stringify(cache),writeFileSync(){},renameSync(){}},
+    bulletin:{news:()=>state.feed,snapshot:()=>({checked:state.time})},
+    require:()=>({FEED:'press'}),mskDay:()=>'',clean,Mod:{clean},LLM:{},
+    setTimeout(){},setInterval(){},log(){},
+    claudeClient:()=>({messages:{create:async()=>{
+      state.calls++;
+      if(state.reply===null)throw Error('offline');
+      return {content:[{type:'text',text:state.reply}]};
+    }}})
+  };
+  const code=src.slice(src.indexOf('const NEWS='),src.indexOf('async function completeNpc('));
+  return {...vm.runInNewContext(code+'\n({NEWS,npcNews,newsRefresh})',context),state,cache};
+}
+test('failed news refreshes never extend a stale cache and retry after an hour',async()=>{
+  const {state,cache,NEWS,npcNews,newsRefresh}=newsFixture('anthropic',4*86400e3);
+  for(const failure of [null,'- Новостей нет']){
+    state.reply=failure;
+    await newsRefresh();
+    assert.equal(NEWS.t,cache.t);assert.equal(npcNews().text,'');
+    const calls=state.calls;
+    state.time+=3600e3-1;await newsRefresh();assert.equal(state.calls,calls);
+    state.time++;
+  }
+  assert.equal(state.calls,2);
+  state.reply='- Открыли каток в центре Казани';
+  await newsRefresh();assert.equal(state.calls,3);
+  assert.equal(npcNews().t,state.time);assert.equal(npcNews().text,state.reply);
+  state.time+=11*3600e3;await newsRefresh();assert.equal(state.calls,3);
+  state.time+=3600e3;await newsRefresh();assert.equal(state.calls,4);
+});
+test('OpenAI only uses the city feed and future cache entries cannot defer refresh',async()=>{
+  const ai=newsFixture('openai',60000);
+  await ai.newsRefresh(true);assert.equal(ai.state.calls,0);
+  assert.equal(ai.npcNews().text,'');
+  ai.state.feed='Открытие нового сквера';assert.equal(ai.npcNews().text,ai.state.feed);
+  ai.state.feed='';assert.equal(ai.npcNews().text,'');
+  const future=newsFixture('anthropic',-86400e3);
+  assert.equal(future.npcNews().text,'');
+  await future.newsRefresh();assert.equal(future.state.calls,1);
+  const recent=newsFixture('anthropic',60000);
+  assert.equal(recent.npcNews().text,recent.cache.text);
+  recent.state.time-=120000;assert.equal(recent.npcNews().text,'');
+});
 test('a dialogue has a strict response contract and one measured completion',async()=>{
   const request=service.prepare(turn,clean,'');
   const result=await api.client().run({...request,maxTokens:180,key:'mock',fetchImpl:async(_url,opts)=>{

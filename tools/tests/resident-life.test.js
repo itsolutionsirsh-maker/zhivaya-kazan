@@ -308,3 +308,35 @@ test('a real neutral reply overrules the local continuation, an explicit refusal
     assert.equal(api.chapterActions('caliya').length,0);
   }
 });
+
+test('Вопрос о городе не тратит сюжет или встречу, личный вопрос по-прежнему открывает историю Алии',()=>{
+  const {c,api,w,turn,next,calls,phase}=city();
+  vm.runInContext(read('city-brief'),c);
+  const now=Date.now(),item={at:now,until:now+120000,title:'В Казани открылся каток',id:'456789',kind:'culture',url:'https://www.tatar-inform.ru/news/post-456789'};
+  c.cityBrief.apply({checked:now,rows:[item]},now);
+  const local={action:'none',sure:false,reply:'Я слушаю.'};
+  const q='Алия, что нового в Казани?';
+  assert.match(turn(q),/Татар-информ.*каток/);
+  assert.equal(api.offers(w,q),null);assert.equal(api.fallback(w,q,local).beat,undefined);
+  api.onTurn(w,q,'Как раз нужен совет','a');
+  assert.equal(phase(),undefined);
+  assert.doesNotMatch(turn('Что нового в городе?'),/каток/);
+  next();assert.equal(calls.pick,0);
+  c.clubShift=()=>({open:false});assert.match(turn('Когда открываются клубы?'),/17:00/);
+  c.clubShift=()=>({open:true,closing:true});assert.match(turn('Клубы ещё работают?'),/06:00/);
+  assert.equal(phase(),undefined);
+  const q2='А что у тебя нового?';
+  const result=api.fallback(w,q2,local);
+  assert.equal(result.beat,'a');api.onTurn(w,q2,result.reply,result.beat);
+  const before=api.decisions(w.folk);
+  assert.ok(before.length);turn('Что случилось в Казани?');assert.deepEqual(api.decisions(w.folk),before);
+});
+test('Знакомый житель остаётся подписан как персонаж игры при повторном открытии диалога',()=>{
+  const {c,w,turn,api}=city();
+  w.p.job='Дизайнер';turn('Как твои голуби?');
+  const job={},el=()=>({dataset:{},append(){},querySelector(){return null;}});
+  c.chatNpc=w;c.document={getElementById:id=>id==='npcJob'?job:el(),createElement:el};
+  api.paintStory(w);
+  assert.match(job.textContent,/Персонаж игры · Дизайнер · Знакомы/);
+  job.textContent='';api.onChat(w);assert.match(job.textContent,/Персонаж игры · Дизайнер/);
+});

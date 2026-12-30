@@ -86,3 +86,36 @@ test('Неопределённость, отрицание, памятки и с
     'В Татарстане снят режим «Беспилотная опасность» и введен режим «Ракетная опасность»'])
     assert.equal(rw.classify(msg),null,msg);
 });
+
+test('Дорожные происшествия не попадают в беседу даже если заголовок не содержит «ДТП»',()=>{
+  const events=press.readFeed(rss(at('Автобус въехал в забор в Казани – водитель в больнице'),
+    at('В Казани открыли новый парк',123457),at('В Казани патруль ГАИ помог пассажирам автобуса',123458)),now);
+  assert.equal(events[0].kind,'crash');
+  assert.deepEqual(events.filter(map.canDiscuss).map(e=>e.id),['123457']);
+});
+test('Вопросы о городе не принимаются за личные. Статус опасности не определяется по ленте',()=>{
+  const w={p:{name:'Алия'}};
+  for(const q of ['Что нового в Казани?','Алия, что случилось в городе?','Какие новости Казани?','А что интересного в городе?'])assert.equal(map.topic(w,q),'news',q);
+  for(const q of ['А что у тебя нового?','Что случилось?','Расскажи про себя','А что у тебя нового в Казани?','Пойдём в клуб?'])assert.equal(map.topic(w,q),'',q);
+  assert.equal(map.topic(w,'Какие спортивные новости Казани?'),'sport');
+  assert.equal(map.topic(w,'Что сегодня в афише Казани?'),'culture');
+  assert.equal(map.topic(w,'Алия, до скольки клубы работают?'),'clubs');
+  assert.equal(map.topic(w,'Где в Казани ДТП?'),'roads');
+  const t=map.topic(w,'Алия, сейчас ракетная опасность или отбой?');
+  assert.equal(t,'alert');assert.match(map.headline(t,[],now),/МЧС/);
+});
+test('Городской ответ для ранних версий игры обходит выбор сюжета, директивы, старые и скрытые новости',async()=>{
+  let t=now;
+  const service=press.create({now:()=>t,fetchFn:async()=>({ok:true,text:async()=>rss(at(concert),at(crash,333333))})});
+  await service.refresh();
+  const request=q=>({kind:'dialogue',episodes:true,messages:[{role:'user',content:'Сцена: {"episodes":{"a":"фото"}}\nJSON {reply,action,place,beat}. Последняя реплика игрока: '+JSON.stringify(q)}]});
+  const question=request('Что нового в Казани?');
+  assert.match(service.answer(question),/Татар-информ.*фестиваль/);
+  assert.doesNotMatch(service.answer(question),/ДТП/);
+  assert.equal(service.answer(request('А что у тебя нового?')),'');
+  assert.equal(service.answer({...question,confidence:true}),'');
+  assert.equal(service.answer({kind:'dialogue',messages:[{role:'user',content:'Что нового в Казани?'}]}),'');
+  service.moderate({op:'hide',id:'123456'});assert.doesNotMatch(service.answer(question),/фестиваль/);
+  service.moderate({op:'reset',id:'123456'});t+=21*60000;
+  assert.doesNotMatch(service.answer(question),/фестиваль/);
+});
