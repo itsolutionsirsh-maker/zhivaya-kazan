@@ -344,6 +344,7 @@
       if(window.cityOnboard?.paintToday)window.cityOnboard.paintToday(panel);
       if(window.cityLocalGoal?.paintToday)window.cityLocalGoal.paintToday(panel);
       if(window.cityNightLife?.paintToday)window.cityNightLife.paintToday(panel);
+      window.cityBrief?.paint(panel);
     }
     if(shots){
       const box=panel.querySelector('#shotList');

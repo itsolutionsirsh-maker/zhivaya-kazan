@@ -197,6 +197,33 @@
     }
   };
 
+  // Ответ на оклик на улице использует ту же бронь, встречу и продолжение,
+  // что и переписка. Сам оклик и просмотр вариантов не начинают отношения.
+  const street={
+    free(){
+      return !root.zkNoSave&&canInviteNow()&&!Object.values(people).some(p=>
+        !p.muted&&(p.opening||p.phase==='later'||p.phase==='met'||p.phase==='waiting'||
+          p.request||p.plan||p.chapter&&!p.chapter.delivered));
+    },
+    offer(w){
+      const id=idOf(w),card=notes.get(id),p=current(id),f=live(id);
+      if(!card||!f||f.w!==w||f.p!==w.p||w.state!=='folkStay'||!street.free()||
+        p&&(p.muted||p.phase!=='friendly'||p.day>=day()||p.chapter))return null;
+      return card.invite;
+    },
+    accept(w,v){
+      const text=street.offer(w),venue=cleanVenue(v);
+      if(!text||!venue||!meet.available(venue))return false;
+      const id=idOf(w),p=people[id]??=record('friendly');
+      setPhase(p,'accepted');p.venue=venue;
+      director?.mark(p,'talk',day());
+      if(typeof folkOnChat==='function')folkOnChat(w);
+      remember(w.p,null,text);
+      remember(w.p,'[Договорились встретиться в кафе «'+venue.name+'».]',message(id));
+      save();return true;
+    }
+  };
+
   function paintStory(w,suggestion){
     if(typeof document==='undefined'||typeof chatNpc==='undefined'||chatNpc!==w||w.residentMeet)return;
     const log=document.getElementById('chatLog');if(!log)return;
@@ -721,7 +748,7 @@
       text:'Подойдите к столику. Изменить договорённость можно в «Сегодня» → «Люди».',
       label:'К месту встречи',run:()=>reply(id,'route')};
   }
-  root.residentLife={opening,canAsk,writeBack,thread,refusal,advice,direction,profile,chapterActions,canDate,offers,fallback,decisions,typedChoice,paintStory,load,dump,read,tick,onTurn,onChat,onEnter,leave,quickReply,context,boundary,reply,list,current,message,active,label,
+  root.residentLife={opening,street,canAsk,writeBack,thread,refusal,advice,direction,profile,chapterActions,canDate,offers,fallback,decisions,typedChoice,paintStory,load,dump,read,tick,onTurn,onChat,onEnter,leave,quickReply,context,boundary,reply,list,current,message,active,label,
     atTable:id=>meeting?.id===id,unread:()=>list().filter(id=>current(id).unread)};
   root.cityObjectives?.register({priority:105,read:goal});
 })(window);

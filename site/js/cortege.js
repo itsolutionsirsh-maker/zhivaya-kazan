@@ -134,6 +134,7 @@
   function pickNext(){
     // Первые 3 минуты новичка не отвлекаем кортежем с сиреной.
     if(typeof zkGraceActive==='function'&&zkGraceActive())return;
+    if(player.busy||document.hidden||typeof rwAlertOn==='function'&&rwAlertOn())return;
     ensureDay();
     const h=hour();
     const slot=SLOTS.find(s=>h>=s.a&&h<s.b);
@@ -172,10 +173,10 @@
     let close=1e9;
     const vip=convoy.find(c=>c.kind==='vip')||convoy[0];
     for(const c of convoy)close=Math.min(close,dist(c.x,c.y,player.x,player.y));
-    if(close<85&&!nearTold){
+    if(close<85&&!nearTold&&!player.busy){
       nearTold=1;
-      setHint(player.vehicle?'Кортеж: '+run.role.title+'. Такси притормозит и пропустит, само не выходите.':'Кортеж: '+run.role.title+'. Дорога перекрыта — на тротуар.');
-      addEvent('Сирена. ГАИ кричит сойти на тротуар. '+run.role.title+' едет по встречке и смотрит в никуда.');
+      setHint('Игровой кортеж · '+run.role.title+'. Нажмите на машину, чтобы заглянуть в салон.',6);
+      addEvent('Игровая сцена · мимо проезжает кортеж '+run.role.gen+'.');
     }
     barkT-=dt;
     if(close<60&&barkT<=0){
@@ -226,7 +227,13 @@
       drawCarSprite(c.x,c.y,c.hx,c.hy,c.L,c.W,c.color,c.kind==='police'?'police':'car',t,{flash:c.kind==='police',roll:run.speed});
       if(c.i===1){
         ctx.save();ctx.translate(c.x,c.y);ctx.rotate(Math.atan2(c.hy,c.hx));
-        ctx.fillStyle='#E8C25A';ctx.beginPath();ctx.moveTo(-0.15,-c.W*0.15);ctx.lineTo(1.05,-c.W*0.72);ctx.lineTo(0.15,-c.W*0.05);ctx.closePath();ctx.fill();
+        // Вымышленный служебный автомобиль с вымпелом Татарстана на крыле.
+        ctx.strokeStyle='#e7d5a5';ctx.lineWidth=.09;ctx.beginPath();ctx.moveTo(1.94,-.82);ctx.lineTo(1.94,-1.67);ctx.stroke();
+        const wave=.09*Math.sin(t*11);
+        for(const [y1,y2,color] of [[0,.42,'#009246'],[.42,.48,'#fff'],[.48,.9,'#ce1126']]){
+          ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(1.94,y1-1.66);ctx.lineTo(.20,y1-1.60+wave);
+          ctx.lineTo(.20,y2-1.60+wave);ctx.lineTo(1.94,y2-1.66);ctx.closePath();ctx.fill();
+        }
         ctx.restore();
       }
     }
@@ -235,7 +242,7 @@
     const [sx,sy]=toS(lead.x,lead.y);
     if(z>1.6&&sx>-80&&sx<W+80&&sy>-80&&sy<H+80){
       ctx.save();ctx.font='600 12px "IBM Plex Sans",system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
-      const label='Кортеж · '+run.role.title;
+      const label='В игре · Кортеж · '+run.role.title;
       const tw=ctx.measureText(label).width+16;
       ctx.fillStyle='rgba(28,22,16,.88)';rrect(ctx,sx-tw/2,sy-34,tw,18,8);ctx.fill();
       ctx.fillStyle='#F6E7C1';ctx.fillText(label,sx,sy-25);
@@ -263,7 +270,7 @@
       title:'Кортеж · '+title,
       photo:'img/video/ev-cortege.webp',
       clip:'img/video/ev-cortege.mp4',
-      text:line
+      text:line+' Это игровая сценка. Маршрут и персонажи вымышлены.'
     });
   }
 
@@ -290,24 +297,34 @@
     },true);
   }
 
+  let wiredUpdate=false,wiredDraw=false,wiredAction=false;
   function mount(){
     bindClick();
-    if(typeof updateCityBits==='function'&&!updateCityBits._cortege){
+    if(!wiredUpdate&&typeof updateCityBits==='function'&&!updateCityBits._cortege){
+      wiredUpdate=true;
       const prev=updateCityBits;
       function wrapped(dt){prev(dt);try{updateCortege(dt);}catch(err){}}
       wrapped._cortege=1;updateCityBits=wrapped;window.updateCityBits=wrapped;
     }
-    if(typeof drawCityBits==='function'&&!drawCityBits._cortege){
+    if(!wiredDraw&&typeof drawCityBits==='function'&&!drawCityBits._cortege){
+      wiredDraw=true;
       const prev=drawCityBits;
       function wrapped(toS,z){prev(toS,z);try{drawCortege(toS,z);}catch(err){}}
       wrapped._cortege=1;drawCityBits=wrapped;window.drawCityBits=wrapped;
     }
-    if(typeof findAction==='function'&&!findAction._cortege){
+    if(!wiredAction&&typeof findAction==='function'&&!findAction._cortege){
+      wiredAction=true;
       const prev=findAction;
       function wrapped(){const mine=cortegeAction();const a=prev();if(mine&&(!a||mine.d<=(a.d==null?99:a.d)))return mine;return a||mine;}
       wrapped._cortege=1;findAction=wrapped;
     }
   }
+  window.zkCortegeSchedule=function(){
+    if(run)return 'По городу едет игровой кортеж '+run.role.gen+'. Нажмите на машину, чтобы посмотреть сценку.';
+    const h=hour(),slot=SLOTS.find(s=>s.b>h)||SLOTS[0];
+    const fmt=v=>String(Math.floor(v)).padStart(2,'0')+':'+String(Math.round((v%1)*60)).padStart(2,'0');
+    return 'Игровые кортежи · '+(h>=SLOTS.at(-1).b?'завтра ':'')+fmt(slot.a)+'–'+fmt(slot.b)+'. Маршруты вымышлены.';
+  };
   window.zkCortegeState=function(){
     if(!run||!run.cars||!run.cars.length)return null;
     const c=run.cars.find(x=>x.i===1)||run.cars[0];
