@@ -14,8 +14,10 @@ test('подсказка о Ферзе при наведении: кто он, �
   assert.match(src,/Нажмите — «Написать Ферзю»/);
   assert.match(src,/lookText=lw/);
   // обёртки ставятся после загрузки main.js
-  const at=src.indexOf('lookText=lw');
-  assert.ok(src.lastIndexOf('setTimeout(',at)>src.lastIndexOf('function ferzLook',at));
+  assert.match(src,/setTimeout\(\(\)=>\{\n  if\(typeof lookText==='function'/);
+  // подстраховка: обёртка восстанавливается, даже если другой модуль подменил lookText
+  assert.match(src,/function ferzEnsureLook\(\)/);
+  assert.match(src,/function ferzChatHeadWatch\(\)/);
 });
 
 test('тап по Ферзю открывает чат, в шапке — краткая справка; издалека показывается подсказка',()=>{

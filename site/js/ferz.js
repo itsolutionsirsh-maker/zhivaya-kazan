@@ -240,6 +240,12 @@ function ferzLook(wx,wy){if(typeof scene==='undefined'||scene!=='city')return ''
   if(FERZ.arrived&&slot&&slot.place&&/^(eat|bar|club)$/.test(slot.kind)){const xy=ferzPlaceXY(slot.place);best=Math.min(best,dist(xy[0],xy[1],wx,wy));}
   if(!(best<hit))return '';
   try{return ferzInfoLines(guard).join('\n');}catch(e){return '👑 Ферзь — хозяин города';}}
+// Другие модули (движок заданий и т.п.) оборачивают openChat позже, поэтому справку в шапке
+// поддерживаем, пока открыт чат с Ферзём, а обёртку подсказки проверяем раз в секунду.
+function ferzChatHeadWatch(){const m=document.getElementById('chatModal');if(!m||m.hidden)return;
+  if(typeof chatNpc==='undefined'||!chatNpc)return;ferzChatHead(chatNpc);}
+function ferzEnsureLook(){if(typeof lookText!=='function'||lookText._ferz)return;const l0=lookText;
+  const lw=function(wx,wy){try{const t=ferzLook(wx,wy);if(t)return t;}catch(e){}return l0.apply(this,arguments);};lw._ferz=1;lookText=lw;window.lookText=lw;}
 function ferzChatHead(w){if(!w||!(w.ferzMan||w.ferzProxy||(w.p&&w.p.ferz)))return;
   const el=document.getElementById('npcJob');if(!el)return;
   try{el.textContent='👑 Хозяин города · Урус ХАН 999 · сейчас: '+ferzDoing()+' · охрана рядом';}catch(e){}}
@@ -298,7 +304,8 @@ setTimeout(()=>{
     npcTurnAction=function(w,text,act){if(w&&(w.ferzMan||(w.p&&w.p.ferz))){const neutered=act?Object.assign({},act,{action:'none',place:''}):act;return prev.call(this,w,text,neutered);}return prev.apply(this,arguments);};
     npcTurnAction._ferzLife=1;window.npcTurnAction=npcTurnAction;}
 },0);
-setInterval(()=>{try{ferzTick();}catch(e){}},1000);
+setInterval(()=>{try{ferzTick();}catch(e){}try{ferzEnsureLook();}catch(e){}},1000);
+setInterval(()=>{try{ferzChatHeadWatch();}catch(e){}},400);
 setInterval(()=>{try{ferzPoll();}catch(e){}},45000);
 setTimeout(()=>{try{ferzPoll();}catch(e){}},4000);
 if(typeof enterVehicle==='function'){const ferzIn0=enterVehicle;enterVehicle=function(obj){const r=ferzIn0.apply(this,arguments);

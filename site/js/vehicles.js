@@ -146,7 +146,7 @@ function ferzCrashAway(v,u){
   u.speed=Math.max(u.speed||0,3);
   if(typeof econCrash==='function')econCrash(v,true,false);
   const fine=isLightVehicle(v.kind)?1500:v.kind==='car'?4000:3000;
-  const ac=createAccident({x:(v.x+u.x)/2,y:(v.y+u.y)/2,cars:[vehProxy(v)],playerCar:true,ferzCase:true,playerFine:fine,playerMood:15,playerFineText:`ГИБДД: столкновение с Ферзём (ХАН 999). Виноваты вы — штраф ${fine} ₽. Ферзь уехал.`});
+  const ac=createAccident({x:(v.x+u.x)/2,y:(v.y+u.y)/2,cars:[vehProxy(v)],ferzCase:true,playerFine:fine,playerMood:15,playerFineText:`ГИБДД: столкновение с Ферзём (ХАН 999). Виноваты вы — штраф ${fine} ₽. Ферзь уехал.`});
   startCine('crash','ДТП с Ферзём! Виноваты вы',2.4);
   addEvent(`Вы столкнулись с Урусом Ферзя${ac.road?' — '+ac.road:''}. Ферзь уехал, ждём ГИБДД.`,'alert');
   player.mood=clamp(player.mood-10,0,100);}
