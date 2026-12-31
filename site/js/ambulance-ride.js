@@ -11,8 +11,9 @@
   function scene(o,done){
     const root=el('section','position:fixed;inset:0;z-index:160;background:#10161a;display:flex;align-items:center;justify-content:center;padding:calc(10px + var(--ui-top,0px)) 12px calc(10px + var(--ui-bottom,0px));box-sizing:border-box');
     const box=el('div','width:min(460px,100%);max-height:min(100%,760px);display:flex;flex-direction:column;background:#17211d;border-radius:16px;overflow:auto;overscroll-behavior:contain;box-shadow:0 16px 40px rgba(0,0,0,.45)');
-    const pic=el('img','width:100%;height:210px;max-height:clamp(0px,calc(200dvh - 940px),210px);min-height:0;object-fit:cover;object-position:center 30%;display:block');
-    pic.src=o.gif||o.pic;pic.alt='';
+    const pic=el(o.video?'video':'img','width:100%;height:210px;max-height:clamp(0px,calc(200dvh - 940px),210px);min-height:0;object-fit:cover;object-position:center 30%;display:block');
+    if(o.video){pic.src=o.video;pic.poster=o.pic||'';pic.muted=true;pic.loop=true;pic.autoplay=true;pic.playsInline=true;pic.setAttribute('playsinline','');pic.setAttribute('muted','');const pp=pic.play&&pic.play();if(pp&&pp.catch)pp.catch(()=>{});}
+    else{pic.src=o.gif||o.pic;pic.alt='';}
     const head=el('div','padding:10px 14px 0');
     head.append(el('div','font:600 11px "IBM Plex Sans",system-ui;letter-spacing:.12em;color:#9bb0a6','ЖИВАЯ КАЗАНЬ · СКОРАЯ'));
     head.append(el('h2','margin:4px 0 8px;font:600 18px/1.3 "IBM Plex Sans",system-ui;color:#f4f1e8',o.title));
@@ -52,6 +53,29 @@
     const road=o.road?` на ${o.road}`:'';
     const name=o.name||'пешеход';
     const hosp=o.hospital||'больницу';
+    // Ферзь сбил игрока: скорая, палата, игрок приходит в себя — «шли по дороге и упали».
+    if(o.mode==='ferz')return {
+      ride:{title:'Скорая. Вас везут в больницу',video:'img/video/intro-21.mp4',gif:'img/story/amb.gif',pic:'img/story/amb.jpg',done:'Мы в больнице',steps:[
+        {who:'Фельдшер',q:'Слышите меня? Я рядом. Где болит?',replies:[
+          {t:'Всё тело ноет',say:'Слышу… Всё тело ноет. Что случилось?',then:'Вы упали на дороге. Лежите спокойно, скоро приедем.'},
+          {t:'Меня сбил чёрный Урус',say:'Меня сбил чёрный Урус, номера ХАН 999. Он даже не остановился.',then:'Сейчас главное — вы. Лежите, дышите ровно.'}
+        ]},
+        {who:'Фельдшер',q:`ГИБДД уже на месте${road}. Говорят, вы шли по дороге и упали.`,replies:[
+          {t:'Я просто упал?',say:'Значит, я просто упал?',then:'Так записано. До больницы полежите.'},
+          {t:'Не помню удар',say:'Помню дорогу, а дальше — нет. Очнулся уже у вас.',then:'Бывает. Врач вас осмотрит.'}
+        ]}
+      ]},
+      ward:{title:'Палата. Вы приходите в себя',gif:'img/story/ward.gif',pic:'img/story/ward.jpg',done:'Выйти на улицу',steps:[
+        {who:'Врач',q:'Очнулись? Вы шли по дороге и упали. Перелома нет, ушибы.',replies:[
+          {t:'Я упал сам?',say:'Я правда просто упал? Мне казалось, была машина…',then:'Вы шли по дороге и упали. Так и записано.'},
+          {t:'Голова шумит',say:'Голова ещё шумит. Это пройдёт?',then:'Пройдёт. Полежите немного, потом отпустим.'}
+        ]},
+        {who:'Врач',q:'В следующий раз ходите осторожнее. Можете идти.',replies:[
+          {t:'Спасибо, доктор',say:'Спасибо, доктор. Буду осторожнее.',then:'Вот и хорошо. Идите медленно.'},
+          {t:'Постараюсь',say:'Постараюсь. Спасибо.',then:'Идите медленно и смотрите по сторонам.'}
+        ]}
+      ]}
+    };
     if(o.mode==='ped')return {
       ride:{title:'Скорая. Едем в больницу',gif:'img/story/amb.gif',pic:'img/story/amb.jpg',done:'Мы у приёмного',steps:[
         {who:'Фельдшер',q:`Пострадавшего забрали${road}. Вы за рулём были?`,replies:[

@@ -259,6 +259,8 @@ function emergencyStart(ac,tgt){const ring=[];world.ngrid.query(ac.x-230,ac.y-23
   let sn=-1,bestL=1e9;for(let k=0;k<6&&ring.length;k++){const c=ring.splice(Math.floor(Math.random()*ring.length),1)[0];const p=astar(world.emAdj,c,tgt,carCost);if(!p)continue;let L=0;for(let i=0;i<p.length-1;i++){const a=world.nodes[p[i]],b=world.nodes[p[i+1]];L+=dist(a[0],a[1],b[0],b[1]);}if(L>=120&&L<bestL){bestL=L;sn=c;}}
   return sn;}
 function dispatchPolice(ac){let best=null,bd=1e9;for(const p of policeCars){if(p.state==='scene'||p.target!=null)continue;const d=dist(p.x,p.y,ac.x,ac.y);if(d<bd){bd=d;best=p;}}
+  // Ферзь сбил или столкнулся: ГИБДД приезжает обязательно, даже если все экипажи заняты
+  if(!best&&ac.ferzCase){const sn=emergencyStart(ac,nearestNode(ac.x,ac.y,world.carAdj,150));best=new Car('police',sn>=0?sn:nodeNear(world.carNodes,[ac.x,ac.y],300));best.vmax=16;best.tempFerz=true;cars.push(best);policeCars.push(best);bd=dist(best.x,best.y,ac.x,ac.y);}
   if(!best)return;const n=nearestNode(ac.x,ac.y,world.carAdj,150);if(n<0)return;
   // далёкий экипаж (вне экрана) «выезжает» с ближайшего поста
   if(bd>260&&dist(best.x,best.y,player.x,player.y)>220&&!best.creep){const sn=emergencyStart(ac,n);if(sn>=0){best.node=sn;best.x=world.nodes[sn][0];best.y=world.nodes[sn][1];}}
@@ -270,13 +272,14 @@ function dispatchAmbulance(ac){const hosp=world.pois.filter(p=>p.t==='hospital')
   amb.onScene=()=>{addEvent(ac.victim==='player'?'Скорая приехала за вами':ac.playerCar?'Скорая забирает с вашего ДТП':'Скорая на месте, помогают пострадавшим');if(beginAmbRide(ac,amb))return;amb.sceneTtl=ac.victim==='player'?6:30;};cars.push(amb);ac.amb=amb;}
 function playerAccident(ac){return !!(ac&&(ac.victim==='player'||ac.playerCar));}
 function beginAmbRide(ac,amb){if(!ac||ac.rode||window.ambRideOn||typeof ambulanceRide!=='function'||!playerAccident(ac))return false;ac.rode=true;ac.hold=true;window.ambRideOn=true;if(amb)amb.sceneTtl=1e9;
-  const mode=ac.victim==='player'?'self':(ac.kind==='ped'?'ped':'crash');const name=ac.victim&&ac.victim.p?ac.victim.p.name:'пешеход';const hosp=amb&&amb.hospital;
+  const mode=ac.victim==='player'?(ac.ferzCase?'ferz':'self'):(ac.kind==='ped'?'ped':'crash');const name=ac.victim&&ac.victim.p?ac.victim.p.name:'пешеход';const hosp=amb&&amb.hospital;
   const go=()=>{if(player.vehicle&&typeof exitVehicle==='function')exitVehicle();ambulanceRide({mode,name,road:ac.road||'',hospital:hosp&&hosp.n},()=>finishAmbRide(ac,amb,hosp));};
   const wait=()=>{if(typeof cine!=='undefined'&&cine){setTimeout(wait,300);return;}go();};setTimeout(wait,500);return true;}
 function finishAmbRide(ac,amb,hosp){ac.hold=false;window.ambRideOn=false;player.busy=false;
   const h=hosp||(world&&world.pois?pick(world.pois.filter(p=>p.t==='hospital')):null);
   const drop=()=>{if(!h)return;const n=nearestNode(h.x,h.y,world.pedAdj,120);if(n>=0){const sp=sidewalkPos(n);player.x=sp[0];player.y=sp[1];}cam.x=player.x;cam.y=player.y;};
-  if(ac.victim==='player'){player.state='ok';player.hurtT=0;drop();const bill=Math.min(Math.max(0,player.money||0),1500);player.money-=bill;if(typeof spendTime==='function')spendTime(120);player.energy=Math.max(player.energy,45);player.mood=clamp(player.mood-5,0,100);addEvent(`Вас подлечили${h&&h.n?' в «'+h.n+'»':''}: −${bill} ₽`,'alert');setHint('Вы у больницы. Сегодня лучше не бегать.');}
+  if(ac.victim==='player'&&ac.ferzCase){player.state='ok';player.hurtT=0;player.ferzHit=false;drop();player.energy=Math.max(player.energy,45);addEvent('Вы очнулись в больнице. Врач: «Вы шли по дороге и упали. В следующий раз ходите осторожнее».','say');setHint('Вы у больницы. В следующий раз ходите осторожнее.');}
+  else if(ac.victim==='player'){player.state='ok';player.hurtT=0;drop();const bill=Math.min(Math.max(0,player.money||0),1500);player.money-=bill;if(typeof spendTime==='function')spendTime(120);player.energy=Math.max(player.energy,45);player.mood=clamp(player.mood-5,0,100);addEvent(`Вас подлечили${h&&h.n?' в «'+h.n+'»':''}: −${bill} ₽`,'alert');setHint('Вы у больницы. Сегодня лучше не бегать.');}
   else{drop();if(ac.victim&&ac.victim!=='player'&&ac.victim.recover)ac.victim.recover();addEvent(ac.kind==='ped'?'Пострадавшего оставили в больнице. Вы на улице у приёмного.':'Осмотр после ДТП закончен. Вы у больницы.','say');setHint('Вы у больницы.');}
   if(amb){sendAmbHome(amb);ac.amb=null;}ac.victim=null;}
 function createAccident(o){const ac=Object.assign({t:0,cars:[],victim:null,kind:'cars',police:null,amb:null,cleared:false,reported:false,road:nearestRoadName(o.x,o.y)},o);accidents.push(ac);if(!ac.medical)dispatchPolice(ac);dispatchAmbulance(ac);
@@ -284,17 +287,22 @@ function createAccident(o){const ac=Object.assign({t:0,cars:[],victim:null,kind:
   for(const w of walkers){if(w.role==='guard'||w.bus||w.rally||w.companion||w.sitBy||w.folk||w.state!=='walk'&&w.state!=='idle')continue;if(dist(w.x,w.y,ac.x,ac.y)<70&&Math.random()<0.5){const n=nearestNode(ac.x,ac.y,world.pedAdj,120);if(n<0)continue;w.goalPoi=null;w.goalStop=null;w.state='routing';requestPath(w,world.pedAdj,w.node,n,pedCost,path=>{if(w.state!=='routing')return;if(!path||path.length<2){w.state='idle';w.ttl=2;return;}w.path=path;w.seg=0;w.t=0;w.state='walk';w.arrive=function(){this.path=null;this.state='gather';this.gatherTtl=rnd(25,60);const an=rnd(0,TAU);this.x=ac.x+Math.cos(an)*rnd(6,11);this.y=ac.y+Math.sin(an)*rnd(6,11);delete this.arrive;};});}}
   return ac;}
 function spawnRandomAccident(){
-  let moving=cars.filter(c=>c.state==='drive'&&!c.crashed&&c.kind!=='police'&&c.kind!=='amb'&&c.speed>3&&dist(c.x,c.y,player.x,player.y)<450);
-  if(!moving.length)moving=cars.filter(c=>c.state==='drive'&&!c.crashed&&c.kind!=='police'&&c.kind!=='amb'&&c.speed>3);if(!moving.length)return;
+  const canCrash=c=>c.state==='drive'&&!c.crashed&&!c.ferz&&c.kind!=='police'&&c.kind!=='amb'&&c.speed>3;   // Урус Ферзя в случайное ДТП не попадает
+  let moving=cars.filter(c=>canCrash(c)&&dist(c.x,c.y,player.x,player.y)<450);
+  if(!moving.length)moving=cars.filter(canCrash);if(!moving.length)return;
   const a=pick(moving);crashCar(a);
-  let b=cars.find(c=>c!==a&&!c.crashed&&c.kind!=='police'&&c.kind!=='amb'&&dist(c.x,c.y,a.x,a.y)<22);
+  let b=cars.find(c=>c!==a&&!c.crashed&&!c.ferz&&c.kind!=='police'&&c.kind!=='amb'&&dist(c.x,c.y,a.x,a.y)<22);
   if(!b){b=new Car('car',a.node);cars.push(b);b.x=a.x+a.hx*5.2;b.y=a.y+a.hy*5.2;const an=rnd(0.4,0.9)*(Math.random()<0.5?1:-1);b.hx=a.hx*Math.cos(an)-a.hy*Math.sin(an);b.hy=a.hx*Math.sin(an)+a.hy*Math.cos(an);}
   crashCar(b);const an=rnd(0.25,0.5);const hx=a.hx*Math.cos(an)-a.hy*Math.sin(an),hy=a.hx*Math.sin(an)+a.hy*Math.cos(an);a.hx=hx;a.hy=hy;
   const ac=createAccident({x:(a.x+b.x)/2,y:(a.y+b.y)/2,cars:[a,b]});addEvent(`ДТП${ac.road?' — '+ac.road:''}: столкнулись две машины`,'alert');}
-function crashCar(c){c.crashed=true;c.speed=0;c.path=null;c.state='crashed';c.target=null;}
+function crashCar(c){if(c&&c.ferz)return;c.crashed=true;c.speed=0;c.path=null;c.state='crashed';c.target=null;}
 function onPedHit(vehicle,ped){
   if(ped.ref==='player'){playerHitByCar(vehicle);return;}
-  const w=ped.ref;w.hit();if(vehicle.kind)crashCar(vehicle);
+  const w=ped.ref;w.hit();
+  if(vehicle.ferz){ // Ферзь сбил прохожего и уехал: ГИБДД оформляет виновным пешехода
+    const acf=createAccident({x:w.x,y:w.y,kind:'ped',cars:[],victim:w,ferzCase:true,jaywalk:true});
+    addEvent(`Ферзь сбил пешехода и уехал${acf.road?' — '+acf.road:''}: ${w.p.name}, ${w.p.age}. Номера ХАН 999.`,'alert');return;}
+  if(vehicle.kind)crashCar(vehicle);
   let zebra=false;world.cgrid.query(w.x-8,w.y-8,w.x+8,w.y+8,c=>{if(onZebra(c,w.x,w.y,1.5))zebra=true;});
   const ac=createAccident({x:w.x,y:w.y,kind:'ped',cars:vehicle.kind?[vehicle]:[],victim:w,jaywalk:!zebra});
   addEvent(`${vehicle.kind?'Машина':'Автобус'} сбил${vehicle.kind?'а':''} пешехода${ac.road?' — '+ac.road:''}: ${w.p.name}, ${w.p.age}`,'alert');}
@@ -316,7 +324,11 @@ function policeAtScene(ac,car){
   const sp=toSidewalk(vx+rnd(-2,2),vy+rnd(-2,2));const n=nearestNode(sp[0],sp[1],world.pedAdj,120);if(n<0)return;
   const o=new Walker('police',n);o.temp=true;o.x=sp[0]+1.2;o.y=sp[1]+0.6;o.p.job='инспектор ДПС, оформляет ДТП';o.state='idle';o.ttl=110;walkers.push(o);ac.officer=o;
   const dx=vx-o.x,dy=vy-o.y,L=Math.hypot(dx,dy)||1;o.hx=dx/L;o.hy=dy/L;
-  if(ac.victim==='player'){
+  if(ac.ferzCase&&ac.kind==='ped'){
+    const t=ac.victim==='player'?'Вы шли по дороге и упали. Водитель Уруса не виноват. В следующий раз ходите осторожнее.':'Пешеход сам вышел под машину. Водитель Уруса не виноват.';
+    o.say={t,ttl:8};nearLine(o.p.name+' (ДПС)',t,false);o.p.memory.push({role:'assistant',content:t});
+    addEvent('ГИБДД: в наезде Уруса ХАН 999 виновным признан пешеход. Ферзь уехал.','say');}
+  else if(ac.victim==='player'){
     if(ac.jaywalk){const t=pick(DPS_JAY);o.say={t,ttl:8};nearLine(o.p.name+' (ДПС)',t,false);o.p.memory.push({role:'assistant',content:t});player.money=Math.max(0,player.money-500);addEvent('ГИБДД: переход в неположенном месте — штраф 500 ₽ (ст. 12.29 КоАП)','alert');if(typeof prosNoteFine==='function')prosNoteFine(500,'Штраф за переход в неположенном месте');}
     else{const t='Вы на переходе были, водитель не пропустил. Он и виноват — страховая заплатит.';o.say={t,ttl:8};nearLine(o.p.name+' (ДПС)',t,false);o.p.memory.push({role:'assistant',content:t});player.money+=5000;addEvent('ГИБДД: виноват водитель. Выплата по ОСАГО: +5 000 ₽','alert');}}
   else if(ac.kind==='ped'&&ac.victim&&ac.jaywalk!==undefined){o.say={t:ac.jaywalk?'Опять не по переходу бежал…':'Водитель, документы! Пешехода на зебре сбили.',ttl:6};}}

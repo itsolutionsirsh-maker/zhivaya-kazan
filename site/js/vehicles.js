@@ -127,28 +127,54 @@ function checkVehicleCollisions(v){const s=v.spec;const sp=Math.abs(v.speed);
     if(hit){playerCrash(v,u,sp);return;}}
   if(isLightVehicle(v.kind))return;
   for(const w of walkers){if(w.bus||w.state==='hurt'||w.state==='onbus')continue;const ox=w.x-v.x,oy=w.y-v.y;if(Math.abs(ox)>4||Math.abs(oy)>4)continue;const f=ox*v.hx+oy*v.hy;const q=Math.abs(-ox*v.hy+oy*v.hx);if(Math.abs(f)<s.len*0.5+0.3&&q<s.wid*0.5+0.4){playerHitWalker(v,w);return;}}}
-function playerCrash(v,u,sp){v.speed=0;v.auto=null;v.damaged=isLightVehicle(v.kind)?8:50;v.crashedLook=true;shake=1;
+// Ферзь в ДТП: ему ничего. Урус едет дальше, а виноват тот, кто с ним столкнулся.
+function ferzVeh(x){return !!(x&&(x.ferz||(typeof FERZ!=='undefined'&&FERZ&&x===FERZ.car)));}
+function ferzCrashAway(v,u){
+  const mine=ferzVeh(v),other=mine?u:v;   // mine: за рулём Ферзь (статус игрока); иначе игрок врезался в Урус Ферзя
+  shake=0.6;
+  if(mine){
+    v.speed=Math.max(Math.abs(v.speed)*0.6,4);v.damaged=0;v.crashedLook=false;
+    if(u.kind)crashCar(u);else{u.speed=0;u.dwell=60;}
+    const ac=createAccident({x:(v.x+u.x)/2,y:(v.y+u.y)/2,cars:[u],ferzCase:true});
+    startCine('crash','Ферзь едет дальше',2);
+    addEvent(`Столкновение с вашим Урусом ХАН 999${ac.road?' — '+ac.road:''}. Ферзю можно всё: вы едете дальше, виноват другой водитель.`,'alert');
+    setHint('Ферзю в ДТП ничего не бывает. Виноват тот, кто столкнулся с Ферзём.');
+    return;
+  }
+  v.speed=0;v.auto=null;v.damaged=isLightVehicle(v.kind)?8:40;v.crashedLook=true;
+  if(u.crashed){u.crashed=false;u.state='idle';}
+  u.speed=Math.max(u.speed||0,3);
+  if(typeof econCrash==='function')econCrash(v,true,false);
+  const fine=isLightVehicle(v.kind)?1500:v.kind==='car'?4000:3000;
+  const ac=createAccident({x:(v.x+u.x)/2,y:(v.y+u.y)/2,cars:[vehProxy(v)],playerCar:true,ferzCase:true,playerFine:fine,playerMood:15,playerFineText:`ГИБДД: столкновение с Ферзём (ХАН 999). Виноваты вы — штраф ${fine} ₽. Ферзь уехал.`});
+  startCine('crash','ДТП с Ферзём! Виноваты вы',2.4);
+  addEvent(`Вы столкнулись с Урусом Ферзя${ac.road?' — '+ac.road:''}. Ферзь уехал, ждём ГИБДД.`,'alert');
+  player.mood=clamp(player.mood-10,0,100);}
+function playerCrash(v,u,sp){if(ferzVeh(v)||ferzVeh(u)){ferzCrashAway(v,u);return;}
+  v.speed=0;v.auto=null;v.damaged=isLightVehicle(v.kind)?8:50;v.crashedLook=true;shake=1;
   if(isLightVehicle(v.kind)){player.energy=clamp(player.energy-15,0,100);player.mood=clamp(player.mood-10,0,100);startCine('crash',`Вы врезались на ${v.spec.word}`,1.6);addEvent(`Вы на ${v.spec.word} врезались в ${u.route?'автобус':'машину'}. Энергия −15`,'alert');return;}
   if(u.kind)crashCar(u);else{u.speed=0;u.dwell=60;}
   const fault=v.kind==='taxi'?false:Math.random()<0.55;const fine=fault?(v.kind==='car'?4000:3000):0;if(typeof econCrash==='function')econCrash(v,fault,false);
   const ac=createAccident({x:(v.x+u.x)/2,y:(v.y+u.y)/2,cars:[u,vehProxy(v)],playerCar:true,playerFine:fine,playerMood:fault?15:5,playerFineText:fault?`ГИБДД: виноваты вы. Штраф ${fine} ₽${v.kind==='car'?', каршеринг спишет ущерб':''}`:'ГИБДД: виноват другой водитель, страховая всё покроет'});
   startCine('crash','ДТП! Вы врезались',2.2);addEvent(`Вы попали в ДТП${ac.road?' — '+ac.road:''}. Ждём ГИБДД`,'alert');player.mood=clamp(player.mood-10,0,100);}
-function playerHitWalker(v,w){w.hit();v.speed=0;v.auto=null;v.damaged=70;v.crashedLook=true;shake=1;if(typeof econCrash==='function')econCrash(v,true,true);
+function playerHitWalker(v,w){
+  if(ferzVeh(v)){ // статус Ферзя: сбил и уехал, виноват пешеход
+    w.hit();shake=0.6;v.damaged=0;v.crashedLook=false;
+    const ac=createAccident({x:w.x,y:w.y,kind:'ped',cars:[],victim:w,ferzCase:true,jaywalk:true});
+    addEvent(`Ваш Урус ХАН 999 задел пешехода${ac.road?' — '+ac.road:''}: ${w.p.name}. Ферзь едет дальше.`,'alert');
+    setHint('Ферзю можно всё. ГИБДД разберётся с пешеходом.');return;}
+  w.hit();v.speed=0;v.auto=null;v.damaged=70;v.crashedLook=true;shake=1;if(typeof econCrash==='function')econCrash(v,true,true);
   const ac=createAccident({x:w.x,y:w.y,kind:'ped',cars:[vehProxy(v)],victim:w,playerCar:true,playerFine:5000,playerMood:30,playerFineText:'ГИБДД: вы сбили пешехода. Штраф 5 000 ₽, дело передано в суд'});
   startCine('hitped',`Вы сбили ${w.p.name}!`,3);addEvent(`Вы сбили пешехода${ac.road?' — '+ac.road:''}: ${w.p.name}, ${w.p.age}. Вызвана скорая`,'alert');player.mood=clamp(player.mood-20,0,100);}
 function playerHitByCar(vehicle){if(player.state==='hurt'||cine)return;
-  // Ферзь: сбил и уехал. ДПС и скорая говорят, что сам упал.
-  if(vehicle&&vehicle.ferz){
-    player.state='hurt';player.waypoints=null;player.talkTarget=null;player.hurtT=0;shake=1;
-    player.energy=clamp(player.energy-15,0,100);player.mood=clamp(player.mood-10,0,100);
-    startCine('hit','Ферзь проехал. Вы упали.',2.2);
-    addEvent('Ферзь сбил и уехал. Номера ХАН 999.','alert');
-    setTimeout(()=>{
-      addEvent('ДПС: «Сам упал, будьте осторожнее.»','say');
-      addEvent('Скорая: «Ушибы. В следующий раз смотрите по сторонам.»','say');
-      setHint('Ферзю можно всё. Вы целы, просто лежите.');
-    },1800);
-    setTimeout(()=>{if(player.state==='hurt'){player.state='ok';player.hurtT=0;}},4200);
+  // Ферзь сбил пешехода и уехал. Приезжают ГИБДД и скорая; виновным оформляют пешехода.
+  if(ferzVeh(vehicle)){
+    player.state='hurt';player.waypoints=null;player.talkTarget=null;player.hurtT=0;shake=1;player.ferzHit=true;player._ambShown=false;
+    player.energy=clamp(player.energy-25,0,100);player.mood=clamp(player.mood-15,0,100);
+    if(vehicle.kind&&vehicle.crashed){vehicle.crashed=false;vehicle.state='idle';}
+    const ac=createAccident({x:player.x,y:player.y,kind:'ped',cars:[],victim:'player',ferzCase:true,jaywalk:true});
+    startCine('hit','Вас сбил Урус Ферзя. Ферзь уехал.',2.6);
+    addEvent(`Вас сбил чёрный Урус ХАН 999${ac.road?' — '+ac.road:''}. Ферзь уехал. Вызваны ГИБДД и скорая.`,'alert');
     return;
   }
   player.state='hurt';player.waypoints=null;player.talkTarget=null;player.hurtT=0;shake=1;
@@ -159,8 +185,11 @@ function playerHitByCar(vehicle){if(player.state==='hurt'||cine)return;
   startCine('hit',vehicle.kind?'Вас сбила машина!':'Вас сбил автобус!',3.4);addEvent(`Вас сбил${vehicle.kind?'а машина':' автобус'}${ac.road?' — '+ac.road:''}. Вызвана скорая`,'alert');
   player.energy=clamp(player.energy-35,0,100);player.mood=clamp(player.mood-30,0,100);}
 function playerToHospital(hosp){if(player.state!=='hurt'||window.ambRideOn)return;const h=hosp||pick(world.pois.filter(p=>p.t==='hospital'));
-  if(!player._ambShown&&typeof ambulanceRide==='function'){player._ambShown=true;window.ambRideOn=true;ambulanceRide({mode:'self',hospital:h&&h.n},()=>{window.ambRideOn=false;player.state='hurt';playerToHospital(h);});return;}
+  if(!player._ambShown&&typeof ambulanceRide==='function'){player._ambShown=true;window.ambRideOn=true;ambulanceRide({mode:player.ferzHit?'ferz':'self',hospital:h&&h.n},()=>{window.ambRideOn=false;player.state='hurt';playerToHospital(h);});return;}
   player.state='ok';player._ambShown=false;
+  if(player.ferzHit){player.ferzHit=false;
+    if(h){const n=nearestNode(h.x,h.y,world.pedAdj,120);if(n>=0){const sp=sidewalkPos(n);player.x=sp[0];player.y=sp[1];}cam.x=player.x;cam.y=player.y;}
+    player.energy=Math.max(player.energy,45);addEvent('Вы очнулись в больнице. Врач: «Вы шли по дороге и упали. В следующий раз ходите осторожнее».','say');setHint('Вы у больницы. В следующий раз ходите осторожнее.');return;}
   if(h){const n=nearestNode(h.x,h.y,world.pedAdj,120);if(n>=0){const sp=sidewalkPos(n);player.x=sp[0];player.y=sp[1];}cam.x=player.x;cam.y=player.y;}
   const bill=Math.min(player.money,1500);player.money-=bill;spendTime(120);player.energy=Math.max(player.energy,45);
   addEvent(`Вас подлечили${h&&h.n?' в «'+h.n+'»':' в больнице'}: −${bill} ₽, два часа`);
