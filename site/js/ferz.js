@@ -243,7 +243,8 @@ function ferzLook(wx,wy){if(typeof scene==='undefined'||scene!=='city')return ''
 // Другие модули (движок заданий и т.п.) оборачивают openChat позже, поэтому справку в шапке
 // поддерживаем, пока открыт чат с Ферзём, а обёртку подсказки проверяем раз в секунду.
 function ferzChatHeadWatch(){const m=document.getElementById('chatModal');if(!m||m.hidden)return;
-  if(typeof chatNpc==='undefined'||!chatNpc)return;ferzChatHead(chatNpc);}
+  if(typeof chatNpc==='undefined'||!chatNpc)return;ferzChatHead(chatNpc);
+  const look=document.getElementById('look');if(look&&!look.hidden&&typeof hideLook==='function')hideLook();}
 function ferzEnsureLook(){if(typeof lookText!=='function'||lookText._ferz)return;const l0=lookText;
   const lw=function(wx,wy){try{const t=ferzLook(wx,wy);if(t)return t;}catch(e){}return l0.apply(this,arguments);};lw._ferz=1;lookText=lw;window.lookText=lw;}
 function ferzChatHead(w){if(!w||!(w.ferzMan||w.ferzProxy||(w.p&&w.p.ferz)))return;
