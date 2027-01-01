@@ -1,11 +1,5 @@
-// откуда пришёл игрок — для цифр на сервере: Телега, ссылка друга, метка в адресе (?from=vk) или сайт-источник
-function netSrc(){try{if(typeof TG!=='undefined'&&TG.on){
-    if(/^st_[0-9a-f]{16}$/.test(TG.startParam))return 'tg:evening';
-    return /^ref_/.test(TG.startParam)?'ref':(TG.startParam?('tg:'+TG.startParam).slice(0,24):'tg');
-  }
-  const q=new URLSearchParams(location.search),u=q.get('from')||q.get('utm_source');if(u)return ('web:'+u).slice(0,24);
-  if(/^[0-9a-f]{16}$/.test(q.get('table')||''))return 'web:evening';
-  const r=document.referrer?new URL(document.referrer).hostname:'';return r&&r!==location.hostname?('web:'+r).slice(0,24):'web';}catch(e){return 'web';}}
+// Старые сводки сохраняют короткую метку. Не передаём хост реферера или личную ссылку из Telegram.
+function netSrc(){return (globalThis.cityActivity?.source()||'web').slice(0,24);}
 // ===== Сеть: комната claude.ai или свой сервер (api.php) =====
 // Режимы: 'room' — внутри claude.ai; 'http' — на своём сайте; 'off' — одиночная игра.
 const Net={mode:'off',me:null,peers:[],rooms:new Map(),llm:false};
@@ -51,7 +45,7 @@ function readRoomMsgs(list){for(const p of list){const m=p.presence.m;if(!Array.
   lastSeen.set(p.peer,max);}}
 
 async function httpLoop(){for(;;){
-  try{const body={a:'sync',id:myCid,p:buildPresence(),out:httpOut.splice(0),since:httpSince,src:netSrc()};if(acct)body.token=acct.token;if(httpContacts.length)body.contacts=httpContacts.splice(0);
+  try{const body={a:'sync',id:myCid,p:buildPresence(),out:httpOut.splice(0),since:httpSince,src:netSrc(),analytics:globalThis.cityActivity?.take()};if(acct)body.token=acct.token;if(httpContacts.length)body.contacts=httpContacts.splice(0);
     if(Net.peerPhotos&&body.p.av!==httpPhotoRev)body.p.photo=publishedPhoto;
     if(window.cityGuards){const queued=cityGuards.take();if(queued.length)body.guard=queued;}
     const r=await fetch('api.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store'});const j=await r.json();
@@ -86,9 +80,10 @@ let wsLastP=null;
 function wsPush(){const t=performance.now();if(!wsSock||wsSock.readyState!==1||t-wsLastPush<140)return;const p=buildPresence();
   const m={n:p.n,r:p.r,c:p.c,w:p.w,cs:p.cs,fk:p.fk,v:p.v,vc:p.vc,sy:p.sy,g:p.g,a:p.a,av:p.av,mp:p.mp,hk:p.hk,ho:p.ho,hn:p.hn},ms=JSON.stringify(m);
   const pos={x:p.x,y:p.y,hx:p.hx,hy:p.hy,b:p.b,room:p.room,ix:p.ix,iy:p.iy,ihx:p.ihx,ihy:p.ihy},ps=JSON.stringify(pos);
-  if(ps===wsLastP&&ms===wsLastMeta&&t-wsLastPush<3000)return;wsLastPush=t;
+  const analytics=globalThis.cityActivity?.take();
+  if(!analytics&&ps===wsLastP&&ms===wsLastMeta&&t-wsLastPush<3000)return;wsLastPush=t;
   // Position first: the server must know the room before accepting its speech.
-  if(ps!==wsLastP||ms===wsLastMeta){wsSock.send(JSON.stringify(Object.assign({t:'p'},pos)));wsLastP=ps;}
+  if(analytics||ps!==wsLastP||ms===wsLastMeta){wsSock.send(JSON.stringify(Object.assign({t:'p',analytics},pos)));wsLastP=ps;}
   if(ms!==wsLastMeta){
     wsLastMeta=ms;
     if(Net.peerPhotos&&p.av!==wsPhotoRev){m.photo=publishedPhoto;wsPhotoRev=p.av;}
@@ -103,7 +98,7 @@ function wsApply(d){
   Net.peers=[...wsPeers.values()];syncPeers(Net.peers);setNetStatus(true);}
 function wsConnect(){const url=(location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws';let opened=false;
   try{wsSock=new WebSocket(url);}catch(e){wsFallback();return;}
-  wsSock.onopen=()=>{opened=true;wsFails=0;Net.mode='ws';wsPeers.clear();wsLastMeta='';wsLastP=null;wsLastPush=0;Net.peers=[];syncPeers([]);const p=buildPresence();wsPhotoRev=p.av||null;if(wsPhotoRev)p.photo=publishedPhoto;wsSock.send(JSON.stringify({t:'hello',id:myCid,p,tok:acct?.token,src:netSrc()}));wsLastMeta=JSON.stringify({n:p.n,r:p.r,c:p.c,v:p.v,vc:p.vc,sy:p.sy,g:p.g,a:p.a});setNetStatus(true);};
+  wsSock.onopen=()=>{opened=true;wsFails=0;Net.mode='ws';wsPeers.clear();wsLastMeta='';wsLastP=null;wsLastPush=0;Net.peers=[];syncPeers([]);const p=buildPresence();wsPhotoRev=p.av||null;if(wsPhotoRev)p.photo=publishedPhoto;wsSock.send(JSON.stringify({t:'hello',id:myCid,p,tok:acct?.token,src:netSrc(),analytics:globalThis.cityActivity?.take(true)}));wsLastMeta=JSON.stringify({n:p.n,r:p.r,c:p.c,v:p.v,vc:p.vc,sy:p.sy,g:p.g,a:p.a});setNetStatus(true);};
   wsSock.onmessage=ev=>{let d;try{d=JSON.parse(ev.data);}catch(e){return;}
     if(d.t==='w')wsApply(d);
     else if(d.t==='city'){if(typeof rwApply==='function')rwApply(d);}
@@ -121,6 +116,10 @@ function wsConnect(){const url=(location.protocol==='https:'?'wss://':'ws://')+l
   wsSock.onclose=()=>{window.contactControls?.reset();window.socialEvenings?.disconnect();Net.peers=[];wsPeers.clear();Net.crowd=[];Net.rooms=new Map();syncPeers([]);setNetStatus(false);wsSock=null;if(!opened)wsFails++;if(wsFails>=3){wsFallback();return;}setTimeout(wsConnect,opened?1500:3000);};
   wsSock.onerror=()=>{};}
 function wsFallback(){if(Net.mode==='http')return;Net.mode='http';httpLoop();}
+// При сворачивании браузер может сразу остановить кадры. Отправляем признак паузы до остановки.
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden&&Net.mode==='ws'&&wsSock?.readyState===1){wsLastPush=0;wsPush();}
+});
 function venueFull(d){
   const msg='Пока нет места: внутри уже '+(d&&d.cap?d.cap:'все')+'. Подождите на улице.';
   if(typeof scene!=='undefined'&&scene==='interior'&&interior&&(!d||!d.room||interior.room===d.room)&&typeof exitInterior==='function')exitInterior();

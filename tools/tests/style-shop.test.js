@@ -56,6 +56,8 @@ function server(){
   };
   vm.createContext(s);
   const source=read('server/node/server.js');
+  s.Signals=require('../../server/node/activity-signals');
+  s.audience=require('../../server/node/audience').create();
   vm.runInContext(source.slice(source.indexOf('const players=new Map()'),source.indexOf('// ---------- чат ----------')),s);
   return {s,add:(id,p)=>{const a=s.addPlayer(id,{readyState:1,close(){}});s.setPresence(a,p);return a;}};
 }

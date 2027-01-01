@@ -21,7 +21,7 @@ function location(room,name){
   return VenueRoom.key(place.kind,place,name)===room?place:null;
 }
 
-function create({now=Date.now,code=()=>randomBytes(8).toString('hex'),send,clean,canTalk,hidden=()=>false,denied=()=>false}){
+function create({now=Date.now,code=()=>randomBytes(8).toString('hex'),send,clean,canTalk,hidden=()=>false,denied=()=>false,signals}){
   const tables=new Map(), byRoom=new Map(), byUser=new Map(), byAccount=new Map();
   const view=t=>({id:t.id,...t.place,room:t.room,mood:t.mood,count:t.people.size,cap:CAP,expires:t.expires});
   const roomState=t=>({...view(t),host:t.host,people:[...t.people.values()].map(({id,name,seat})=>({id,name,seat})),messages:t.messages});
@@ -263,7 +263,11 @@ function create({now=Date.now,code=()=>randomBytes(8).toString('hex'),send,clean
       if(denied(p.id,d.to))return err('unavailable');
       const wants=current.waves.get(p.id)||new Set();
       if(wants.has(d.to))wants.delete(d.to);else wants.add(d.to);
-      current.waves.set(p.id,wants);sync(current);return;
+      current.waves.set(p.id,wants);sync(current);
+      if(signals&&wants.has(d.to)&&current.waves.get(d.to)?.has(p.id)&&!cannotShare(p.id,d.to)){
+        signals.accepted(p.id,d.to);
+      }
+      return;
     }
     const person=current.people.get(p.id);
     const message={from:p.id,name:person.name,at:now()};
@@ -278,6 +282,11 @@ function create({now=Date.now,code=()=>randomBytes(8).toString('hex'),send,clean
     }else return;
     current.messages.push(message);if(current.messages.length>12)current.messages.shift();
     sync(current);
+    // Только новая реплика, без текста, жестов, заказов и повторной рассылки истории.
+    if(signals&&d.k==='say'&&current.people.size>1){
+      const others=[...current.people.keys()].filter(id=>id!==p.id&&!cannotShare(id,p.id));
+      signals.table(p.id,others,current.id,current.people.size===2);
+    }
   }
   function idsIn(room){const t=byRoom.get(room);return t?[...t.people.keys()]:[];}
   return {request,leave,moved,purge,refresh(id){const t=byUser.get(id);if(t)sync(t);},seated:id=>byUser.has(id),idsIn};
