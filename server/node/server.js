@@ -12,6 +12,8 @@ const http=require('http'),fs=require('fs'),path=require('path'),crypto=require(
 const {WebSocketServer}=require('ws');
 const VenueRoom=require('../../site/js/venue-room.js');
 const SocialTables=require('./social-tables.js');
+const Audience=require('./audience.js');
+const Signals=require('./activity-signals.js');
 const Contacts=require('./contacts.js');
 const WalletLib=require('./wallet.js');
 const TerritoryLib=require('./territories.js');
@@ -162,6 +164,12 @@ const store=(()=>{let sqlite=null;try{process.removeAllListeners('warning');sqli
     createTg:(k,name,id)=>{acc[k]={k,name,salt:'',pin:'',tok:'',tg:id,state:null,profile:null,city:null,created:now(),updated:0,fails:0,lock_until:0};dirty=true;},create:(k,name,salt,pin,tok)=>{acc[k]={k,name,salt,pin,tok,state:null,profile:null,created:now(),updated:0,fails:0,lock_until:0};dirty=true;},
     remove:k=>{delete acc[k];dirty=true;},setTok:(k,t)=>{acc[k].tok=t;acc[k].fails=0;dirty=true;},setFail:(k,f,l)=>{acc[k].fails=f;acc[k].lock_until=l;dirty=true;},save:(k,s,p,c)=>{acc[k].state=s;acc[k].profile=p;acc[k].city=c??null;acc[k].updated=now();dirty=true;},count:()=>Object.keys(acc).length,
     visit:()=>{},funnel:()=>{},funnelStats:()=>[],stats:()=>null,backup:file=>fs.copyFileSync(F,file),flush};})();
+// Отдельно от старого журнала подключений. Отказ аналитики не блокирует запуск города.
+let audience;
+try{audience=Audience.create({db:store.db,testAccounts:ENV.ANALYTICS_TEST_ACCOUNTS,log});}
+catch(e){log('Статистика игроков недоступна:',e.code);audience=Audience.create();}
+audience.prune();
+setInterval(()=>audience.prune(),3600_000).unref();
 // ---------- кошелёк: деньги аккаунта на сервере (wallet.js) ----------
 // Изменения денег приходят вместе с сохранением (saveFor) и проводятся только с принятым сохранением, в одной транзакции.
 const wallet=WalletLib.Wallet(store.kind==='sqlite'?WalletLib.sqliteBackend(store.db):WalletLib.jsonBackend(path.join(DATA,'wallet.json'),fs));
@@ -407,18 +415,34 @@ function resetFor(token){const a=accByToken(token);if(!a)return {err:'auth'};try
 // удалить аккаунт по просьбе игрока (privacy.html, бот /delete): вход, прогресс, кошелёк, районы; заказы у баристы — отмена
 function deleteAccount(k){const a=store.get(k);if(!a)return {err:'no_account'};barSend(roles.reset(k));taxiSend(taxi.reset(k));
   try{platega.forgetEmail(k);wallet.erase(k);territories.reset(k);courtyard.forget(k);guards.drop(k);store.remove(k);}catch(e){log('удаление аккаунта не прошло:',e.message);return {err:'busy'};}
+  audience.forget(k);
   for(const p of players.values())if(p.acc&&p.acc.k===k)p.acc=null;return {ok:1,deleted:k};}
 
 // ---------- игроки онлайн ----------
 // p = {sid,id,x,y,hx,hy,b,meta,metaV,ws,t,cell,view:Map(sid→{v,x,y}),http}
 const players=new Map();let nextSid=1;const bySid=new Map();
+const signals=Signals.create({lookup:id=>players.get(id),identity:audience.identity,
+  onMessage:audience.message,onPair:audience.pair});
+function activityPulse(p,a){
+  if(!a||!p.priv||!allow('activity:'+p.id,120,60))return;
+  if(!p.activityStarted){
+    if(!allow('activity-new:'+p.ip,160,3600))return;
+    p.activityStarted=true;
+  }
+  audience.beat(p,a);
+}
+function activityEvent(body,ip,kind,code){
+  const priv=idstr(body.id),p=priv&&players.get(pubOf(priv));
+  if(p&&p.priv===priv&&p.ip===ip)audience.event(p,kind,code);
+}
 // Separate membership prevents street crowds from evicting room guests from the nearby limit.
 const venueMembers=new Map();
 const contacts=Contacts.create({
   file:path.join(DATA,'contacts.json'),lookup:id=>players.get(id),
   recent(p,id){const m=msgs.findLast(m=>m.from===id&&(m.to===p.id||m.to===null));return m?{id,acc:{k:m.author.account},meta:{n:m.n}}:null;},
   canAsk:p=>!modBlocked(p)&&!modMuted(p),
-  notify(p,data){if(p.ws)wsSend(p,data);else{p.contactEvents??=[];p.contactEvents.push(data);if(p.contactEvents.length>48)p.contactEvents.shift();}}
+  notify(p,data){if(data.k==='accepted')signals.accepted(p.id,data.peer);
+    if(p.ws)wsSend(p,data);else{p.contactEvents??=[];p.contactEvents.push(data);if(p.contactEvents.length>48)p.contactEvents.shift();}}
 });
 function contactSignIn(p){try{contacts.signIn(p);}catch(e){log('контакты:',e.message);}}
 function contactIdentity(id){const p=players.get(id);return p?Contacts.identity(p):{id};}
@@ -513,6 +537,7 @@ async function guardFor(body,ip){
   return guards.checkout({k:a.k},{request:body.request,email:body.email,expectedRub:body.expectedRub},{ok:origin+'/?guard=back',fail:origin+'/?guard=fail'},ip);
 }
 const socialTables=SocialTables.create({
+  signals,
   hidden:hiddenPeers,
   denied:(a,b)=>contacts.denied(contactIdentity(a),contactIdentity(b)),
   send(id,data){const p=players.get(id);if(p)wsSend(p,data);},
@@ -586,7 +611,7 @@ function setPresence(p,d){if(!d||typeof d!=='object')return;
   p.t=now();}
 function addPlayer(id,ws){let p=players.get(id);if(p){if(p.ws&&ws&&p.ws!==ws)try{p.ws.close(4000,'replaced');}catch(e){}p.ws=ws||p.ws;return p;}
   p={sid:nextSid++,id,x:0,y:0,hx:0,hy:1,b:0,room:null,ix:0,iy:0,ihx:0,ihy:0,meta:{n:'Игрок'},metaS:'',metaV:1,ws,t:now(),cell:null,view:new Map(),crowdT:0};players.set(id,p);bySid.set(p.sid,p);return p;}
-function delPlayer(p){contacts.disconnect(p);socialTables.leave(p.id,false);players.delete(p.id);bySid.delete(p.sid);venueLeave(p);gridDel(p);barSend(roles.gone(p.id));taxiSend(taxi.gone(p.id));}
+function delPlayer(p){audience.end(p);contacts.disconnect(p);socialTables.leave(p.id,false);players.delete(p.id);bySid.delete(p.sid);venueLeave(p);gridDel(p);barSend(roles.gone(p.id));taxiSend(taxi.gone(p.id));}
 setInterval(()=>{const t=now();for(const p of players.values())if(!p.ws&&t-p.t>15)delPlayer(p);},5000).unref();
 // Кто сейчас в городе и уже не «новенький»: имя и ступень, как их прислал клиент (код проверен выше).
 function fameBoard(){const rows=[];for(const p of players.values()){const id=p.meta&&FAME_IDS.includes(p.meta.fk)?p.meta.fk:'';if(!id||id==='new')continue;rows.push({name:String(p.meta.n||'Игрок').slice(0,24),rank:id,n:FAME_IDS.indexOf(id)});}rows.sort((a,b)=>b.n-a.n||a.name.localeCompare(b.name,'ru'));return rows.slice(0,8).map(r=>({name:r.name,rank:r.rank}));}
@@ -603,7 +628,9 @@ function deliver(m){const big=players.size>1000;const out={t:'msg',m:{i:m.i,from
 function postMsg(p,toRaw,textRaw){if(!allow('msg:'+p.id,6,10))return 'rate';if(modBlocked(p))return 'banned';const text=Mod.clean(clean(textRaw,240));if(!text)return null;const to=toRaw?idstr(toRaw):null;
   if(to&&contacts.denied(Contacts.identity(p),contactIdentity(to)))return 'contact';
   if(!to&&modMuted(p))return 'muted';if(text===p.lastMsg&&now()-(p.lastMsgT||0)<20)return 'dup';p.lastMsg=text;p.lastMsgT=now();
-  if(!to&&players.size>300&&!allow('city:'+p.id,1,3))return 'rate';if(!to&&cityLimited())return 'busy';deliver(addMsg(p.id,(p.meta&&p.meta.n)||'Игрок',to,text,p.x,p.y));return null;}
+  if(!to&&players.size>300&&!allow('city:'+p.id,1,3))return 'rate';if(!to&&cityLimited())return 'busy';deliver(addMsg(p.id,(p.meta&&p.meta.n)||'Игрок',to,text,p.x,p.y));
+  if(to)signals.message(p.id,to,text);
+  return null;}
 
 function apiPeerPhoto(body){
   const priv=idstr(body.id);
@@ -637,6 +664,7 @@ function modAdmin(req,body){const key=String(ENV.MOD_TOKEN||'');const got=String
   if(key.length<16||!safeEq(got,key))return {err:'forbidden'};
   const t=now();const target=idstr(body.target||'');const act=String(body.do||'list');
   if(act==='stats')return statsOut(Math.min(60,Math.max(7,+body.days||14)));
+  if(act==='audience')return audience.stats(body.days);
   if(act==='bulletin')return bulletin.moderate(body);
   if(act==='city')return body.mode?realworld.moderate(body):Object.assign({ok:1},realworld.status(),realworld.snapshot());
   if(act==='sev'){if(body.clear){const n=sev.clear(typeof body.id==='string'?body.id.slice(0,24):'');if(n)sevBroadcast();return {ok:1,cleared:n};}return {ok:1,list:sev.snapshot()};}
@@ -675,10 +703,12 @@ function storyReport(body,ip){
   if(body.s==='startflow'){
     if(!allow('startflow:'+ip,160,600))return {ok:1};
     try{if(store.startFlow&&!store.startFlow.report(body.id,mskDay(),body.st))return {err:'bad'};}catch(e){log('шаг старта:',e.message);}
+    activityEvent(body,ip,'step',body.st);
     return {ok:1};
   }
   if(!allow('story:'+ip,40,600))return {ok:1};const s=String(body.s||''),st=String(body.st||''),id=idstr(body.id);
-  if(!STORY_IDS.has(s)||!/^[a-z]{2,12}$/.test(st)||id.length<8)return {err:'bad'};try{store.funnel(s,st,sha('fun:'+id).slice(0,16),mskDay());}catch(e){}return {ok:1};}
+  if(!STORY_IDS.has(s)||!/^[a-z]{2,12}$/.test(st)||id.length<8)return {err:'bad'};try{store.funnel(s,st,sha('fun:'+id).slice(0,16),mskDay());}catch(e){}
+  activityEvent(body,ip,'story',s);return {ok:1};}
 function bootReport(body,ip){if(!allow('boot:'+ip,6,600))return {ok:1};const ms=body&&body.ms;if(!ms||typeof ms!=='object')return {err:'bad'};
   const o={t:now(),tg:!!body.tg,conn:clean(String(body.conn||''),8)};for(const k of BOOT_K)o[k]=Math.max(0,Math.min(600000,Math.round(+ms[k]||0)));
   BOOT.push(o);if(BOOT.length>500)BOOT.shift();return {ok:1};}
@@ -697,9 +727,10 @@ function apiSync(body,ip){const priv=idstr(body.id);if(priv.length<8)return {err
   if(!p.ws){const owner=accByToken(body.token);
     const changed=(p.acc?.k||null)!==(owner?.k||null);
     if(changed){contacts.disconnect(p);p.contactEvents=[];}
-    p.acc=owner?{k:owner.k}:null;if(changed){contactSignIn(p);p.contactEvents.push({t:'contact',k:'reset'});}
+    p.acc=owner?{k:owner.k}:null;if(changed){audience.auth(p);contactSignIn(p);p.contactEvents.push({t:'contact',k:'reset'});}
     const enabled=body.p?.mp===true&&!!owner&&wallet.ownsMapPortrait(owner.k);if(!!p.httpPortrait!==enabled)p.metaV++;p.httpPortrait=enabled;}
   setPresence(p,body.p);visit(priv,body.src,ip);notePeak();
+  if(!p.ws)activityPulse(p,body.analytics);
   if(!p.ws)for(const d of (Array.isArray(body.contacts)?body.contacts:[]).slice(0,8))contactRequest(p,d);
   if(!p.ws)for(const d of (Array.isArray(body.guard)?body.guard:[]).slice(0,4))guardIncoming(p,d);
   for(const m of (Array.isArray(body.out)?body.out:[]).slice(0,6)){
@@ -821,12 +852,14 @@ async function apiLlm(body,ip,res){
   if(!npcProvider)return {err:'no_llm'};
   if(!allow('llm:'+ip,30,60))return {err:'rate_limited'};
   const local=bulletin.answer(body);
-  if(local)return {text:JSON.stringify({reply:local,action:'none',place:''}),model:'city-brief',usage:{tin:0,tout:0,cached:0}};
+  if(local){activityEvent(body,ip,'topic',Signals.topic(body));
+    return {text:JSON.stringify({reply:local,action:'none',place:''}),model:'city-brief',usage:{tin:0,tout:0,cached:0}};}
   const news=npcNews().text;
   const request=NpcDialogue.prepare(body,Mod.clean,news);
   if(!request)return {err:'empty'};
   const kind=request.kind,q=llmQuota(idstr(body.id)||ip,ip,kind);
   if(q)return {err:q};
+  if(kind==='dialogue')activityEvent(body,ip,'topic',Signals.topic(body));
   const started=Date.now(),controller=new AbortController();
   const closed=()=>controller.abort();
   const timer=setTimeout(()=>controller.abort(new DOMException('Deadline','TimeoutError')),kind==='ambient'?4700:6800);
@@ -1078,6 +1111,7 @@ wss.on('connection',(ws,req)=>{const ip=ipOf(req);let me=null;ws.isAlive=true;ws
     if(d.t==='hello'){const priv=idstr(d.id);if(priv.length<8)return ws.close(1008,'bad_id');const id=pubOf(priv);
       if(me&&me.id!==id)return ws.close(1008,'one_player');   // одно соединение — один игрок (иначе плодились «призраки», которых никто не убирал)
       me=addPlayer(id,ws);me.priv=priv;me.ip=ip;me.view.clear();bindAcc(me,d.tok);contactSignIn(me);setPresence(me,d.p);visit(priv,d.src,ip);notePeak();
+      audience.auth(me);activityPulse(me,d.analytics);
       wsSend(me,{t:'statues',...statues.snapshot()});
       me.guardShown=!!(me.acc&&guards.active(me.acc.k));
       guardTell(me,Object.assign({k:'mine'},guards.view(me.acc&&me.acc.k)));
@@ -1086,7 +1120,7 @@ wss.on('connection',(ws,req)=>{const ip=ipOf(req);let me=null;ws.isAlive=true;ws
     if(!me||me.ws!==ws)return;
     if(d.t==='contact'){contactRequest(me,d);return;}
     if(d.t==='guard'){guardIncoming(me,d);return;}
-    if(d.t==='p'){setPresence(me,d);return;}           // координаты: {t:'p',x,y,hx,hy,b} — часто
+    if(d.t==='p'){setPresence(me,d);if(d.analytics)activityPulse(me,d.analytics);return;}
     if(d.t==='m'){setPresence(me,d.m);return;}         // имя, одежда, фраза, аватар — только когда изменились
     if(d.t==='social'){
       // Обновление списка не должно расходовать лимит ответов или чата.
@@ -1123,6 +1157,7 @@ wss.on('connection',(ws,req)=>{const ip=ipOf(req);let me=null;ws.isAlive=true;ws
     // своё ДТП: сервер проверяет, что игрок у места, и раздаёт всем (с одного адреса — не больше SEV_PER_IP, по умолчанию 6, за 10 минут)
     // вошёл в аккаунт или вышел — теперь сервер знает, чьи это деньги
     if(d.t==='auth'){if(!allow('auth:'+ip,20,60))return;const was=me.acc&&me.acc.k;const ok=typeof d.tok==='string'&&bindAcc(me,d.tok);if(!ok)me.acc=null;
+      audience.auth(me);
       if((was||null)!==(me.acc?.k||null)){contacts.disconnect(me);contactSignIn(me);wsSend(me,{t:'contact',k:'reset'});me.guardShown=!!(me.acc&&guards.active(me.acc.k));me.metaV++;guardTell(me,Object.assign({k:'mine'},guards.view(me.acc&&me.acc.k)));}
       if(was&&was!==(me.acc&&me.acc.k)){barSend(roles.gone(me.id));taxiSend(taxi.gone(me.id));socialTables.leave(me.id);me.metaV++;}wsSend(me,{t:'auth',ok});return;}
     // бариста: встать за стойку, заказ гостя, цена, оплата (server/node/roles.js)
@@ -1173,7 +1208,18 @@ function doBackup(){const d=mskDay();fs.mkdirSync(BK,{recursive:true});const fil
     daily.backup=d;log('копия базы:',file,Math.round(fs.statSync(file).size/1024)+' КБ');if(ENV.BACKUP_TO_TG==='1')sendAdminFile(file,'Копия базы «Живой Казани» за '+d);}
   catch(e){log('копия базы не вышла:',e.message);sendAdmin('⚠️ Копия базы не сделалась: '+e.message);}}
 function summary(){const st=statsOut(9);if(!st.ok)return;const y=st.rows[1],w=st.rows[8];const pc=(a,b)=>b?Math.round(a/b*100)+'%':'—';
-  sendAdmin(`Живая Казань · ${y.d}\nИгроков за день: ${y.dau} (новых ${y.nu})\nВернулись на 2-й день (пришедшие ${st.rows[2].d}): ${pc(st.rows[2].r1,st.rows[2].nu)}\nВернулись через неделю (пришедшие ${w.d}): ${pc(w.r7,w.nu)}\nПик онлайна сегодня: ${st.peakToday}, сейчас ${st.online}\nВсего игроков: ${st.everyone} · ответов ИИ за ${y.d}: ${st.llm.days.find(d=>d.day===y.d)?.n||0}`);}
+  const a=audience.stats(1,-1);
+  const report=a.ok&&a.today>=a.since?
+    `Активные за день · аккаунтов ${a.accounts}, гостей ${a.guests}\n`+
+    `Сеансов ${a.sessions} · в среднем ${a.avgSec} с · играли 3+ мин ${a.engaged}\n`+
+    `Знакомств ${a.meetings} · диалогов ${a.conversations} · исключено проверок ${a.excluded}\n\n`:'';
+  sendAdmin(`Живая Казань · ${y.d}\n${report}Все подключения, включая тесты\n`+
+    `Браузеров за день ${y.dau} (новых ${y.nu})\n`+
+    `Вернулись на 2-й день (пришедшие ${st.rows[2].d}): ${pc(st.rows[2].r1,st.rows[2].nu)}\n`+
+    `Вернулись через неделю (пришедшие ${w.d}): ${pc(w.r7,w.nu)}\n`+
+    `Пик онлайна сегодня ${st.peakToday}, сейчас ${st.online}\n`+
+    `Браузеров за всё время ${st.everyone} · ответов ИИ за ${y.d} — ${st.llm.days.find(d=>d.day===y.d)?.n||0}`);
+}
 function dailyTick(){const d=mskDay(),h=mskHour();if(h>=4&&daily.backup!==d)doBackup();if(h>=9&&daily.summary!==d){daily.summary=d;try{fs.writeFileSync(DAILYF,JSON.stringify({summary:d}));}catch(e){}summary();}}
 setInterval(dailyTick,300000).unref();setTimeout(dailyTick,60000).unref();
 
@@ -1181,7 +1227,7 @@ realworld.start();
 if(ENV.RW_OFF!=='1')bulletin.start();
 server.listen(PORT,()=>{log(`Живая Казань: http://localhost:${PORT} · игра из ${ROOT} · аккаунты: ${store.kind} · ИИ: ${!npcProvider?'выключен (настройки ИИ на /setup)':activeNpcModel()+' (лимит '+LLM.perPlayerDay+'/игрок/день, '+LLM.perDay+'/день)'} · Телега: ${TG_TOKEN?'да':'нет'}`);tgSetup();});
 // остановка: JSON-хранилища (если без SQLite) дописать на диск — подтверждённые игрокам деньги не теряются
-for(const sig of ['SIGINT','SIGTERM'])process.on(sig,()=>{try{npcUsage.flush();}catch(e){}try{wallet.flush();}catch(e){}try{if(store.flush)store.flush();}catch(e){}process.exit(0);});
+for(const sig of ['SIGINT','SIGTERM'])process.on(sig,()=>{audience.flush();try{npcUsage.flush();}catch(e){}try{wallet.flush();}catch(e){}try{if(store.flush)store.flush();}catch(e){}process.exit(0);});
 // последняя страховка: ошибка, которую не поймали выше, — в журнал, а не падение всего сервера (с ним вылетают все игроки)
 process.on('unhandledRejection',e=>log('необработанная ошибка (сервер работает дальше):',e&&e.stack||e));
 process.on('uncaughtException',e=>log('необработанное исключение (сервер работает дальше):',e&&e.stack||e));
