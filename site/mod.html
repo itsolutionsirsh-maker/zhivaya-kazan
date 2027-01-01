@@ -17,6 +17,56 @@ button{font:inherit;color:var(--fg);background:var(--panel);border:1px solid var
 #llm details{border-top:1px solid var(--line);margin-top:8px}#llm summary{padding:9px 0;cursor:pointer}
 #llm .wrap{margin:8px 0}#llm td{white-space:nowrap}#llm td small{display:block;color:var(--muted)}
 #llm .txt{white-space:pre-line}
+#audience{padding:16px;overflow-wrap:anywhere;--highlight:#7de4b6;--note:#acc0c9;font-variant-numeric:tabular-nums}
+#audience h2{font-size:20px;color:var(--fg);margin:0}
+#audience .row{justify-content:space-between}
+#audience .range{display:flex;gap:4px}
+#audience .range button{min-height:40px;padding:7px 10px;font-size:13px}
+#audience .range [aria-pressed=true]{background:#245544;color:#c6ffe4;border-color:#4d9b7d}
+#audience :focus-visible{outline:2px solid var(--highlight);outline-offset:2px}
+#audience a{color:var(--highlight)}
+#audience p{font-size:13px;line-height:1.5;color:var(--note);margin:8px 0}
+#audience .tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:12px 0}
+#audience .tiles div{padding:12px;background:#111c23;border-radius:8px;color:var(--note);font-size:13px}
+#audience .tiles strong{display:block;color:var(--fg);font-size:19px;line-height:1.3;margin:4px 0}
+#audience .tiles span{font-size:12px}
+#audience .tiles div:nth-child(-n+2) strong{color:var(--highlight)}
+#audience details{border-top:1px solid #34444c}
+#audience summary{cursor:pointer;padding:12px 0;font-weight:600}
+#audience summary::marker{color:var(--highlight)}
+#audience .wrap{max-height:360px;margin:6px 0 14px}
+#audience table{font-size:13px}
+#audience td,#audience th{vertical-align:top;white-space:nowrap;padding:7px 6px}
+#audience td:first-child,#audience th:first-child{white-space:normal;position:sticky;left:0;background:var(--panel);min-width:100px;max-width:175px}
+#audience th{color:var(--note);position:sticky;top:0;background:#1e313c;z-index:1}
+#audience th:first-child{z-index:2;background:#1e313c}
+#audience tr:hover td{background:#223642}
+#audience td small{display:block;color:var(--note);font-size:12px}
+#audience .tops{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 20px}
+#audience h3{font-size:15px;margin:14px 0 6px}
+#audience .link-form{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+#audience input,#audience select{font-size:16px;background:var(--bg);flex:1 1 180px}
+#audience select{color:var(--fg);border-radius:8px;border:1px solid var(--line);min-width:0;padding:8px}
+#audience .bill{padding:0 10px;border:1px solid var(--line);border-radius:8px;margin:8px 0 12px}
+#audience .bill output{display:block;line-height:1.6;margin-bottom:10px}
+#audience .link-form button{background:#245544}
+#audience .link-form button:disabled{background:var(--bg);opacity:.65;cursor:default}
+@media(max-width:680px){
+  #audience{padding:12px}
+  #audience .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #audience .tiles div{padding:9px}
+  #audience .tops{grid-template-columns:1fr}
+  #audience .sources table,#audience .sources tbody{display:block}
+  #audience .sources thead{display:none}
+  #audience .sources tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border:1px solid var(--line);border-radius:8px;margin-bottom:8px}
+  #audience .sources td{font-size:13px;text-align:left;white-space:normal;border:0}
+  #audience .sources td:first-child{grid-column:1/-1;max-width:none;position:static;font-weight:600;color:var(--highlight)}
+  #audience .sources td:not(:first-child)::before{content:attr(data-title);display:block;font-size:11px;color:var(--note)}
+  #audience .sources td small{display:inline;margin-left:5px}
+  #audience .sources{max-height:540px}
+  #audience .range{width:100%}
+  #audience .range button{flex:1;min-height:44px;padding:6px 2px}
+}
 </style>
 </head>
 <body>
@@ -25,12 +75,37 @@ button{font:inherit;color:var(--fg);background:var(--panel);border:1px solid var
 <p class="msg">Работает на игровом сервере (VPS). Ключ — строка <b>MOD_TOKEN</b> из <code>/etc/zhivaya-kazan.env</code>. Ключ хранится только в этом браузере.</p>
 <div class="row"><input id="tok" type="password" placeholder="Ключ модератора" autocomplete="off"><button class="go" id="load">Обновить</button></div>
 <p class="msg" id="st"></p>
-<h2>Цифры по дням (время московское)</h2><p class="msg" id="sum"></p><p class="msg" id="boot"></p><div class="wrap"><table id="days"></table></div><p class="msg" id="srcs"></p>
+<section id="audience" class="card" aria-label="Игроки" hidden>
+  <div class="row">
+    <h2>Игроки</h2>
+    <div class="range" role="group" aria-label="Период отчёта">
+      <button id="aud1" aria-pressed="false">Сегодня</button>
+      <button id="aud7" aria-pressed="false">7 дней</button>
+      <button id="aud30" aria-pressed="true">30 дней</button>
+    </div>
+  </div>
+  <p id="audStatus" role="status"></p>
+  <div id="audData"></div>
+  <details>
+    <summary>Создать ссылку для рекламы</summary>
+    <label for="audTag">Метка паблика и публикации</label>
+    <p>Дайте каждому размещению свою метку, например <b>vk_kazan_01</b>. Используйте от 2 до 48 строчных латинских букв, цифр, дефисов и подчёркиваний. Начните с буквы. Не указывайте личные данные.</p>
+    <div class="link-form"><input id="audTag" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="vk_kazan_01"></div>
+    <div class="link-form"><input id="audLink" aria-label="Ссылка на игру" readonly><button id="audCopy" disabled>Копировать</button></div>
+    <p id="audHint" role="status"></p>
+  </details>
+  <details>
+    <summary>Как исключить свои проверки</summary>
+    <p>Перед проверкой <a href="./?qa=1" target="_blank" rel="noopener noreferrer">включите тестовый режим</a> в этом браузере. Он сохранится для следующих запусков. После проверки закройте тестовые вкладки и <a href="./?qa=0" target="_blank" rel="noopener noreferrer">вернитесь в обычный режим</a>.</p>
+    <p>Режим действует на новые сеансы в этом браузере. Не отправляйте тестовую ссылку игрокам. Для другого браузера включите режим отдельно.</p>
+  </details>
+</section>
+<h2>Все подключения по дням · включая тесты, по Москве</h2><p class="msg" id="sum"></p><p class="msg" id="boot"></p><div class="wrap"><table id="days"></table></div><p class="msg" id="srcs"></p>
 <section id="llm" class="card" aria-label="Статистика ИИ жителей" hidden></section>
-<h2>Первый день по источникам · 21 день</h2>
+<h2>Первый день по источникам · 21 день, включая тесты</h2>
 <p class="msg">30 крупнейших источников. Учитываем новые устройства с запуска отчёта. Для каждого действия показаны число и доля устройств, выполнивших его в день первого подключения по Москве. Встреча — разговор за столиком по приглашению. Три минуты считаются при открытой игре после вступления. D1 — вернулись на следующий день среди тех, у кого этот день уже закончился.</p>
 <div class="wrap"><table id="startFlow" style="white-space:nowrap"></table></div>
-<h2>Истории (за 3 недели; новичок — устройства, «Чужой двор» — аккаунты)</h2><div class="wrap"><table id="funnel"></table></div>
+<h2>Истории · 3 недели, включая тесты</h2><p class="msg">В «Чужом дворе» считаем аккаунты, в остальных историях — устройства.</p><div class="wrap"><table id="funnel"></table></div>
 <h2>Жалобы (новые сверху)</h2><div id="reps"></div>
 <h2>Отключён чат (после жалоб)</h2><div id="mutes"></div>
 <h2>Баны</h2><div id="bans"></div>
@@ -67,8 +142,179 @@ function actions(id,name){const r=el('div','row');
   add('Бан на сутки','bad',{do:'ban',hours:24,why:'жалобы'},`Забанить «${name}» на сутки?`);
   add('Бан навсегда','bad',{do:'ban',hours:0,why:'жалобы'},`Забанить «${name}» навсегда?`);
   add('Снять бан','',{do:'unban'});return r;}
-async function load(){$('#st').textContent='Загружаю…';let j;try{j=await call({do:'list'});}catch(e){$('#st').textContent='Нет связи с сервером';return;}
+// Активные игроки. Старый сервер на неизвестный запрос возвращает список модерации.
+let audienceDays=30,audienceRequest=0;
+function clearAudience(){
+  ++audienceRequest;
+  $('#audience').hidden=true;
+  $('#audData').replaceChildren();
+  $('#audStatus').textContent='';
+}
+async function loadAudience(days=audienceDays){
+  const version=++audienceRequest;
+  const panel=$('#audience'),box=$('#audData'),notice=$('#audStatus');
+  audienceDays=days;
+  for(const n of [1,7,30])$('#aud'+n).setAttribute('aria-pressed',String(days===n));
+  panel.hidden=false;
+  box.replaceChildren();
+  notice.textContent='Загружаю данные об игроках…';
+  let report;
+  try{report=await call({do:'audience',days});}catch(e){
+    if(version===audienceRequest)notice.textContent='Не удалось загрузить отчёт. Выберите период ещё раз.';
+    return;
+  }
+  if(version!==audienceRequest)return;
+  if(report?.err==='forbidden'){clearAudience();$('#st').textContent='Проверьте ключ модератора.';return;}
+  if(!report?.ok||!Number.isFinite(report.sessions)){
+    notice.textContent=report?.err==='no_sqlite'?'Для отчёта нужна база SQLite на сервере.':
+      report?.err==='unavailable'?'Сервер не смог подготовить отчёт. Выберите период ещё раз.':'Сервер пока не отдаёт отчёт по игрокам. Проверьте версию сервера.';
+    return;
+  }
+  const date=d=>d?.split('-').reverse().join('.');
+  notice.textContent=(days===1?'Сегодня, '+date(report.today):date(report.from)+' — '+date(report.today)+', включая сегодня')+
+    ' · время московское. '+(report.since?'Начало сбора данных — '+date(report.since)+'.':'Статистика появится после первых активных сеансов.');
+  renderAudience(report);
+}
+for(const days of [1,7,30])$('#aud'+days).onclick=()=>loadAudience(days);
+$('#tok').addEventListener('input',clearAudience);
+// Расход вводится только для текущей выборки. При смене периода поле сбрасывается.
+function adCost(source,raw){
+  const text=raw.trim().replace(/[ \u00a0\u202f]/g,'').replace(',','.');
+  if(!text)return 'Укажите весь расход на эту публикацию за выбранный период.';
+  if(!/^\d{1,12}(?:\.\d{1,2})?$/.test(text))return 'Введите сумму в рублях, например 1 500,50.';
+  const rub=Number(text);
+  const cost=n=>n>0?(rub>0&&rub/n<.01?'< 0,01':(rub/n).toLocaleString('ru-RU',{maximumFractionDigits:2}))+' ₽':'—';
+  const d1=source.n>0&&source.d1?.base===source.n?cost(source.d1.n):source.n>0?'ждём завершения дня для всех новичков':'—';
+  return 'За новичка '+cost(source.n)+' · за 3+ мин в первый день '+cost(source.engaged)+' · за возврат на D1 '+d1+'.';
+}
+function adCalculator(target,rows){
+  const bill=el('details','bill'),line=el('div','link-form');
+  const select=el('select'),input=el('input'),out=el('output');
+  select.setAttribute('aria-label','Источник для расчёта');
+  for(const [i,row] of rows.entries()){
+    const option=el('option',null,row.src);option.value=String(i);select.append(option);
+  }
+  input.placeholder='Расход за период, ₽';input.inputMode='decimal';input.autocomplete='off';
+  input.setAttribute('aria-label',input.placeholder);
+  const show=()=>{out.textContent=adCost(rows[select.selectedIndex]||rows[0],input.value);};
+  select.onchange=()=>{input.value='';show();};
+  input.oninput=show;show();
+  line.append(select,input);
+  bill.append(el('summary',null,'Рассчитать стоимость привлечения'),line,out,
+    el('p',null,'Расход остаётся в этом окне. Делим его на число новичков, достигших каждой цели. Прочерк означает, что цели пока никто не достиг. Для D1 ждём, пока закончится следующий день у всех новичков источника.'));
+  target.append(bill);
+}
+function renderAudience(a){
+  const box=$('#audData');
+  box.replaceChildren();
+  const num=v=>Number.isFinite(v)?v.toLocaleString('ru-RU'):'—';
+  const duration=v=>{
+    if(!Number.isFinite(v))return '—';
+    const s=Math.round(v);
+    if(s<60)return s+' с';
+    if(s<3600)return Math.floor(s/60)+' мин'+(s%60?' '+(s%60)+' с':'');
+    return num(Math.floor(s/3600))+' ч '+Math.floor(s/60%60)+' мин';
+  };
+  const pct=(n,base)=>base>0&&Number.isFinite(n)?(n*100/base).toLocaleString('ru-RU',{maximumFractionDigits:1})+'%':'—';
+  const pair=r=>r?.base>0?num(r.n)+' из '+num(r.base):'Нет данных для расчёта';
+  const tiles=el('div','tiles');
+  const tile=(title,value,caption)=>{
+    const item=el('div',null,title);
+    item.append(el('strong',null,value),el('span',null,caption));
+    tiles.append(item);
+  };
+  tile('Аккаунты',num(a.accounts),'Уникальные за период');
+  tile('Гости',num(a.guests),'По ID браузера');
+  tile('Сеансы',num(a.sessions),'С действиями игрока');
+  tile('В среднем',a.sessions?duration(a.avgSec):'—','Активное время за сеанс');
+  tile('Играли 3+ мин',num(a.engaged),'Хотя бы в одном сеансе');
+  tile('Активны сейчас',num(a.online),'В момент обновления');
+  tile('Возврат на D1',pct(a.d1?.n,a.d1?.base),pair(a.d1));
+  tile('Возврат на D7',pct(a.d7?.n,a.d7?.base),pair(a.d7));
+  box.append(tiles,el('p',null,'Всего активного времени — '+duration(a.activeSec)+'. Исключено тестовых сеансов — '+num(a.excluded)+'.'),
+    el('p',null,'NPC и отмеченные проверки исключены. Гостей считаем по браузерам. Если гость вошёл в аккаунт, к нему относим только текущий сеанс. Один человек может попасть в обе группы.'),
+    el('p',null,'D1 и D7 показывают, сколько новичков вернулись на следующий день и ровно через неделю. Учитываем только завершившиеся дни. Прочерк означает, что долю ещё нельзя посчитать.'));
+  const detail=(title,description)=>{
+    const d=el('details');
+    d.append(el('summary',null,title));
+    if(description)d.append(el('p',null,description));
+    box.append(d);return d;
+  };
+  function table(target,name,headers,rows,empty,cls=''){
+    if(!rows.length){target.append(el('p',null,empty));return;}
+    const wrap=el('div','wrap '+cls),table=el('table'),head=el('thead'),tr=el('tr'),body=el('tbody');
+    wrap.tabIndex=0;
+    wrap.setAttribute('role','region');wrap.setAttribute('aria-label',name);
+    for(const title of headers)tr.append(el('th',null,title));
+    head.append(tr);
+    for(const values of rows){
+      const row=el('tr');
+      for(const [i,value] of values.entries()){
+        const [main,extra]=Array.isArray(value)?value:[value];
+        const cell=el('td',null,main);
+        cell.setAttribute('data-title',headers[i]);
+        if(extra)cell.append(el('small',null,extra));
+        row.append(cell);
+      }
+      body.append(row);
+    }
+    table.append(head,body);wrap.append(table);target.append(wrap);
+  }
+  const src=detail('Эффективность пабликов и других источников',
+    'Новичка относим к первому источнику в доступной истории за 90 дней. После долгого перерыва игрок снова может считаться новым. Для каждого действия показываем число и долю новичков из этого источника в первый день. Клики по рекламе сюда не входят.');
+  if(a.sources?.length)adCalculator(src,a.sources);
+  const back=r=>r?.base>0?[pct(r.n,r.base),pair(r)]:'—';
+  table(src,'Первые действия по источникам',['Источник','Новых','Аккаунты','Гости','В городе','Выбор','Финал','3+ мин','Знакомство','D1','D7'],
+    (a.sources||[]).map(r=>[r.src,num(r.n),num(r.accounts),num(r.guests),
+      ...['start','choice','finish','engaged','meeting'].map(step=>[num(r[step]),pct(r[step],r.n)]),back(r.d1),back(r.d7)]),
+    'Новых игроков за этот период пока нет.','sources');
+  if(a.sources?.length)src.append(el('p',null,'Выбор и финал относятся к первой истории. Знакомство учитывается только между игроками.'));
+  const daily=detail('Игра по дням','Активное время учитываем, пока окно видно и игрок действовал в последние 60 секунд. Через две минуты без сигнала активности или в полночь по Москве сеанс заканчивается. Количество аккаунтов и гостей за разные дни нельзя складывать.');
+  table(daily,'Статистика по дням',['День','Аккаунты','Гости','Сеансы','Время в игре'],
+    (a.daily||[]).filter(r=>!a.since||r.day>=a.since).map(r=>[r.day.slice(8)+'.'+r.day.slice(5,7),num(r.accounts),num(r.guests),num(r.sessions),duration(r.activeSec)]),
+    'Активных дней пока нет.');
+  const social=detail('Знакомства и разговоры между игроками',
+    'Знакомство — принятое приветствие, знакомство по приглашению или обмен контактами за столом. Диалог засчитывается, если оба написали в течение десяти минут в личке или за столом вдвоём. Каждая пара учитывается один раз в сутки в каждом показателе.');
+  table(social,'Общение игроков',['Знакомства','Диалоги','Сообщения'],[[num(a.meetings),num(a.conversations),num(a.messages)]]);
+  social.append(el('p',null,'В сообщениях учитываем доставленные реплики в личке и за столом с другими игроками, включая групповые столики.'));
+  const tops=detail('Заведения, истории, вопросы к ИИ и выходы',
+    'Один игрок может вернуться в заведение, пройти историю в нескольких сеансах или задать несколько вопросов. Для ИИ определяем примерную тему без текста вопроса.');
+  const grid=el('div','tops');
+  for(const [title,key,count] of [['Заведения','venues','Визиты'],['Истории','stories','Сеансы'],['Темы вопросов к ИИ','topics','Запросы'],['Где закончили игру','exits','Сеансы']]){
+    const item=el('div');
+    item.append(el('h3',null,title));
+    table(item,title,['Название',count,'Игроки'],(a[key]||[]).map(r=>[r.label,num(r.n),num(r.people)]),'Пока нет данных.');
+    grid.append(item);
+  }
+  tops.append(grid,el('p',null,'Через две минуты без сигнала активности или в полночь по Москве фиксируем последний известный экран сеанса. Потеря связи тоже может завершить сеанс. Причину выхода определить нельзя.'));
+}
+function promoLink(raw){
+  const tag=raw.trim();
+  if(!/^[a-z][a-z0-9_-]{1,47}$/.test(tag)||/(?:^|[-_])(?:qa|test|e2e|dev|perf|smoke|playwright|autotest)(?:$|[-_])/.test(tag)||
+    /(?:\d{7}|[a-f\d]{16}|^(?:ref|r|st)_)/.test(tag))return '';
+  const url=new URL('./',location.href);
+  url.searchParams.set('from',tag);
+  return url.href;
+}
+$('#audTag').oninput=()=>{
+  const input=$('#audTag'),url=promoLink(input.value);
+  $('#audLink').value=url;$('#audCopy').disabled=!url;
+  $('#audHint').textContent=url?'В источниках ищите web:'+input.value.trim()+'.':input.value?'Проверьте длину и символы. Уберите тестовые слова, коды приглашений и длинные числа.':'';
+};
+$('#audCopy').onclick=async()=>{
+  const field=$('#audLink');
+  if(!field.value)return;
+  try{await navigator.clipboard.writeText(field.value);$('#audHint').textContent='Ссылка скопирована.';}
+  catch(e){field.focus();field.select();$('#audHint').textContent='Скопируйте выделенную ссылку вручную.';}
+};
+async function load(){
+  clearAudience();
+  const version=audienceRequest;
+  $('#st').textContent='Загружаю…';
+  let j;try{j=await call({do:'list'});}catch(e){if(version===audienceRequest)$('#st').textContent='Нет связи с сервером';return;}
+  if(version!==audienceRequest)return;
   if(!j.ok){$('#st').textContent=j.err==='forbidden'?'Неверный ключ (или на сервере не задан MOD_TOKEN)':'Ошибка: '+(j.err||'это не игровой сервер VPS');return;}
+  loadAudience();
   $('#st').textContent=`Жалоб: ${j.reports.length} · в игре: ${j.online.length} · банов: ${Object.keys(j.bans).length}`;
   const R=$('#reps');R.innerHTML='';if(!j.reports.length)R.append(el('p','msg','Жалоб нет'));
   for(const x of j.reports){const c=el('div','card');c.append(el('div','meta',`${fmt(x.t)} · на «${x.name||'?'}» (${x.target}) · `),el('div','txt',x.text||'(без текста)'));c.querySelector('.meta').append(el('span','tag',x.kind));c.append(actions(x.target,x.name||x.target));R.append(c);}
@@ -162,13 +408,13 @@ function renderStartFlow(rows){
 }
 async function loadStats(){let j;try{j=await call({do:'stats',days:21});}catch(e){return;}if(!j.ok){$('#sum').textContent=j.err==='no_sqlite'?'Цифры есть только с базой SQLite (Node 22+)':'';renderNpcStats(null);return;}
   const pc=(a,b,ready)=>!ready?'…':b?Math.round(a/b*100)+'%':'—';
-  $('#sum').textContent=`Всего игроков за всё время: ${j.everyone} · сейчас в игре: ${j.online} · пик сегодня: ${j.peakToday}${j.wallet?` · кошельков на сервере: ${j.wallet.n}, денег у игроков: ${Number(j.wallet.total).toLocaleString('ru-RU')} ₽`:''}. «…» — день ещё не наступил.`;
+  $('#sum').textContent=`Уникальных ID браузеров за всё время — ${j.everyone} · сейчас в игре — ${j.online} · пик сегодня — ${j.peakToday}${j.wallet?` · кошельков на сервере — ${j.wallet.n}, денег у игроков — ${Number(j.wallet.total).toLocaleString('ru-RU')} ₽`:''}. «…» — день ещё не наступил.`;
   const b=j.boot,sec=v=>v==null?'—':(v/1000).toFixed(1).replace('.',',')+' с',pair=k=>b[k]?`${sec(b[k][0])} (у 9 из 10 — до ${sec(b[k][1])})`:'—';
   renderNpcStats(j.llm);
   renderStartFlow(j.startFlow);
   $('#boot').textContent=!b||!b.n?'Загрузка игры: за сутки замеров ещё нет (появятся после заходов игроков; после перезапуска сервера счёт начинается заново).':
     `Загрузка игры за сутки, ${b.n} заходов (из Телеги ${b.tg}, медленный интернет ${b.slow}), от открытия страницы: скрипты — ${pair('scripts')}; карта улиц пришла — ${pair('base')}; построена — ${pair('build')}; дома вокруг — ${pair('chunks')}; игра на экране — ${pair('shown')}.`;
-  const T=$('#days');T.innerHTML='';const h=el('tr');for(const t of ['День','Игроков','Новых','Вернулись на 2-й день','Вернулись через неделю'])h.append(el('th',null,t));T.append(h);
+  const T=$('#days');T.innerHTML='';const h=el('tr');for(const t of ['День','ID браузеров','Новых','Вернулись на 2-й день','Вернулись через неделю'])h.append(el('th',null,t));T.append(h);
   for(const r of j.rows){const tr=el('tr');tr.append(el('td',null,r.d.slice(8)+'.'+r.d.slice(5,7)),el('td',null,String(r.dau)),el('td',null,String(r.nu)),el('td',null,pc(r.r1,r.nu,r.r1ready)),el('td',null,pc(r.r7,r.nu,r.r7ready)));T.append(tr);}
   {const F=$('#funnel');F.innerHTML='';const EVENING_STEPS={start:'открыли свой вечер',invited:'открыли приглашение',finish:'собрали план',shareintent:'нажали «Поделиться»',compare:'увидели сравнение',city:'выбрали встречи в городе'};
     const NAMES={eveningmatch:'Совпадём в Казани? (устройства)',plates:'Тарелочница',clofelin:'Клофелинщики',foreignyard:'Чужой двор (аккаунты)'};
