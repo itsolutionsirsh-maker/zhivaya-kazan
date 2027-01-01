@@ -12,6 +12,8 @@ function server(){
     VIEW_R:350,VIEW_K:80,VIEW_K_CROWD:50,NEAR_R:120,CELL:50,Mod:{clean:s=>s,name:s=>s},clean:(s,n)=>String(s).slice(0,n),modBlocked:()=>false,modMuted:()=>false,allow:()=>true,barSend:()=>{},rolePl:p=>p,roles:{moved:()=>[],gone:()=>[],onShift:()=>false},taxiSend:()=>{},taxiPl:p=>p,taxi:{moved:()=>[],gone:()=>[]},
     process:{hrtime:{bigint:()=>0n}},stats:{tickMs:0},wsSend:(p,m)=>sent.push({id:p.id,m:JSON.parse(JSON.stringify(m))})};
   vm.createContext(s);const source=read('server/node/server.js');
+  s.Signals=require('../../server/node/activity-signals');
+  s.audience=require('../../server/node/audience').create();
   vm.runInContext(source.slice(source.indexOf('const players=new Map()'),source.indexOf('// ---------- чат ----------')),s);
   vm.runInContext(source.slice(source.indexOf('let tick=0;const cand=[];'),source.indexOf('setInterval(()=>{for(const ws of wss.clients)')),s);
   const run=c=>vm.runInContext(c,s);
