@@ -108,6 +108,7 @@
     if((st!=='start'&&!sent.has('start'))||sent.has(st)||root.zkNoSave)return;
     if(typeof myCid==='undefined'||!myCid||typeof fetch!=='function')return;
     sent.add(st);
+    root.cityActivity?.step(st);
     try{
       fetch('api.php',{method:'POST',headers:{'Content-Type':'application/json'},keepalive:true,
         body:JSON.stringify({a:'story',s:'startflow',id:myCid,src:netSrc(),st})}).catch(()=>{});
@@ -486,7 +487,7 @@
     }
     if(typeof root.sitCard!=='function')return false;
     root.sitCard({
-      icon:step.icon,tone:'good',title:step.title,text:step.text,ttl:0,
+      starter:sr.kind,icon:step.icon,tone:'good',title:step.title,text:step.text,ttl:0,
       choices:step.choices.map(c=>({t:c.t,primary:!!c.primary,run:()=>finishStarterStep(stepNo,c,sr.kind)})).concat([
         {t:'Позже — продолжу из «Заданий» 🧭',run:()=>{if(typeof root.setHint==='function')root.setHint('Шаг '+stepNo+'/3 маршрута ждёт вас в «Заданиях» 🧭');}}
       ])
@@ -505,7 +506,7 @@
     if(typeof root.showVibe==='function')root.showVibe('courtyard','Свой двор в Казани · соседи у лавочек, окна светятся.');
     if(typeof root.sitCard==='function'){
       root.sitCard({
-        icon:'🏘',
+        starter:'yards',icon:'🏘',
         tone:'good',
         title:'Свой двор · знакомство с соседями',
         text:'Вы вышли в живой казанский двор — рядом соседи, свежий чай и новости района. С чего начнёте прямо сейчас?',
@@ -534,7 +535,7 @@
     goToLL(STATUE_LL,'Путь к статуе: идём на площадь Баумана — сделайте первый шаг к славе.');
     if(typeof root.sitCard==='function'){
       root.sitCard({
-        icon:'🏛',
+        starter:'statue',icon:'🏛',
         tone:'good',
         title:'Путь к своей статуе · шаг 1',
         text:'Именная статуя в центре Казани открывается тем, кого знает город. Сделайте первый бесплатный шаг прямо сейчас:',
